@@ -1,0 +1,109 @@
+{
+  "kind": "erp_preparation_policy",
+  "version": 1,
+  "simulated": true,
+  "rules_sha256": "3d427c6cdaf084611757a1bb8b9511dfbf8bd3fa4b6d3070c818ff9e403abd97",
+  "rules_source_file": "B单位/算薪规则/B单位算薪规则.docx",
+  "rules_source_sha256": "bb0f457c0446df02acec414dc0e38a885b926a3aa93336e8b3244957c653cc32",
+  "assumptions": [
+    "个人社保公积金既定扣款读取参考AQ作为模拟外部输入，系统不计算缴费、税或实发。",
+    "城市最低工资沿用参考AV对应普通人员标准作模拟，主任保障5000；中途入离职不补差。",
+    "原CG本月延付作为延期支付基础输入，出现保障补差先取消延期，再算差额。原BU半年绩效只展示，不计入当月组成。",
+    "原I文字岗位与BP金额岗位津贴须分别映射；按工号匹配既定缴费，不按匿名姓名或费用表行序匹配。",
+    "原BH底薪按已折算的当月底薪使用，原BD不在岗天数仅保留核查，不二次扣减；本次BD非0的7名均为当月中途入离职，参考费用表也未再次扣BD。",
+    "7驻场工资只读规则明确月工资标准，模拟满月和本月延付0；既定个人缴费同样读AQ，不使用10000/8000打包费用，不预填应发。"
+  ],
+  "field_map": {
+    "base": "底薪(未扣缺勤）",
+    "position_allowance": "岗位与等级 [68]",
+    "seniority": "年资",
+    "performance_current": "绩效-当月",
+    "deferred_halfyear": "绩效-半年",
+    "welfare": "福利",
+    "adjustment": "调整-当月",
+    "quality_bonus": "素质加分",
+    "medical_exam": "入职体检",
+    "sick_days": "病假天数",
+    "personal_days": "事假天数",
+    "absent_days": "旷工",
+    "out_of_post_days": "不在岗",
+    "personal_contributions": "个人社保公积金既定扣款",
+    "deferred_payment": "本月延付",
+    "region": [
+      "地区",
+      "未命名列1"
+    ],
+    "position": [
+      "岗位",
+      "岗位与等级 [9]"
+    ],
+    "employment_start": "入职日期",
+    "employment_exit": "离职日期"
+  },
+  "divisor": "21.75",
+  "mode": "salary_components",
+  "carry_fields": [
+    "不在岗"
+  ],
+  "components": [
+    "base",
+    "position_allowance",
+    "seniority",
+    "performance_current",
+    "welfare",
+    "adjustment",
+    "quality_bonus",
+    "medical_exam"
+  ],
+  "leave_rates": {
+    "sick_days": "0.2",
+    "personal_days": 1,
+    "absent_days": 1
+  },
+  "fixed_salary": {
+    "field": "固定月工资标准",
+    "full_month_assumption": true,
+    "basis": "B规则末段各地市月工资标准，驻场本轮模拟满月"
+  },
+  "minimum_guarantee": {
+    "enabled": true,
+    "handling": "calculate",
+    "deferred_affects_gross": true,
+    "minimum_by_region": {
+      "南通": {
+        "value": 2660,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "淮安": {
+        "value": 2430,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "盐城": {
+        "value": 2430,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "宿迁": {
+        "value": 2180,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "泰州": {
+        "value": 2660,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "常州": {
+        "value": 2660,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      },
+      "南京": {
+        "value": 2660,
+        "source": "B单位费用表（领航制表）.xlsx > 202608费用表!AV列该地区非主任标准；仅本轮模拟使用"
+      }
+    },
+    "director_labels": [
+      "业务主任"
+    ],
+    "director_minimum": 5000,
+    "blank_exit_means_active": true,
+    "basis": "按原到岗/离岗日期判断满月，正常无离岗日期视仍在岗；病事假决定补差是否追回。"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "kind": "configuration_import_answers",
+  "version": 1,
+  "answers": {
+    "work_calendar_basis": {"answer": "fixed_weekly", "custom": "周一至周五"},
+    "room_scope": {"answer": "all"},
+    "room_zero": {"answer": "zero"},
+    "room_rounding": {"answer": "cent"},
+    "annual_amount_rounding": {"answer": "cent"},
+    "annual_rounding": {"answer": "employee_id_name"},
+    "annual_component_rounding": {"answer": "each"},
+    "holiday_multiplier": {"answer": "1"},
+    "holiday_minimum_wage": {"answer": "custom", "custom": "2660"},
+    "probation_scope": {"answer": "base_only"},
+    "employee_roster": {"answer": "confirmed"},
+    "meal_tax_scope": {"answer": "attribute_only"}
+  },
+  "confirmed_sections": ["rules", "standards", "employees", "output_templates"]
+}
