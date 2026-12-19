@@ -1,0 +1,186 @@
+.secretary, #briefing, #secretaryNode {cursor:pointer}
+.secretary form, #briefing form {cursor:auto}
+.secretary h1[role=button], #briefing .task-line>b[role=button], #secretaryNode[role=button] {
+  cursor:pointer;transition:color .24s,filter .24s;border-radius:9px;
+}
+#secretaryNode[role=button] {border-radius:32px}
+:is(.secretary h1,#briefing .task-line>b,#secretaryNode)[role=button]:hover {
+  color:#f5d7b6;filter:brightness(1.15);
+}
+:is(.secretary h1,#briefing .task-line>b,#secretaryNode)[role=button]:focus-visible,
+#lanConversation :is(button,.lan-log):focus-visible {
+  outline:1px solid #f7d4b894;outline-offset:4px;
+  box-shadow:0 0 14px #f7d4b815;
+}
+#lanConversation {
+  padding:0;margin:0;inset:0;
+  width:100vw;height:100vh;height:100dvh;
+  max-width:none;max-height:none;
+  border:0;border-radius:0;overflow:hidden;
+}
+#lanConversation::backdrop{background:#090a0e98;backdrop-filter:blur(18px)}
+.lan-shell {
+  display:grid;grid-template-columns:40% minmax(0,1fr);
+  height:100%;grid-template-rows:minmax(0,1fr);
+  padding:clamp(28px,6svh,70px) clamp(20px,5vw,95px);
+  max-width:1780px;margin:auto;position:relative;
+}
+.lan-portrait{display:flex;flex-direction:column;justify-content:center;align-items:center;background:radial-gradient(ellipse,#a1796657,transparent)}
+.lan-face,.lan-face img{width:100%}
+.lan-face .art{width:100%;height:auto}
+.lan-room{min-height:0;padding:25px;display:flex;flex-direction:column;gap:12px}
+.lan-room svg{width:20px;height:20px}
+.lan-head,.lan-write,.lan-actions,.lan-play,.lan-capture:not([hidden]),.lan-author,.lan-auto{display:flex;gap:10px;align-items:center}
+.lan-head span{margin-right:auto}
+.lan-log{flex:1;min-height:0;overflow:auto}
+.lan-turn{display:flex;flex-direction:column;align-items:flex-start;margin:20px 0}
+.lan-turn.mine{align-items:flex-end}
+.lan-turn p{background:#ffffff0b;padding:13px 18px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%}
+.lan-author,.lan-hint{font-size:12px;color:#bab8c2}
+.lan-write{padding:8px 12px;border-radius:22px;background:#0004}
+.lan-write textarea{min-width:0;flex:1;resize:none}
+.lan-actions{flex-wrap:wrap}
+.lan-actions button{padding:6px 12px;border-radius:20px;background:#ffffff12}
+@media(max-width:680px){.lan-shell{display:flex;flex-direction:column}.lan-portrait{flex-direction:row}.lan-face{width:75px}.lan-room{flex:1;padding:15px}}
+body:has(#lanConversation[open]) {overflow:hidden}
+#lanConversation {
+  color:#f7f3ed;
+  background:radial-gradient(ellipse 34% 48% at 11% 55%,#729d8d3b,transparent),
+    radial-gradient(ellipse 48% 60% at 47% 97%,#8f81b847,transparent),
+    radial-gradient(ellipse 32% 43% at 93% 14%,#bf89794d,transparent),
+    #101116ed;
+  backdrop-filter:blur(34px);
+  -webkit-backdrop-filter:blur(34px);
+}
+.lan-portrait {
+  min-height:0;position:relative;isolation:isolate;
+  background:radial-gradient(ellipse at 56% 44%,#b88f7223,transparent 63%);
+}
+.lan-portrait::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(#fbdabd45 .8px,transparent 1px) center / 17px 17px;
+  mask-image:radial-gradient(ellipse at 50% 41%,#000,transparent 61%);
+}
+.lan-face {
+  mask-image:linear-gradient(#000 73%,transparent);
+  min-height:0;max-height:72%;max-width:min(66svh,580px);
+}
+.lan-face .art {max-height:100%}
+.lan-info {text-align:center;position:relative;margin-top:8px}
+.lan-info h2 {font-size:32px;line-height:1.45;letter-spacing:.06em}
+.lan-info h2 small {font:14px var(--cn-text);color:#dbd4cf}
+.lan-mode {display:flex;align-items:center;justify-content:center;gap:9px;color:#c8c7ca;font-size:13px;margin-top:6px}
+.lan-mode i {width:6px;height:6px;border-radius:50%;background:#eac29d;box-shadow:0 0 11px #e9af77}
+.lan-room {
+  min-width:0;padding:clamp(20px,2.8vw,40px);gap:14px;border-radius:26px;
+  background:linear-gradient(142deg,#22242894,#111115ab,#25242888),#0e0f1452;
+  backdrop-filter:blur(36px);-webkit-backdrop-filter:blur(36px);
+}
+.lan-fold {
+  position:absolute;top:clamp(28px,6svh,70px);left:clamp(20px,5vw,95px);
+  display:inline-flex;align-items:center;gap:10px;font:14px var(--cn-text);
+  color:#efeff2;z-index:3;background:#ffffff09;border-radius:30px;padding:10px 16px;
+}
+.lan-fold svg,.lan-mic svg,.lan-send svg {width:21px;height:21px}
+#lanConversation button {transition:background .22s,color .22s}
+#lanConversation button svg {transition:transform .25s}
+.lan-fold:hover svg {transform:translateX(-2px)}
+.lan-mic:hover svg {transform:translateY(-1px)}
+.lan-send:enabled:hover svg {transform:translate(1.5px,-1.5px)}
+.lan-head {border-bottom:1px solid #ffffff10;padding-bottom:16px;font-size:13px;color:#c5c2c5}
+.lan-head span {letter-spacing:.08em}
+.lan-room button {display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none}
+.lan-mic,.lan-send {border-radius:50%;width:42px;height:42px}
+.lan-mic,.lan-auto {background:#ffffff0d}
+.lan-auto {border-radius:22px;padding:8px 13px}
+.lan-auto svg {width:16px;height:16px}
+.lan-auto[aria-pressed=true],.lan-mic.recording {color:#f5c397;background:#f8c69721}
+.lan-log {scrollbar-width:thin;scrollbar-color:#ffffff23 transparent;overscroll-behavior:contain;overflow-x:hidden}
+.lan-turn {gap:5px;margin:10px 3px 22px 0}
+.lan-turn p {line-height:1.8;border-radius:6px 17px 17px;background:#f0f1ec19}
+.lan-turn.mine p {color:#222228;background:#e4e4e8;border-radius:17px 6px 17px 17px}
+.lan-author {font-size:12px;color:#bdbac1}
+.lan-play {color:#d5c2b1;font-size:12px;padding:4px 7px;border-radius:12px}
+.lan-play svg {width:15px;height:15px}
+.lan-play:hover,.lan-actions button:hover {background:#ffffff12}
+.lan-actions {gap:7px}
+.lan-actions:empty {display:none}
+.lan-actions button {font-size:13px;color:#efd0b2;background:#fff1df09;border:1px solid #ffffff14;padding:7px 13px}
+.lan-write {background:#080a0e6b;box-shadow:inset 0 0 0 1px #ffffff14;padding:8px;border-radius:28px}
+.lan-write:focus-within {box-shadow:inset 0 0 0 1px #ffdfb450}
+.lan-write textarea {font-size:15px;line-height:1.55;outline:none;resize:none}
+.lan-write textarea::placeholder {color:#bdbdc1}
+.lan-send {background:#f0f1ec1c;color:#efeff2}
+.lan-send:disabled {opacity:.48}
+.lan-send:enabled:hover {color:#fff0e0;background:#f0f1ec29}
+.lan-hint {font-size:12px;line-height:1.6;min-height:1.6em;color:#aaaab2}
+.lan-hint.warning {color:#f7c698}
+.lan-capture {font-size:14px;gap:10px;color:#f0d2b7}
+.lan-capture span {flex:1;min-width:0;max-height:66px;overflow:auto;overflow-wrap:anywhere}
+.lan-cancel {padding:6px 12px;font-size:13px;border-radius:22px;background:#ffffff11}
+.lan-wave {display:flex;align-items:center;gap:3px;height:32px}
+.lan-wave i {width:2px;height:19px;border-radius:20px;background:#f4c08d;animation:lanWaves .54s ease-in-out infinite alternate}
+.lan-wave i:nth-child(2n) {animation-delay:-.4s}
+.lan-wave i:nth-child(3n) {animation-delay:-.18s}
+#lanConversation:not([data-voice=quiet]) .lan-mode i {animation:lanPulse .65s ease-in-out infinite alternate}
+#lanConversation[data-voice=listening] .lan-actions {display:none}
+@keyframes lanPulse {to{transform:scale(1.55);opacity:.6}}
+@keyframes lanWaves {from{transform:scaleY(.26)}to{transform:scaleY(1.2)}}
+@media(max-width:680px) {
+  .lan-shell {padding:max(6px,env(safe-area-inset-top)) 0 0;}
+  .lan-portrait {position:relative;flex:none;height:96px;align-items:center;justify-content:flex-start;gap:10px;padding:0 15px;background:radial-gradient(ellipse at 25% 90%,#f3b3872b,transparent 65%)}
+  .lan-face {width:85px;max-height:none}
+  .lan-info {margin-top:0;text-align:left}
+  .lan-info h2 {font-size:24px}
+  .lan-info h2 small {font-size:13px}
+  .lan-mode {font-size:12px;justify-content:flex-start;margin-top:1px}
+  .lan-room {padding:8px 16px max(16px,env(safe-area-inset-bottom));gap:9px;border-radius:20px 20px 0 0}
+  .lan-head {font-size:12px;padding:6px 0 9px;gap:5px}
+  .lan-auto {padding:7px 10px}
+  .lan-fold {top:calc(24px + env(safe-area-inset-top));right:16px;left:auto}
+  .lan-turn p {font-size:14px;padding:10px 13px}
+  .lan-hint {font-size:11px}
+  .lan-write textarea {font-size:16px}
+  .lan-actions button {font-size:12px;padding:7px 10px}
+  #briefing .task-line {flex-wrap:wrap;gap:6px}
+}
+@media(max-height:520px) and (max-width:680px) {
+  .lan-portrait {height:54px}
+  .lan-face {width:48px}
+  .lan-fold {top:9px}
+  .lan-info h2 {font-size:18px}
+  .lan-mode {display:none}
+  .lan-room {gap:5px}
+  .lan-head {padding-block:3px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .lan-wave i,#lanConversation .lan-mode i {animation:none!important}
+}
+#lanConversation[data-continuous=true] .lan-actions {display:none}
+#lanConversation[data-continuous=true] :is(.lan-auto,.lan-play) {display:none}
+#lanConversation[data-continuous=true] .lan-mic {box-shadow:inset 0 0 0 1px #e7be9470}
+#lanConversation .lan-cancel {min-height:39px;color:#f4d1b1}
+#lanConversation .lan-cancel svg {width:17px;height:17px}
+#lanConversation .lan-capture {padding-left:8px}
+#lanConversation[data-voice=quiet] .lan-wave i {animation-play-state:paused}
+
+/* Keep a visible, reversible voice session next to the project reply field. */
+#briefing .lan-inline {
+  display:flex; align-items:center; gap:10px;
+  min-width:0; color:#b8bac0; font:12px/1.5 var(--cn-text);
+}
+.lan-inline .lan-toggle {
+  flex:none; display:inline-flex; align-items:center; gap:6px;
+  font-size:13px; color:#ece8e1; min-height:32px; border-radius:20px;
+  padding:4px 12px; background:#ffffff0f;
+}
+.lan-toggle svg {width:17px;height:17px}
+.lan-toggle[aria-pressed=true] {color:#ffd1ad; background:#eab17c1a; box-shadow:inset 0 0 0 1px #ffd7aa44}
+.lan-inline[data-state=listening] span,.lan-inline.error span {color:#ffd1ad;}
+.lan-inline[data-state=listening] span:before {
+  content:""; display:inline-block; width:6px; height:6px; margin-right:7px;
+  border-radius:50%; background:currentColor;
+}
+.lan-inline span {overflow-wrap:anywhere; max-height:4.5em; overflow:auto;}
+::view-transition-group(lan-dispatch) {animation-duration:.5s;animation-timing-function:cubic-bezier(.2,.78,.23,1);}
+::view-transition-old(lan-dispatch),::view-transition-new(lan-dispatch) {height:100%;object-fit:cover;object-position:left top;overflow:hidden;}

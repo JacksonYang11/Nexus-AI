@@ -1,0 +1,115 @@
+.au-sheet{
+  --ink:var(--doc-ink);--paper:var(--doc-panel);--rule:var(--doc-line);--muted:var(--doc-muted);--accent:var(--doc-accent);
+  color-scheme:dark;background:var(--paper);color:var(--ink);border:0;
+  border-radius:0;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  height:100%;min-width:0;min-height:0;font:14px/1.6 var(--doc-font);font-variant-numeric:tabular-nums;
+  container-type:inline-size;text-align:left;
+}
+.au-sheet :is(button,nav,header,footer,article,section,div,p,h2,h3,h4){box-sizing:border-box;margin:0}
+.au-sheet button{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;font:inherit;font-size:13px;color:var(--accent);white-space:nowrap;background:none;cursor:pointer;border-radius:11px;border:none;padding:3px 6px}
+.au-sheet button:hover{color:var(--doc-ink);background:var(--doc-hover)}
+.au-sheet button:disabled{opacity:.45;pointer-events:none}
+.au-sheet :is(button,.au-scroll,.au-report):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.au-sheet svg{width:15px;height:15px;flex:none}
+.au-top,.au-sheet>footer,.au-line,.au-finding header,.au-check header {display:flex;gap:10px;justify-content:space-between;align-items:center}
+.au-top{background:transparent;color:var(--muted);font-size:12px;padding:5px 14px}
+.au-top span:nth-child(2){margin-left:auto;color:var(--accent)}
+.au-sheet nav{position:relative;display:flex;padding:0 12px;gap:6px;overflow-x:auto;border-bottom:1px solid var(--rule);scrollbar-width:thin}
+.au-sheet nav button{min-height:44px;border-radius:0;flex:1;gap:6px;padding:0 5px;color:var(--muted);border-bottom:2px solid transparent}
+.au-sheet nav button[aria-current=step]{color:var(--accent);font-weight:500;border-color:currentColor}
+.au-sheet nav button span{font:11px var(--doc-mono);opacity:.78}
+.au-check{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0}
+.au-check header{padding:16px 20px 14px}
+.au-check h3{font-size:21px;font-weight:500;line-height:1.45;color:var(--ink)}
+.au-check header p,.au-line p,.au-limit{font-size:13px;color:var(--muted);line-height:1.65}
+.au-check header button{padding:4px 10px;border:1px solid var(--rule)}
+.au-sheet :is(.au-scroll,.au-report){overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff35 transparent;min-width:0}
+.au-scroll{position:relative;border-block:1px solid var(--rule);background:var(--paper)}
+.au-scroll table{width:100%;border-collapse:separate;border-spacing:0;text-align:right;font-size:13px;color:var(--ink);line-height:1.4}
+.au-scroll :is(th,td){white-space:nowrap;min-width:72px;padding:4px 13px;border-bottom:1px solid var(--doc-line);background:var(--paper)}
+.au-scroll th {position:sticky;top:0;z-index:2;color:var(--muted);font-weight:500;background:var(--doc-raised);height:34px}
+.au-scroll :is(th,td):first-child{position:sticky;left:0;z-index:1;text-align:left;padding-left:15px;border-right:1px solid var(--rule)}
+.au-scroll th:first-child{z-index:3;padding-left:21px}
+.au-scroll td:last-child{white-space:normal;min-width:84px}
+.au-scroll tr{cursor:pointer}
+.au-scroll tr:hover td{background:var(--doc-hover)}
+.au-scroll tr[aria-selected=true] td{background:var(--doc-active)}
+.au-scroll tr[aria-selected=true] td:first-child{box-shadow:inset 3px 0 var(--accent)}
+.au-alert,.au-kept{border:1px solid #ff807a80;background:var(--doc-alert);color:var(--doc-red);border-radius:4px;padding:3px 6px;display:inline-block;font-weight:500}
+.au-kept{color:var(--accent);border-color:#c9d99667;background:var(--doc-active)}
+.au-line{padding:12px 16px 12px 20px}
+.au-line p b{color:var(--ink)}
+.au-sheet>footer{border-top:1px solid var(--rule);padding:10px 15px}
+.au-sheet .au-primary{margin-left:auto;background:var(--accent);color:var(--doc-dark);padding:6px 16px;border-radius:12px;min-height:36px}
+.au-sheet .au-primary:hover{background:#dae8ab;color:var(--doc-dark)}
+.au-sheet .au-report{padding:18px clamp(16px,4.5cqw,40px) 25px}
+.au-report>header,.au-finding,.au-limit{max-width:820px;margin-inline:auto!important}
+.au-report>header{padding:4px 0 14px}
+.au-report>header small{font-size:13px;color:var(--muted)}
+.au-report h2{font-size:clamp(28px,6cqw,42px);letter-spacing:-.015em;color:var(--ink);line-height:1.3;font-weight:500}
+.au-report>header p{color:var(--muted);margin-top:3px}
+.au-finding{padding:13px 0 9px;border-top:1px solid var(--rule)}
+.au-finding h4{font-size:15px;font-weight:500;line-height:1.5}
+.au-finding b{font-size:12px;font-weight:500;white-space:nowrap}
+.au-issue{color:var(--doc-red)}
+.au-resolved{color:var(--accent)}
+.au-finding p{color:var(--muted);font-size:14px;margin:5px 0 2px}
+.au-finding div{display:flex;gap:6px;margin-left:-5px}
+.au-report .au-limit{border-top:1px solid var(--rule);padding-top:12px}
+.au-idle{grid-row:1/-1;display:grid;place-items:center;color:var(--muted)}
+.au-dialog{position:fixed;inset:0;padding:0;margin:auto;width:min(94vw,1120px);height:min(92dvh,1024px);background:transparent;border:0;border-radius:20px;box-shadow:0 26px 92px #1115;max-width:none;max-height:none;overflow:hidden}
+.au-dialog::backdrop{background:#0e1014a8;backdrop-filter:blur(12px)}
+.au-dialog .au-scroll table,.au-dialog .au-check header p,.au-dialog .au-finding p{font-size:15px}
+.au-dialog .au-check header{padding:18px 24px}
+@container (max-width:550px){
+  .au-sheet nav button span{display:none}
+  .au-sheet nav button{font-size:12px;padding-inline:2px;min-height:37px}
+  .au-sheet nav{padding:0 5px;gap:3px}
+  .au-sheet .au-top{padding:4px 9px;gap:4px}
+  .au-sheet .au-check header{padding:10px 12px}
+  .au-check h3{font-size:18px}
+  .au-sheet .au-line{padding:8px 10px;gap:4px}
+  .au-sheet>footer{gap:4px;padding:7px 8px}
+  .au-sheet .au-primary{padding:5px 10px}
+  .au-sheet .au-scroll :is(td,th){min-width:64px;padding-inline:8px}
+  .au-sheet .au-scroll td:first-child{padding-left:5px}
+  .au-sheet .au-scroll th:first-child{padding-left:11px}
+  .au-sheet .au-check header p,.au-sheet .au-line p{font-size:12px}
+  .au-sheet .au-finding h4{font-size:14px}
+  .au-sheet .au-finding header{flex-wrap:wrap;gap:4px}
+}
+@media(max-width:650px){
+  .au-dialog{height:100dvh;width:100vw;border-radius:0}
+  .au-dialog .au-sheet{border:none;border-radius:0;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}
+}
+.au-check.au-brief {grid-template-rows:auto minmax(0,max-content) auto;align-content:start}
+.au-sheet .au-proof {margin:12px 15px 0;padding:9px 12px;border-radius:12px;background:linear-gradient(100deg,var(--doc-tint),#ffffff04);color:var(--accent)}
+.au-proof small {font-size:12px;color:var(--muted);display:block}
+.au-proof p {font-weight:500;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.au-evidence {min-width:0}
+@container(max-width:550px){
+ .au-sheet .au-proof {margin:9px 10px 0;padding:6px 9px}
+ .au-proof p {font-size:12px}
+ .au-proof small {font-size:11px}
+}
+@media(max-height:530px){
+ .au-sheet .au-proof {display:none}
+}
+
+.au-sheet :is(h2,h3,h4) {font-family:var(--doc-font)}
+.au-sheet .au-scroll td {font-family:var(--doc-font);font-variant-numeric:tabular-nums}
+.au-sheet .au-scroll button {font-family:inherit;color:var(--doc-ink)}
+.au-sheet .au-scroll tr[aria-selected=true] button {color:var(--accent)}
+.au-top button,.au-finding button,.au-line button,.au-sheet>footer button:not(.au-primary) {color:var(--ink)}
+.au-sheet>footer button:not(.au-primary) {background:var(--doc-raised);padding:6px 12px}
+.au-sheet button:is(:hover,:focus-visible):not(.au-primary):enabled {color:var(--accent)}
+.au-sheet .au-report h2 {font-weight:450;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.au-sheet .au-proof p {font-weight:400;font-family:var(--doc-font);font-variant-numeric:tabular-nums}
+.au-finding b {display:inline-flex;align-items:center;gap:6px}
+.au-finding b:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.au-dialog .au-sheet {border:1px solid var(--doc-line);border-radius:20px}
+@container (max-width:360px){
+ .au-sheet>footer button:not(.au-primary){padding-inline:7px}
+ .au-sheet>footer button {font-size:12px}
+}
+@media(max-width:650px){.au-dialog .au-sheet{border:none;border-radius:0}}

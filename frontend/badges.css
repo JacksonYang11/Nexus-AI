@@ -1,0 +1,82 @@
+#home{transition:filter .3s}
+#home:hover{filter:drop-shadow(0 0 9px #f1d5ba60)}
+#home svg{transition:transform .35s}
+#home:hover svg{transform:rotate(-8deg)}
+body:has(#badges[open]){overflow:hidden}
+#badges{
+ --tone:#706ba3;--paper:min(82vw,45svh,448px);
+ width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;
+ color:#f5f3ef;background:#0c0d11;overflow-x:hidden;overscroll-behavior:contain;
+ font:14px/1.6 Geist,var(--cn-text)
+}
+#badges::backdrop{background:#0c0d11}
+.album-shell{
+ min-height:100%;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;
+ overflow:clip;background:radial-gradient(ellipse at 32% 84%,#ba78472b,transparent 46%),radial-gradient(ellipse at 88% 53%,#667b8a26,transparent 66%)
+}
+.album-shell:before,.album-shell:after{content:"";position:absolute;pointer-events:none;z-index:-1}
+.album-shell:before{
+ inset:-16%;background:radial-gradient(ellipse 32% 42% at 51% 48%,var(--tone),transparent 98%);
+ opacity:.37;filter:blur(25px);animation:badge-drift 10s ease-in-out alternate infinite
+}
+@keyframes badge-drift{from{transform:translateX(-8%)}to{transform:translate(11%,8%)}}
+.album-shell:after{inset:0;background:radial-gradient(#fff3 .7px,transparent 1px) 50% 50%/17px 17px;mask-image:radial-gradient(ellipse,#000,transparent 73%)}
+.album-shell>header{width:100%;display:flex;align-items:center;padding:0 clamp(20px,5vw,95px);height:76px}
+#badgeTitle{color:#c4c1c1;border-left:1px solid #ffffff26;font:400 13px/1.3 var(--cn-text);letter-spacing:.11em;margin-left:22px;padding-left:22px}
+#exitAlbum{margin-left:auto;background:#ffffff0c;padding:10px 20px}
+#exitAlbum:hover{background:#ffffff17}
+#albumStage{position:relative;width:100%;display:grid;place-items:center;flex:1;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab;padding:20px 0}
+#albumStage:active{cursor:grabbing}
+.album-orbit{height:80%;width:max(100%,850px);position:absolute;top:17%;left:50%;translate:-50% 0;stroke:#f1dfc332;stroke-width:1;fill:none;pointer-events:none}
+#arcLights circle{fill:#b2a79e;stroke:#252225;stroke-width:2;transition:fill .3s}
+#arcLights .active{fill:#ffe2bc;stroke:#f8d5b950;stroke-width:7;filter:drop-shadow(0 0 8px #ffd3a4)}
+#pass{
+ width:var(--paper);aspect-ratio:1/1.47;position:relative;isolation:isolate;
+ border-radius:50% 50% 8% 8% / 34% 34% 5.44% 5.44%;
+ background:linear-gradient(150deg,#e1deee27,#19191f1c 34%,#15151b4d 72%),#1b1b21;
+ box-shadow:0 32px 80px #02020561,inset 0 2px 2px #fff2,inset 1px -1px 2px #ffe5c710;
+ overflow:hidden;container-type:inline-size;will-change:transform,opacity
+}
+#pass:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 50% 29% at 28% 49%,#ffc69d55,transparent 99%),radial-gradient(ellipse 54% 37% at 84% 34%,var(--tone),transparent);opacity:.55}
+.pass-arch{position:absolute;width:100%;left:0;top:0;color:#f1eae186;pointer-events:none}
+.pass-arch text{font:12px "SFMono-Regular",monospace;letter-spacing:4.7px;fill:#f2efea}
+#badgeFace{position:absolute;inset:11% 0 auto;height:56%;overflow:hidden;mix-blend-mode:screen;mask-image:linear-gradient(black 73%,transparent)}
+#badgeFace .art{width:135%;height:auto;margin-left:-17.5%;background:transparent;aspect-ratio:1}
+#badgeFace .art[data-employee="0"]{width:148%;margin-left:-27%}
+#badgeFace .art:after{display:none}
+#badgeFace .art canvas,#badgeFace .art img{filter:brightness(1.23)}
+.pass-info{
+ position:absolute;inset:auto 0 0;min-height:41%;display:flex;flex-direction:column;justify-content:space-between;
+ padding:5.6cqw 7cqw 6.2cqw;background:linear-gradient(147deg,#ffffff0c,#ffffff01 70%),#17171cab;
+ backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)
+}
+.pass-title{display:flex;align-items:baseline;gap:4cqw}
+#badgeName{font:500 10.5cqw/1.3 var(--cn-display);letter-spacing:.08em}
+#badgeRole{font-size:4cqw;letter-spacing:.12em;color:#efe8df}
+#badgeID{margin-left:auto;align-self:center;color:#cec8c3;letter-spacing:.12em;font:3.2cqw monospace}
+#badgeBio{font:400 4cqw/1.76 var(--cn-text);letter-spacing:.03em;color:#d0cdd0;text-wrap:pretty}
+#badgeTools{display:flex;gap:2.4cqw}
+#badgeTools button{flex:1;font-size:3.65cqw;display:flex;gap:1.9cqw;align-items:center;justify-content:center;background:#fffcfa0d;border-radius:99px;min-height:max(42px,11.9cqw);padding:0;transition:background-color .24s}
+#badgeTools button:hover{background:#fff2}
+#badgeTools button:before{content:"";display:block;width:4.8cqw;height:4.8cqw;background:#f5e9db;mask:var(--glyph) center/contain no-repeat}
+.album-controls{display:flex;align-items:center;justify-content:center;gap:26px;padding-bottom:max(5svh,env(safe-area-inset-bottom));padding-top:4px}
+.album-controls button{width:52px;height:48px;border-radius:40px;color:#dad7d4;display:grid;place-items:center;transition:background-color .2s}
+.album-controls button:hover{background:#fff1}
+.album-controls svg{width:28px;stroke:currentColor;stroke-width:1.15;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.album-controls div{text-align:center;width:85px}
+#albumcount{font:14px/1.5 monospace;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+.album-controls small{display:block;font:11px/1.8 var(--cn-text);letter-spacing:.2em;color:#b8b4b5}
+@media(max-width:700px){
+ .top .session{display:flex}.top .session time{display:none}
+ .album-shell>header{height:68px;padding:env(safe-area-inset-top) 16px 0}
+ #badgeTitle{margin-left:13px;padding-left:13px;font-size:12px}
+ #exitAlbum{font-size:12px;padding:10px 13px}
+ .album-controls{padding-bottom:max(6svh,env(safe-area-inset-bottom))}
+}
+@media(max-height:660px){
+ #badges{--paper:min(81vw,285px)}
+ .album-shell>header{height:54px}
+ #albumStage{padding:12px 0}
+ .album-controls{padding-bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){.album-shell:before{animation:none}}

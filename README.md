@@ -57,6 +57,14 @@ flowchart TD
 
 后续计划扩展薪资结果邮件发送、客户规则快速复用，以及财务、采购、销售和运营等更多数字员工岗位。
 
+## 前端开发
+
+新增页面和组件请遵循 [Nexus-payroll 前端视觉规范](frontend/前端视觉规范.md)，按文末清单核对主题、工位流转、表单和移动端表现。
+
+小文工位、上传资料页和文件柜均可打开「A 公司原始资料」。前端用 6 张影像的人工脱敏转录模拟识别和表格映射，全程只读。关闭后恢复原进度，算薪项目仍使用优化版四表。跨期餐费请示中的「核对凭证」可直接查看用餐表 G13 的依据。
+
+核对脱敏样本时，在安装了 `openpyxl` 和 `python-docx` 的 Python 环境中进入 `frontend` 目录，运行 `python3 -B extract_raw_a.py --check`。该命令检查样本与提取结果是否一致，不会改写文件。直接预览前端无需安装这些依赖。
+
 ## 目录结构
 
 ```text
@@ -64,9 +72,29 @@ Nexus-AI/
 ├── AGENTS.md                # 代码、界面与 Git 提交规范
 ├── README.md                # 项目说明
 ├── backend/                 # 后端服务目录（占位，待开发）
-├── frontend/                # 前端界面目录（占位，待开发）
+├── frontend/                # 本地静态原型，直接打开 index.html 预览
+│   ├── index.html           # 事务所首页和全局导航
+│   ├── theme.css            # 全局颜色、字体、交互控件及工位外观
+│   ├── 前端视觉规范.md       # 视觉、交互与组件验收清单
+│   ├── Nexus-AI-nav.svg、favicon.svg  # 导航品牌与网站图标
+│   ├── app.js、business.js   # 页面切换、项目状态、阿岚对话和首页
+│   ├── flow.js、desk.js      # 项目协作、专员工位、请示与交接
+│   ├── intake.js、intake.css # 小文的资料选择、分步识别与结果回查
+│   ├── intake-data.js        # 脱敏资料还原与本地文件解析
+│   ├── raw-recognition.js、raw-recognition.css  # A 公司原始资料识别与结果回查
+│   ├── raw-a-data.js、extract_raw_a.py  # 原始资料脱敏样本及本地提取脚本
+│   ├── rule-document.js、rule-document.css  # 小规的计薪规则文档与来源查阅
+│   ├── payroll-steps.js、payroll-steps.css  # 小财的逐步试算与规则追溯
+│   ├── audit-steps.js、audit-steps.css  # 小审的逐项复核与核算报告
+│   ├── cabinet.js            # 文件柜与文档归属
+│   ├── conversation.js       # 阿岚对话放大、文字与语音输入
+│   ├── documents.js          # 表格预览、筛选、来源和 CSV 导出
+│   ├── records.js            # 2026 年 8 月脱敏测试数据
+│   ├── extract_records.py    # 生成本地脱敏数据
+│   └── 其他 JS、CSS、WebP    # 工牌、对话、工位及动效素材
 └── 测试用薪酬数据/           # 三家单位的算薪测试数据
-    ├── A单位/               # 基础资料、当期业务数据、优化数据
+    ├── A单位/               # 基础资料、当期业务数据
+    ├── A单位优化数据/       # 模拟配置和校验数据
     ├── B单位/               # 费用表模板、算薪规则、考勤及薪资数据
     └── C单位/               # 费用表模板、算薪规则、考勤原图与核对资料
 ```
