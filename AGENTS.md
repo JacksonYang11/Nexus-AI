@@ -4,8 +4,6 @@
 
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.
 
-<br />
-
 # Git 提交规范
 
 每次提交 Commit 前，先检查本次提交是否会带入过大的文件。如果存在，先提醒用户并说明文件与体积，等用户确认后再继续提交。
@@ -13,5 +11,7 @@ Avoid unnecessary secondary labels and descriptions. Let the layout do the expla
 每次提交 Commit 前，再检查本次提交是否包含未脱敏的重要隐私数据（密钥、口令、`.env`、手机号、真实位置、个人账号等）。如果存在，先提醒用户说明具体内容与位置，等用户确认后再继续提交。
 
 # 文档同步
+
+后续沟通确认的业务需求、功能和业务规则，统一更新到 `docs/业务需求文档.md` 的相应章节。尚未确认的事项记录在待确认部分，避免将模拟或讨论中的方案当作已确认规则。
 
 做较大的项目结构改动，或者增加、删除目录时，要同时更新 `README.md` 中的「目录结构」一节，保持说明与实际目录一致。

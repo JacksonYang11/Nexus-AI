@@ -1,0 +1,4 @@
+interface:
+  display_name: "企业算薪规则整理"
+  short_description: "从文档、表格和照片提取计薪规则与薪资标准，按公司生成可核对的档案"
+  default_prompt: "请用 $normalize-payroll-rules 整理所给公司的计薪资料，生成通用模板对应的规则档案和待确认清单。"
