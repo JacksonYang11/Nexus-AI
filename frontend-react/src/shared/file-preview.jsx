@@ -41,7 +41,7 @@ export function openPreview(doc, sheetIndex = 0, onClose) {
     <header>
       <span className="fp-logo"><Icon name={doc.kind === "sheet" ? "list" : "folder"}/></span>
       <div><h2 id="fp-title" title={doc.name}>{doc.name}</h2>
-        <small>{doc.sample ? "脱敏还原 · 只读" : "本地预览 · 只读"}</small>
+        <small>{doc.sample ? "已脱敏 · 只读" : "本地预览 · 只读"}</small>
       </div>
       <button type="button" autoFocus aria-label="关闭文件预览" title="关闭预览 (Esc)" onClick={close}><Icon name="close"/></button>
     </header>

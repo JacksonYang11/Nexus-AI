@@ -1,6 +1,7 @@
+import { activeA, changeA } from "../aPayroll.js";
 import { byId, safe } from "./ui.js";
 import { Office } from "./office.js";
-import { IntakeData } from "./intake-data.js";
+import { IntakeData, attendanceCorrections } from "./intake-data.js";
 import { RawRecognition } from "./raw-recognition.js";
 import { ProjectFlow } from "./flow.js";
 import { Docs } from "./documents.js";
@@ -51,7 +52,7 @@ export const Intake =  (() => {
     const action = reviewed ? "回看" : "识别";
     button.querySelector("em").textContent = action;
     button.setAttribute("aria-label", action + " A 公司原始资料");
-    button.title = action + " A 公司原始资料 · 只读模拟，不影响算薪";
+    button.title = action + " A 公司原始资料 · 仅供查看，不影响算薪";
   }
   function originalEntry(place, onOpen) {
     const button = document.createElement("button");
@@ -59,7 +60,7 @@ export const Intake =  (() => {
     button.dataset.rawA = place;
     button.setAttribute("aria-haspopup", "dialog");
     button.innerHTML = scanGlyph + '<span>A 公司原始资料' +
-      (place === "picker" ? '<small>6 张影像 · 4 份当期表 · 只读模拟</small>' : "") +
+      (place === "picker" ? '<small>6 张影像 · 4 张月度表 · 只读</small>' : "") +
       '</span><em></em>' + branchGlyph;
     labelOriginal(button);
     button.onclick = () => {
@@ -120,9 +121,10 @@ export const Intake =  (() => {
   }
 
   function roomFor(code) {
-    if (!rooms.has(code)) {
+    const slot = code === "A" ? activeA().period : code;
+    if (!rooms.has(slot)) {
       const sample = IntakeData.sample(code);
-      rooms.set(code, {
+      rooms.set(slot, {
         files: [sample],
         file: 0,
         sheet: 0,
@@ -132,7 +134,7 @@ export const Intake =  (() => {
         plays: new WeakMap(),
       });
     }
-    return rooms.get(code);
+    return rooms.get(slot);
   }
   function files(code) {
     return Object.hasOwn(Office.projects,code) ? [...roomFor(code).files] : [];
@@ -176,8 +178,9 @@ export const Intake =  (() => {
       closed = false;
     let clock, previewing = false;
     const activeSample = () => live().active && file()?.sample;
+    let entry;
     if (code === "A") {
-      const entry = originalEntry(flow ? "flow" : "desk", () => {
+      entry = originalEntry(flow ? "flow" : "desk", () => {
         clearTimeout(clock);
         return () => {
           if (!closed && !root.hidden && sheet()) schedule(playback());
@@ -219,13 +222,23 @@ export const Intake =  (() => {
     function pickStep(state, step) {
       if (step < 0) return;
       const all = groupSheets(state);
-      if (!file().sample || code === "A") {
-        const dest =
-          all.find(({ item }) => sheetType(item) === templateKeys[step]) ||
-          all[step % all.length];
-        room.file = room.files.indexOf(dest.doc);
-        room.sheet = dest.doc.sheets.indexOf(dest.item);
-      }
+      const sequence = {
+        A: templateKeys,
+        B: ["attendance", "onsite", "review", "review", "attendance"],
+        C: ["attendance", "salary", "missing", "attendance", "attendance"],
+      };
+      // Linked playback follows the document referenced in the project log.
+      // Standalone uploads can bring a sheet with actual blanks or errors forward.
+      const key = file().sample ? sequence[code][step] : templateKeys[step];
+      const example = !file().sample && all.find(({item}) =>
+        (step === 2 && item.rows.length > item.cleanRows.length) ||
+        (step === 3 && item.issues.length),
+      );
+      const dest = example ||
+        all.find(({item}) => (file().sample ? item.key : sheetType(item)) === key) ||
+        all[step % all.length];
+      room.file = room.files.indexOf(dest.doc);
+      room.sheet = dest.doc.sheets.indexOf(dest.item);
     }
     function stats(s) {
       const rows = s.cleanRows;
@@ -259,6 +272,7 @@ export const Intake =  (() => {
     // Only A's verified fixture aliases are shared between source sheets.
     // Per-sheet aliases generated for other uploads are never used as joins.
     function combined(state) {
+      const run = code === "A" && file().sample ? activeA() : null;
       const tabs = groupSheets(state);
       const records = {};
       for (const [index, { item }] of tabs.entries()) {
@@ -292,7 +306,7 @@ export const Intake =  (() => {
         people.set(id, {
           id,
           n,
-          nights,
+          nights: run?.employees.find(e=>e.id===id)?.nights ?? nights,
           shift: row[3],
           meals: [],
           deductions: [],
@@ -311,12 +325,12 @@ export const Intake =  (() => {
             return;
           }
           who[record.sheet.template].push({
-            amount: row[record === meals ? 6 : 3],
+            amount: run && record === meals && n === 13 ? run.meal : row[record === meals ? 6 : 3],
             n,
           });
         });
       if (!people.size)
-        return '<div class="intake-note">无法可靠关联编号，四份原表分开保留。</div>';
+        return '<div class="intake-note">员工编号未能匹配。已分别保留 4 张原表，请核对编号。</div>';
       const target = (record, line, column, label) =>
         `<button data-sheet-index="${record.index}" data-origin="${line}" data-col="${column}" title="查看${text(record.sheet.name)}第 ${line} 行">${text(label)}</button>`;
       const parts = (refs, record, column) =>
@@ -341,8 +355,8 @@ export const Intake =  (() => {
         " 笔用餐 · " +
         deductions.sheet.cleanRows.length +
         " 笔扣款" +
-        (file().sample ? " · 已配置 12 项模拟规则" : " · 仅本地整理") +
-        (unresolved ? " · " + unresolved + " 行未关联，保留原表" : "");
+        (run ? ` · ${run.period} 第 ${run.batch} 批 · 源自 8 月资料` : " · 仅供本页核对") +
+        (unresolved ? " · " + unresolved + " 行未匹配员工，已保留原表" : "");
       const rows = lines
         .map(
           (person) => `<tr>
@@ -395,7 +409,7 @@ export const Intake =  (() => {
       return room.plays.get(item);
     };
     function resetPosition() {
-      room.page = room.issue = 0;
+      resetFocus();
       room.selected = null;
       room.origin = null;
     }
@@ -513,10 +527,10 @@ export const Intake =  (() => {
         <b class="drop-active">松开即可添加</b>
         <span class="drop-accept"><span>XLSX、XLS、CSV、TSV 可多选</span> <span>图片和 PDF 仅预览</span></span>
       </button>
-      <div class="pick-example">${stackGlyph}<div><b>${code === "A" ? "8 月优化版 · 脱敏样例" : text(room.files[0].name)}</b><span>${room.files[0].sheets.map((s) => text(s.name)).join(" · ")}</span></div>
+      <div class="pick-example">${stackGlyph}<div><b>${code === "A" ? "A 公司 · 8 月算薪资料" : text(room.files[0].name)}</b><span>${room.files[0].sheets.map((s) => text(s.name)).join(" · ")}</span></div>
         <button data-wizard="example">整理 ${room.files[0].sheets.length} 份资料 ${branchGlyph}</button>
       </div>
-      <p>${glyph("M5 10h14v10H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v2")}文件仅在本页整理，刷新后清除，不计入模拟工资。</p>
+      <p>${glyph("M5 10h14v10H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v2")}${code==="A" ? `按「员工编号、工资所属期、夜班次数」导入 ${activeA().period} 考勤，确认后仅保存更正。` : "文件仅供本页核对，刷新后清除，不计入本次算薪。"}</p>
     </div>
     <div id="intakeReading" hidden role="status"></div>
     <footer hidden><button data-wizard="restart">${glyph("M9 7H3V1M3 7a10 10 0 1 1 0 10")}重新选择</button><button data-wizard="replay">回看过程</button><button data-wizard="done">返回工位</button></footer>`;
@@ -691,6 +705,7 @@ export const Intake =  (() => {
     function resetFocus() {
       room.issue = 0;
       room.page = 0;
+      room.manualPage = false;
     }
     function transport() {
       if (activeSample()) {
@@ -722,36 +737,67 @@ export const Intake =  (() => {
         if (s.step === 4) s.paused = true;
         resetPosition();
         render();
-      }, 3600);
+      }, [4800, 5500, 4800, 5200][s.step]);
     }
-    function controls(s, state, step) {
-      const linked = activeSample(),
-        playing = linked ? !live().paused : !state.paused;
-      if (step < 0) return "";
-      if (step === 4) return "";
-      // A project includes the result handoff in its total. Local uploads
-      // have four recognition steps followed by the standalone result page.
-      const total = linked ? stages.length : stages.length - 1;
-      const title =
-        (linked && step === live().step && project.intakeTitle) || stages[step];
+    function controls(s, state, step, mark) {
+      const linked = activeSample();
+      const playing = linked ? !live().paused : !state.paused;
+      const title = (linked && step === live().step && project.intakeTitle) ||
+        (step === 3 && s.noStaff ? "核对指标" : stages[step]);
+      const thought = [...mark.narration].map((ch,i) =>
+        `<span style="--i:${i}">${text(ch)}</span>`).join("");
+      const stepButton = (next, label, path, disabled) =>
+        `<button data-step="${next}" aria-label="${label}" title="${label}" ${disabled ? "disabled" : ""}>${glyph(path)}</button>`;
       return `<div class="intake-now" data-playing="${playing}">
-        <span>0${step + 1} / 0${total}</span>
-        <b>${text(title)}</b>
-        <div class="intake-meter" role="progressbar" aria-label="整理进度" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${step + 1}">${stages
-          .slice(0, total)
-          .map(
-            (title, i) =>
-              `<button title="${title}" aria-label="${title}" data-step="${i}" class="${i === step ? "active" : i < step ? "complete" : ""}" ${i > step ? "disabled" : ""}></button>`,
-          )
-          .join("")}</div>
-        <button data-intake="play">${playing ? glyph("M8 5v14m8-14v14") : glyph("M7 4l12 8L7 20z")}${playing ? "暂停" : "继续"}</button>
-        </div>`;
+        <div class="intake-thought" role="status">
+          <i aria-hidden="true"></i>
+          <b>${playing ? "小文思考中" : "小文已暂停"}</b>
+          <span>${text(title)}</span>
+          <div class="intake-sentence" aria-label="${text(mark.narration)}"><span aria-hidden="true">${thought}</span></div>
+        </div>
+        ${mark.badge}
+        <div class="intake-transport">
+          ${stepButton(Math.max(step-1, 0), "上一步", "M15 6l-6 6 6 6", step === 0)}
+          <button data-intake="play">${playing ? glyph("M8 5v14m8-14v14") : glyph("M7 4l12 8L7 20z")}${playing ? "暂停" : "继续"}</button>
+          ${stepButton(step+1, "下一步", "M9 6l6 6-6 6", linked && step >= live().step)}
+        </div>
+      </div>`;
+    }
+    function narration(s, step, problem, matched) {
+      if (step === 0) {
+        const count = groupSheets(playback()).length;
+        return (count > 1 ? `收到 ${count} 张表。` : "") +
+          `这张表有 ${s.rows.length} 行记录，表头在第 ${s.headerRow} 行。`;
+      }
+      if (step === 1) {
+        const mapping = matched && matched.field !== matched.target
+          ? `「${preview(matched.field)}」对应「${matched.target}」。` : "";
+        return s.matches.length
+          ? `我匹配到 ${s.matches.length} 个字段。${mapping}`
+          : "暂时没找到对应的字段，我先保留原表头。";
+      }
+      if (step === 2) {
+        const blanks = s.rows.length - s.cleanRows.length;
+        return (blanks ? `我会移除 ${blanks} 个空行` : "这张表没有空行") +
+          `，保留 ${s.cleanRows.length} 行。空值和零分开处理。`;
+      }
+      if (step === 3) {
+        if (problem) return (problem.row ? `第 ${problem.row} 行，` : "") + problem.message;
+        if (s.noStaff) return s.steps[3].detail;
+        const detail = s.template === "attendance" && file().sample
+          ? file().batchSteps[3].detail
+          : ["meals", "deductions"].includes(s.template)
+            ? s.steps[3].detail : "没有缺失或重复。";
+        return `我核对了 ${s.steps[3].summary}。${detail}`;
+      }
+      return "";
     }
     function cue(s, step) {
       const issues = s.issues || [],
         problem = step >= 3 ? issues[room.issue] : null;
       const matched =
         s.matches?.find((m) => m.target === "个人餐费") ||
+        s.matches?.find((m) => m.field !== m.target) ||
         s.matches?.find((m) => m.index !== s.idIndex && m.target !== "姓名") ||
         s.matches?.[0];
       let col = step === 1 ? matched?.index : step === 3 ? s.idIndex : 0;
@@ -783,49 +829,15 @@ export const Intake =  (() => {
         row = s.lineNumbers.indexOf(room.origin.number);
         col = room.origin.col;
       }
-      const value = s.rows[row]?.[col];
-      const sample =
-        row >= 0 && col >= 0
-          ? `${s.headers[col] || letter(col)}${step === 1 && matched ? " → " + matched.target : ""}　${filled(value) ? preview(value) : "空白"}`
-          : "";
-      const stage = s.steps?.[step];
-      let title =
-        step < 0
-          ? "原始资料"
-          : step === 4
-            ? `整理后 ${s.cleanRows.length} 行`
-            : stage?.summary || stages[step];
-      let detail =
-        step < 0
-          ? `${s.rows.length} 行 · ${s.headers.length} 列`
-          : step === 4
-            ? `去除 ${s.rows.length - s.cleanRows.length} 个空行 · ${s.matches.length} 个已匹配字段`
-            : stage?.detail || "";
-      if (step === 1 && sample) detail = sample;
-      if (step === 3 && problem)
-        detail =
-          (problem.row ? "第 " + problem.row + " 行 · " : "") + problem.message;
-      if (step === 3 && !problem && sample)
-        detail = [detail, sample].filter(Boolean).join(" · ");
-      if (file().sample && code === "A") {
-        const part = file().batchSteps?.[step];
-        title = part?.summary || title;
-        detail = part?.detail || detail;
-        if (step < 0) {
-          title = "8 月业务资料 · 4 份";
-          detail = "12 项模拟口径已配置 · 逐日班次按参考结果倒推";
-        }
-        if (step === 1 && s.template === "meals" && row >= 0)
-          detail +=
-            " G" + s.lineNumbers[row] + " 为 " + preview(value) + " 元。";
-        if (step === 2 && s.template === "deductions" && row >= 0)
-          detail +=
-            " D" + s.lineNumbers[row] + " 为 " + preview(value) + " 元。";
-        if (step === 4) {
-          title = "4 份资料 → 11 人 · 61 个夜班";
-          detail =
-            "12 笔用餐 · 3 笔扣款 · 797 间散客房　/　12 项模拟口径已配置";
-        }
+      let title = `整理后 ${s.cleanRows.length} 行`;
+      let detail = `去除 ${s.rows.length - s.cleanRows.length} 个空行 · ${s.matches.length} 个已匹配字段`;
+      if (file().sample && code === "A" && step === 4) {
+        title = `4 份资料 → 11 人 · ${activeA().nights} 个夜班`;
+        detail = "12 笔用餐 · 3 笔扣款 · 797 间散客房 · 12 项薪资规则";
+      }
+      if (file().sample && code !== "A" && step === 4 && !room.manualSheet) {
+        title = file().summary;
+        detail = `${s.name} · ${s.cleanRows.length} 行 · ${s.matches.length} 个已匹配字段`;
       }
       if (!file().sample && step === 4) {
         const state = playback();
@@ -842,7 +854,7 @@ export const Intake =  (() => {
           s.cleanRows.length +
           " 行，去除 " +
           (s.rows.length - s.cleanRows.length) +
-          " 行空白。仅本地整理，不参与模拟算薪。";
+          (code === "A" ? " 行空白。" : " 行空白。仅供本页核对，不计入本次算薪。");
       }
       const badge =
         step >= 3 && issues.length
@@ -851,7 +863,8 @@ export const Intake =  (() => {
       return {
         number: s.lineNumbers[row],
         col,
-        problem,
+        badge,
+        narration: narration(s, step, problem, matched),
         html: `<div class="intake-cue" role="status"><div><b>${text(title)}</b><span title="${text(detail)}">${text(detail)}</span></div>${badge}</div>`,
       };
     }
@@ -859,20 +872,36 @@ export const Intake =  (() => {
       const rows = clean ? s.cleanRows : s.rows,
         numbers = clean ? s.cleanLineNumbers : s.lineNumbers;
       const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+      if ((step === 2 || step === 3) && !room.manualPage) {
+        room.page = Math.max(0, Math.floor(numbers.indexOf(mark.number) / pageSize));
+      }
       room.page = Math.min(pages - 1, room.page);
       const base = room.page * pageSize;
       const highlights = new Set(
         step >= 3 ? s.issues.map((item) => item.row) : [],
       );
       const column = (j) => (j === mark.col && step >= 0 ? "focus" : "");
+      const targets = new Map(s.matches.map(m => [m.index, m.target]));
+      const header = (h, j) => {
+        const mapping = step === 1 && targets.has(j)
+          ? `<span class="intake-target" style="--i:${Math.min(j,10)}">↓　${text(targets.get(j))}</span>` : "";
+        return `<th class="${column(j)}">${text(h)}${mapping}</th>`;
+      };
       const table = `<div class="intake-scroll" tabindex="0"><table>
         <thead><tr><th></th>${s.headers.map((_, j) => `<th class="${column(j)}">${file().sample ? s.letters?.[j] || "" : letter(j)}</th>`).join("")}</tr>
-          <tr><th>${s.headerRow || ""}</th>${s.headers.map((h, j) => `<th class="${column(j)}">${text(h)}</th>`).join("")}</tr></thead>
+          <tr><th>${s.headerRow || ""}</th>${s.headers.map(header).join("")}</tr></thead>
         <tbody>${rows
           .slice(base, base + pageSize)
           .map((line, i) => {
             const n = numbers[base + i];
-            return `<tr class="${highlights.has(n) ? "problem" : ""}"><th>${text(n)}</th>${s.headers.map((_, j) => `<td class="${n === mark.number && step >= 0 ? column(j) : ""}" title="${text(line[j])}">${text(line[j])}</td>`).join("")}</tr>`;
+            const empty = step === 2 && !line.some(filled);
+            const cells = s.headers.map((_, j) => {
+              const id = step === 3 && j === s.idIndex;
+              const cls = n === mark.number && step >= 0 ? column(j) : "";
+              return `<td class="${cls}${id ? " intake-id" : ""}" title="${text(line[j])}">${text(line[j])}</td>`;
+            }).join("");
+            const cls = empty ? "intake-blank" : highlights.has(n) ? "problem" : "";
+            return `<tr class="${cls}" style="--i:${Math.min(i,16)}"><th>${text(n)}</th>${cells}</tr>`;
           })
           .join(
             "",
@@ -880,9 +909,27 @@ export const Intake =  (() => {
       const footer = `<div class="intake-foot">
         <button data-intake="raw" aria-pressed="${!clean}">原始资料</button>
         <button data-intake="clean" aria-pressed="${clean && !(s.template && groupSheets(playback()).length === 4)}" ${activeSample() && live().step < 4 ? "disabled" : ""}>整理结果</button>
-        <span>${rows.length} 行 · ${s.headers.length} 列</span>
+        <span>${step === 2 && rows.length !== s.cleanRows.length ? rows.length + " → " + s.cleanRows.length : rows.length} 行 · ${s.headers.length} 列</span>
         ${pages > 1 ? `<button data-intake="prev" aria-label="上一页" ${room.page === 0 ? "disabled" : ""}>‹</button>${room.page + 1}/${pages}<button data-intake="next" aria-label="下一页" ${room.page === pages - 1 ? "disabled" : ""}>›</button>` : ""}</div>`;
       return table + footer;
+    }
+    let proposal;
+    function correctionBar(s) {
+      proposal = null;
+      const run = activeA();
+      if (run.archived) return '<div class="intake-ready">本期已归档，仅供预览。</div>';
+      try {
+        const edits = attendanceCorrections(s, run);
+        if (!edits.length)
+          return `<div class="intake-ready" role="status">${run.period} 第 ${run.batch} 批 · 本表夜班数与当前记录一致。</div>`;
+        proposal = {period:run.period, expectedBatch:run.batch, edits};
+        if (wizard.open) action("done").textContent = "仅带回预览";
+        const summary = edits.map(e=>e.id+" "+e.from+" → "+e.value+" 班").join("　");
+        return `<div class="intake-ready" role="status"><span>${run.period} · ${text(summary)}</span>
+            <button data-intake="apply-a">应用夜班更正</button></div>`;
+      } catch (error) {
+        return `<div class="intake-ready" role="status">${text(error.message)}</div>`;
+      }
     }
     function render() {
       if (
@@ -892,6 +939,7 @@ export const Intake =  (() => {
       )
         return;
       clearTimeout(clock);
+      delete root.dataset.stage;
       if (
         activeSample() &&
         !room.manualSheet &&
@@ -910,7 +958,7 @@ export const Intake =  (() => {
           .join("");
       const local = !doc.sample;
       const source = local
-        ? "本地文件 · 不计入模拟工资" + (s?.source?.includes("已遮挡") ? " · 个人字段已遮挡" : "")
+        ? (code === "A" ? "本地原件 · 刷新后清除" : "本地文件 · 不计入本次算薪") + (s?.source?.includes("已遮挡") ? " · 个人字段已遮挡" : "")
         : s?.source || doc.note;
       const filename = doc.sample ? s?.name || doc.name : doc.name;
       const filesBar = `<div class="intake-files">
@@ -926,7 +974,7 @@ export const Intake =  (() => {
         </div>`;
       let html =
         filesBar +
-        `<div class="intake-source"><span title="${text(source)}">${doc.sample ? "脱敏还原 · " : ""}${text(source)}</span>
+        `<div class="intake-source"><span title="${text(source)}">${doc.sample ? "已脱敏 · " : ""}${text(source)}</span>
           ${local && s && s.maxRow ? `<label>表头行 <input type="number" min="1" max="${s.maxRow}" value="${s.headerRow}" aria-label="表头行号"></label>` : ""}
         </div>`;
 
@@ -936,7 +984,7 @@ export const Intake =  (() => {
           ? (room.selected ?? live().step)
           : state.step;
         const clean =
-          !room.origin && (activeSample() ? step === 4 : state.showClean);
+          step === 3 || (!room.origin && (activeSample() ? step === 4 : state.showClean));
         const mark = cue(s, step);
         const joined =
           step === 4 && !room.manualSheet && clean ? combined(state) : "";
@@ -946,18 +994,20 @@ export const Intake =  (() => {
         root.dataset.phase = reading ? "read" : step < 0 ? "ready" : "result";
         if (!reading) html += batchHTML(state, step, !!joined);
         if (reading) {
-          html = controls(s, state, step) + filesBar;
+          root.dataset.stage = step;
+          html = controls(s, state, step, mark) + filesBar;
         } else if (step < 0) {
-          html += `<div class="intake-ready"><span>${doc.sample && code === "A" ? "4 份原表 · 已配置 12 项模拟规则" : `${doc.sheets.length} 份原表`}</span><button data-intake="start">${doc.sample && code === "A" ? "整理 4 份资料" : "开始整理"}</button></div>`;
+          html += `<div class="intake-ready"><span>${doc.sample && code === "A" ? "4 张原表 · 12 项薪资规则" : `${doc.sheets.length} 份原表`}</span><button data-intake="start">${doc.sample && code === "A" ? "整理 4 份资料" : "开始整理"}</button></div>`;
         } else if (joined && joined.includes("intake-joined") && !flow) {
           html = filesBar + batchHTML(state, step, true);
         }
 
+        if (code==="A" && local && !flow && step===4) html += correctionBar(s);
         if (joined && joined.includes("intake-joined")) html += joined;
         else
           html +=
             joined +
-            (step < 0 ? "" : mark.html) +
+            (step === 4 ? mark.html : "") +
             renderTable(s, step, clean, mark);
         signalLocal(
           !activeSample() && step >= 0
@@ -965,7 +1015,7 @@ export const Intake =  (() => {
                 running: !state.paused,
                 status:
                   step === 4 ? "已整理" : state.paused ? "已暂停" : "整理中",
-                title: (doc.sample ? "样例" : "本地") + " · " + stages[step],
+                title: (doc.sample ? "月度资料" : "本地文件") + " · " + stages[step],
               }
             : null,
         );
@@ -1046,6 +1096,16 @@ export const Intake =  (() => {
       }
       if (b.hasAttribute("data-step")) return chooseStep(+b.dataset.step);
       switch (b.dataset.intake) {
+        case "apply-a": {
+          if (!proposal) return;
+          try {
+            changeA(proposal.period, {...proposal, reason:"核对上传考勤，按本表夜班次数更正",source:"小文上传 · 考勤表"});
+            return render();
+          } catch (error) {
+            b.parentElement.querySelector("span").textContent = error.message;
+            return;
+          }
+        }
         case "preview": {
           if (previewing || file().kind === "error") return;
           clearTimeout(clock);
@@ -1079,18 +1139,21 @@ export const Intake =  (() => {
           changed(code);
           return selectFile(Math.max(0, room.file - 1));
         case "prev":
+          room.manualPage = true;
           room.page--;
           break;
         case "next":
+          room.manualPage = true;
           room.page++;
           break;
         case "issue": {
+          room.manualPage = false;
           const s = sheet();
           room.issue = (room.issue + 1) % s.issues.length;
           const num = s.issues[room.issue].row;
           const clean = activeSample()
-            ? (room.selected ?? live().step) === 4
-            : playback().showClean;
+            ? (room.selected ?? live().step) >= 3
+            : playback().step === 3 || playback().showClean;
           room.page = Math.max(
             0,
             Math.floor(
@@ -1129,6 +1192,11 @@ export const Intake =  (() => {
         if (wizard.open) wizard.close();
         restorePickerPause();
         clearTimeout(clock);
+        // A document remount can reuse the same pane (period / record changed).
+        // Clean up imperative widgets so the obsolete reader cannot handle clicks.
+        for (const el of [root, wizard, upload, input, toggle, entry]) el?.remove();
+        if (!flow) pane.ondragover = pane.ondragleave = pane.ondrop = null;
+        delete pane.dataset.intake;
       },
     };
   }

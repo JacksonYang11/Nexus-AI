@@ -1,5 +1,38 @@
 import { PayrollRecords } from "./records.js";
 
+// Inspect only the selected worksheet. A partial list is a correction batch,
+// never a replacement for employees missing from the uploaded worksheet.
+export function attendanceCorrections(sheet, run) {
+  const indexOf = target => {
+    const found = sheet.matches.filter(m=>m.target===target);
+    return found.length===1 ? found[0].index : -1;
+  };
+  const employee = indexOf("员工编号"), period = indexOf("所属期"), count = indexOf("夜班次数");
+  const daily = sheet.template==="attendance" && sheet.headers.length===36;
+  if (employee<0 || period<0 || (!daily && count<0))
+    throw new Error("仅预览。更正考勤需要员工编号、工资所属期和夜班次数。");
+  const letter = n=>n<26 ? String.fromCharCode(65+n) : letter(Math.floor(n/26)-1)+letter(n%26);
+  const seen = new Set(), edits = [];
+  const days = run.period==="2026-09" ? 30 : 31;
+  sheet.cleanRows.forEach((row,i)=>{
+    const line = sheet.cleanLineNumbers[i], id = row[employee];
+    const old = run.employees.find(e=>e.id===id);
+    const fail = message=>{ throw new Error("第 "+line+" 行"+message+"，本表未应用。"); };
+    if (!old || seen.has(id)) fail("员工编号无效或重复");
+    seen.add(id);
+    if (row[period]!==run.period) fail("工资所属期应为 "+run.period);
+    if (daily) {
+      if (row.slice(5,5+days).some(v=>!["夜","白","日","休","年"].includes(v)) ||
+        (days===30 && row[35]!=null && row[35]!=="")) fail("每日班次不完整或无效");
+    } else if (!/^\d{1,2}$/.test(String(row[count])) || Number(row[count])>days) fail("夜班次数无效");
+    const value = daily ? row.slice(5).filter(v=>v==="夜").length : Number(row[count]);
+    const cell = daily ? "F"+line+":"+letter(4+days)+line : letter(count)+line;
+    if (old.nights!==value) edits.push({id,field:"nights",value,cell,from:old.nights});
+  });
+  if (!seen.size) throw new Error("考勤表没有有效数据。");
+  return edits;
+}
+
 // Local-only intake. Never write user files to Office, PayrollRecords or browser storage.
 // Each worksheet owns a projection of the source, so changing headers is reversible.
 export const IntakeData =  (() => {
@@ -21,6 +54,7 @@ export const IntakeData =  (() => {
   labels("基本工资","底薪|底薪(未扣缺勤）|基本工资标准|固定月工资标准|月工资|基本薪资|基础工资|底薪标准|base salary");
   labels("参考应发","劳务报酬合计=应发合计|应发|应发合计|应发金额|应发工资|应发工资合计|应发总额");
   labels("延付","本月延付|延期支付");
+  labels("夜班次数","夜班数|夜班天数|夜班班次");
   labels("考勤天数","出勤|出勤天数|实际出勤|实际出勤天数|出勤天");
   labels("法定加班","法定节假日加班天数|法定节假日加班");
   labels("扣款","扣款金额|员工扣款合计|缺勤应扣底薪");
@@ -90,12 +124,12 @@ export const IntakeData =  (() => {
         (meta.photocopy ? "考勤转录字段" : "第 "+meta.headerRow+" 行表头")+" · "+
         (idIndex<0 ? (meta.noStaff?"按指标整理":"未识别编号列") : idField+" → 员工编号")},
       {title:"清理空行",summary:"保留 "+cleanRows.length+" 行",detail:
-        "剔除 "+count+" 个空行，修剪 "+trimmed+" 格首尾空格。空值与零分开保留。"},
+        "剔除 "+count+" 个空行，清除 "+trimmed+" 个单元格的首尾空格。空值与零分开保留。"},
       {title:meta.noStaff?"核对指标":"核对编号",summary:meta.noStaff ? cleanRows.length+" 项指标" :
         (idIndex<0?"未识别编号列":seen.size+" 个不同编号"),detail:meta.noStaff ? "按所属期单独保留月度指标。" :
         (idIndex<0 ? "未按姓名合并记录。" : detailRows ?
-          "同一编号可有多笔明细，保留 "+cleanRows.length+" 笔。缺少编号 "+missing+" 行。" :
-          "缺少编号 "+missing+" 行，重复编号 "+repeated+" 行。保留全部原行。")}
+          "同一员工可以有多笔明细，保留 "+cleanRows.length+" 笔。缺少编号 "+missing+" 行。" :
+          "缺少编号 "+missing+" 行，重复编号 "+repeated+" 行。已保留所有原始记录。")}
     ];
     return {...meta,headers,rows,lineNumbers,cleanRows,cleanLineNumbers,matches,issues,steps,idIndex};
   }
@@ -129,19 +163,19 @@ export const IntakeData =  (() => {
       add("attendance","考勤",src("考勤"),headersA.attendance,
         A.time.map(r=>[...prefix(r),r[2],...r.slice(5)]));
       add("meals","用餐",src("用餐"),headersA.meals,
-        A.meals.map(r=>[...prefix(r),...r.slice(3),r[2]==="当期"?null:"跨期补扣（模拟）"]));
+        A.meals.map(r=>[...prefix(r),...r.slice(3),r[2]==="当期"?null:"跨期补扣（归属待核）"]));
       add("deductions","扣款",src("扣款"),headersA.deductions,
         A.deductions.map(r=>[...prefix(r),...r.slice(2)]));
       add("rooms","月度指标",src("月度指标"),headersA.rooms,
         [[2,"散客房间数",A.rooms,"间","2026-08","公司"]],1,{noStaff:true});
-      summary="四表识别无阻断，12 项模拟口径已备。";
+      summary="4 张表已整理，12 项薪资规则可供核对。";
       const sum=fn=>sheets.reduce((n,s)=>n+fn(s),0);
       batchSteps=[
         {title:"读取原件",summary:"8 月 · 4 份原表",detail:A.time.length+" 人考勤、"+A.meals.length+" 笔用餐、"+A.deductions.length+" 笔扣款、1 项月度指标。"},
         {title:"匹配表头",summary:"已匹配 "+sum(s=>s.matches.length)+" / "+sum(s=>s.headers.length)+" 个字段",detail:"用餐表 G 列为个人餐费，H 列为餐补。"},
-        {title:"清理空行",summary:"四表保留 "+sum(s=>s.cleanRows.length)+" 行",detail:"扣款与用餐按笔保留，同号多行不合并。"},
-        {title:"核对编号",summary:A.time.length+" 个脱敏编号",detail:"用餐与扣款明细均可关联考勤表，无缺失编号。"},
-        {title:"整理成果",summary,detail:"月度指标为 "+A.rooms+" 间。跨期餐费单列，交由小审复核。"}
+        {title:"清理空行",summary:"四表保留 "+sum(s=>s.cleanRows.length)+" 行",detail:"扣款与用餐按笔保留，同一员工的多笔记录不合并。"},
+        {title:"核对编号",summary:A.time.length+" 个员工编号",detail:"用餐和扣款记录都能在考勤表中找到对应员工。"},
+        {title:"整理成果",summary,detail:"散客用房 "+A.rooms+" 间。另有一笔跨期餐费，请小审复核。"}
       ];
     } else if(code==="B"){
       const onsite=B.filter(r=>r[2]==="驻场");
@@ -152,18 +186,18 @@ export const IntakeData =  (() => {
         onsite.map(r=>[r[0],r[1],r[2],r[3],r[16]]));
       add("review","202608费用表","B单位费用表（领航制表）.xlsx",["营销员编号","劳务报酬合计=应发合计","延期支付","员工扣款合计","最低保障","公司补差","公司补差（后期需补扣回来）","缺勤应扣底薪"],
         B.map(r=>[r[17],r[1],...r.slice(18,25)]).sort((a,b)=>a[0]-b[0]),2);
-      summary="已分开整理 "+staff.length+" 人原表和 "+onsite.length+" 人驻场标准，关联 "+B.length+" 行参考费用表。";
+      summary="已分别整理 "+staff.length+" 人的工资表和 "+onsite.length+" 人驻场标准，关联 "+B.length+" 行参考费用表。";
     } else if(code==="C"){
       add("attendance","考勤纸质转录","14 份原图核对记录 · 按图号与序号追溯",["脱敏编号","图号","序号","法定节假日加班天数","病假天数","事假天数","出勤天数","年假天数","年假时长","日常加班天数","补假天数","调休天数","大夜天数",...days],
         C.time.map((r,i)=>[i+2,r[1],r[0],...r.slice(2)]),1,{photocopy:true});
       add("salary","工资基础标准","C单位_202608_模拟基础输入.xlsx",["脱敏编号","基本工资标准"],
         C.salary.map(r=>r.slice(0,3)));
       add("missing","独立补漏表","C单位_202608_模拟缺漏考勤.csv",["脱敏编号","法定节假日加班天数","病假天数","事假天数"],[C.missing]);
-      summary="整理 14 份考勤转录，"+C.salary.length+" 行模拟基础与单独补漏表分开保留。";
-    } else fail("未找到该公司的样例。");
-    const note=code==="A" ? "8 月四表脱敏还原，保留原始行列。考勤为倒推模拟，备注已概括。" : code==="C" ? "脱敏样例，行号为整理后的序号。原图按图号和序号追溯，未做 OCR。" :
-      "脱敏样例，仅还原部分原表字段，编号已替换，原始行号保留。";
-    const doc={kind:"sheet",sample:true,name:code==="A"?"A 公司 · 8 月优化版（已脱敏）":code+" 公司 · 脱敏样例",note,summary,batchSteps,sheets};
+      summary="整理 14 份考勤转录，"+C.salary.length+" 人的工资标准与补录考勤分开列示。";
+    } else fail("这家公司的月度资料还未导入。");
+    const note=code==="A" ? "8 月原表已隐去姓名，保留原行列。逐日班次根据参考结果推算，备注仅列摘要。" : code==="C" ? "这里展示脱敏转录表。请按图号和序号核对原图，表内行号为整理后的序号。" :
+      "仅列出算薪所需字段。员工编号已替换，保留原表行号。";
+    const doc={kind:"sheet",sample:true,name:code==="A"?"A 公司 · 8 月算薪资料":code+" 公司 · 8 月算薪资料",note,summary,batchSteps,sheets};
     samples.set(code,doc);
     return doc;
   }
@@ -181,7 +215,7 @@ export const IntakeData =  (() => {
   }
   function reheader(sheet,rowNumber) {
     const origin=origins.get(sheet);
-    if(!origin) fail("样例已按原表结构整理。");
+    if(!origin) fail("资料已按原表结构整理，无需重新指定表头。");
     return project(origin,rowNumber);
   }
   // Mask before retaining the matrix. Re-selecting any header cannot uncover
@@ -206,7 +240,8 @@ export const IntakeData =  (() => {
       for(const col of ids) {
         if(blank(row[col]) || row[col]==="未缓存公式") continue;
         const original=String(row[col]).trim();
-        const fixture=template && original.match(/^(?:[A-Z]+-[0-9A-F]{8}|A)-(00[1-9]|01[01])$/i);
+        const fixture=template ? original.match(/^(?:INTERNAL-4342B610|A)-(00[1-9]|01[01])$/i)
+          : original.match(/^A-(00[1-9]|01[01])$/i);
         if(!aliases.has(original)) aliases.set(original,(payrollB?"B-":"本表-")+String(aliases.size+1).padStart(3,"0"));
         row[col]=fixture ? "A-"+fixture[1] : aliases.get(original);
       }
@@ -448,7 +483,7 @@ export const IntakeData =  (() => {
       if(text.includes("\0")) fail("该文件并非有效的文本表格。");
       const rows=delimited(text,ext==="tsv"?"\t":",");
       sheets=[sheet(name,"sheet1",ext.toUpperCase(),rows)].filter(Boolean);
-      note="仅在本页整理，按文本编号核对，显示脱敏代号，不写入试算。";
+      note="仅在本页核对员工编号，个人信息已遮挡，不计入本次试算。";
     } else {
       const mime={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",gif:"image/gif",bmp:"image/bmp",webp:"image/webp",avif:"image/avif"}[ext];
       const pdf=ext==="pdf";

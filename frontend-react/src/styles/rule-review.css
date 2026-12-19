@@ -1,0 +1,120 @@
+.wb-co .rule-review-panel {
+  container: rules / inline-size;
+  gap:16px;
+  align-content:start;
+}
+.wb-co .rule-review-steps {
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  padding:0;gap:5px;
+  color:var(--nx-muted);
+  font-size:13px;
+  list-style:none;
+}
+.rule-review-steps li {
+  display:flex;align-items:center;gap:9px;
+  padding:0 0 10px;
+  border-bottom:2px solid var(--nx-line);
+}
+.rule-review-steps li[data-past=true] { border-color:#c9d99665 }
+.rule-review-steps li[aria-current] { color:var(--nx-lime);border-color:currentColor }
+.rule-review-steps li span { font-size:11px;opacity:.7 }
+.wb-co .rule-review-source { flex:1;display:flex;align-items:center;gap:12px }
+.wb-co .rule-review-source input {flex:1;min-width:100px}
+.rule-review-fields { display:grid;grid-template-columns:2fr 1fr;gap:16px }
+.rule-review-fields label { display:grid;gap:8px;min-width:0 }
+.rule-review-materials, .rule-review-check, .rule-review-record, .rule-review-trial, .rule-review-item { display:grid;gap:12px;grid-template-columns:minmax(0,1fr) }
+.rule-review-material, .rule-review-head {
+  display:grid;
+  grid-template-columns:minmax(110px,.7fr) minmax(0,1.45fr) minmax(0,1.05fr) 64px;
+  gap:8px;
+}
+.rule-review-head {font-size:13px;color:var(--nx-muted)}
+.rule-review-material .co-btn {min-width:0}
+.rule-review-materials > div input {flex:1;min-width:0}
+.wb-co :is(.rule-review-materials,.rule-review-fields) input {
+  min-width:0;background:#10121388;color:inherit;font:inherit;border:1px solid var(--nx-line);
+  border-radius:11px;padding:11px 12px;outline:none;
+}
+.wb-co :is(.rule-review-materials,.rule-review-fields) input:focus { border-color:var(--nx-lime) }
+.rule-review-fold { border-top:1px solid var(--nx-line);padding-top:12px }
+.rule-review-fold summary {cursor:pointer;color:var(--nx-lime);line-height:1.65}
+.rule-review-fold summary::marker {font-size:.76em}
+.rule-review-fold[open] summary,.rule-review-fold .rule-review-fields { margin-bottom:10px }
+.rule-review-fold .rule-review-fields {margin-top:12px}
+.rule-review-fold p {white-space:pre-wrap}
+.rule-review-record {margin-top:6px}
+.rule-review-filters,.rule-review-gates { display:flex;flex-wrap:wrap;align-items:center;gap:6px }
+.rule-review-filters button, .rule-review-gates span {
+  color:var(--nx-muted);background:transparent;
+  border:1px solid transparent;border-radius:10px;
+  padding:6px 9px;font-size:13px;
+}
+.rule-review-filters button[data-issue=true],.rule-review-item[data-status=disputed] b,.rule-review-trial[data-ok=false] h3,.rule-review-case[data-ok=false] {
+  color:var(--nx-red);
+}
+.rule-review-filters button[aria-pressed=true],.rule-review-gates span[data-pass=true] {
+  background:#c9d99612;color:var(--nx-lime);
+}
+.rule-review-filters button[aria-pressed=true][data-issue=true] {color:var(--nx-red);background:#ff887717}
+.rule-review-filters button:hover {border-color:var(--nx-line)}
+.rule-review-track { display:flex;gap:min(4px, .3%);height:4px }
+.rule-review-track i {flex:1;background:#ffffff21;border-radius:3px}
+.rule-review-track i[data-status=confirmed] {background:var(--nx-lime)}
+.rule-review-track i[data-status=disputed] {background:var(--nx-red)}
+.rule-review-columns {
+  display:grid;grid-template-columns:minmax(210px,.9fr) minmax(0,1.4fr);
+  gap:14px;
+}
+.rule-review-list {
+  position:relative;max-height:315px;overflow:auto;
+  display:grid;align-content:start;gap:5px;scrollbar-width:thin;
+}
+.rule-review-list button {
+  display:grid;grid-template-columns:auto minmax(0,1fr) 16px;
+  border-radius:12px;border:1px solid transparent;background:#ffffff05;
+  padding:12px;gap:9px;align-items:center;text-align:left;line-height:1.55;
+}
+.rule-review-list button strong {font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rule-review-list button span {font-size:12px;color:var(--nx-muted)}
+.rule-review-list button[data-status=confirmed] span:last-child {color:var(--nx-lime)}
+.rule-review-list button:is([aria-pressed=true],:hover) {background:#c9d99610;border-color:#c9d99655}
+.rule-review-list button[data-status=disputed] {background:#ff897b10}
+.rule-review-list button[data-status=disputed] :is(strong,span) {color:var(--nx-red)}
+.rule-review-list button[data-status=disputed][aria-pressed=true] {border-color:var(--nx-red)}
+.rule-review-item {
+  padding:17px 20px;
+  border:1px solid var(--nx-line);border-radius:15px;
+  align-content:start;line-height:1.7;background:linear-gradient(135deg,#c9d99608,transparent),#14151578;
+}
+.rule-review-item[data-status=disputed] { background:#ff726409;border-color:#ff726432 }
+.rule-review-item b,.rule-review-trial h3 {color:var(--nx-lime);font-weight:500}
+.rule-review-item small {display:block;font-size:12px;color:var(--nx-muted);margin-bottom:3px}
+.rule-review-before {font-size:13px;opacity:.86}
+.rule-review-text {font-size:16px}
+.wb-co .rule-review-item textarea, .wb-co .rule-review-reason { min-height:80px;line-height:1.65 }
+.rule-review-trial {padding:16px;background:#0002;border-radius:15px}
+.rule-review-case { display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:10px;font-size:13px;line-height:1.65 }
+.rule-review-case :last-child { text-align:right }
+@container rules (max-width:670px) {
+  .rule-review-head {display:none}
+  .rule-review-material {
+    grid-template-columns:minmax(0,1fr) 64px;
+    padding:10px;
+    background:#ffffff06;
+    border-radius:13px;
+  }
+  .rule-review-material .co-btn {grid-area:1/2}
+  .rule-review-material input:not(:first-child) {grid-column:1/-1}
+  .rule-review-columns, .rule-review-fields { grid-template-columns:minmax(0,1fr) }
+  .rule-review-list {max-height:168px}
+  .rule-review-case {grid-template-columns:1fr auto;gap:5px}
+  .rule-review-case :last-child {grid-column:1 / -1}
+  .rule-review-steps li { font-size:12px }
+  .rule-review-steps li span {display:none}
+  .rule-review-filters button,.rule-review-gates span {font-size:12px;padding:5px}
+  .rule-review-filters {gap:2px}
+  .rule-review-item {padding:13px}
+  .wb-co .rule-review-panel .co-versions {grid-template-columns:minmax(0,1fr);gap:12px}
+  .wb-co .rule-review-panel .co-versions > nav {flex-direction:row}
+}

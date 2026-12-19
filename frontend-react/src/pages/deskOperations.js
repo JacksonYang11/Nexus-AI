@@ -106,7 +106,7 @@ export function deskOperations(code, role, evidence) {
       const affected = normal[1];
       show(
         affected + " · 两笔个人餐费",
-        `当期 G${normal[0]}　${display(normal[6])}　＋　跨期 G${additional[0]}　${display(additional[6])}　＝　${display(normal[6] + additional[6])}\n个人缴纳与 H 列餐补分开，不改变模拟应发。`,
+        `当期 G${normal[0]}　${display(normal[6])}　＋　跨期 G${additional[0]}　${display(additional[6])}　＝　${display(normal[6] + additional[6])}\n个人缴纳与 H 列餐补分开，不影响预计应发。`,
         [
           ["用餐表 G" + additional[0], () => view("meals", undefined, "meals")],
           [
@@ -238,7 +238,7 @@ export function deskOperations(code, role, evidence) {
     } else if (key === "salary" && code === "B") {
       const onsite = row[2] === "驻场";
       const input = onsite ? "onsite" : "attendance";
-      note = `费用表 X${row[6]}　${display(row[3])} 为参考应发。\n${onsite ? "驻场月工资基础" : "单位薪资原表"}第 ${row[0]} 行　${onsite ? "固定月薪" : "BH 底薪"} ${display(row[13])}　${onsite ? "G 模拟延付" : "CG 延付"} ${display(row[4])}　参考 Y ${display(row[5])}`;
+      note = `费用表 X${row[6]}　${display(row[3])} 为参考应发。\n${onsite ? "驻场月工资基础" : "单位薪资原表"}第 ${row[0]} 行　${onsite ? "固定月薪" : "BH 底薪"} ${display(row[13])}　${onsite ? "G 暂计延付" : "CG 延付"} ${display(row[4])}　参考 Y ${display(row[5])}`;
       if (!onsite)
         note += `　当月绩效 ${display(row[16])}　缺勤应扣 O ${display(row[11])}。半年绩效仅供查看。`;
       links.push(
@@ -258,7 +258,7 @@ export function deskOperations(code, role, evidence) {
         ],
       );
     } else if (key === "salary" && code === "C") {
-      note = `模拟基础 C${row[0]}　${display(row[2])}　原始标准 ${row[4] ? "B" + row[4] + " " + display(row[5]) : "未提供"}　费用参考 ${row[6]}\n${row[3]}。此处仅核对基础标准，应发金额待确认。`;
+      note = `基础工资 C${row[0]}　${display(row[2])}　原始标准 ${row[4] ? "B" + row[4] + " " + display(row[5]) : "未提供"}　费用参考 ${row[6]}\n${row[3]}。此处仅核对基础标准，应发金额待确认。`;
       if (row[3] === "缺原图")
         links.push(["独立补漏", () => view("missing", undefined, "missing")]);
       else
@@ -268,13 +268,13 @@ export function deskOperations(code, role, evidence) {
             view("attendance", undefined, { key: "attendance", id, column: 1 }),
         ]);
     } else if (key === "onsite") {
-      note = `基础表 F${row[0]}　${display(row[3])}　G${row[0]} 延付 ${display(row[4])}　费用表 X${row[6]}　${display(row[7])}\n满月与零延付均为模拟假设。`;
+      note = `基础表 F${row[0]}　${display(row[3])}　G${row[0]} 延付 ${display(row[4])}　费用表 X${row[6]}　${display(row[7])}\n暂按满月、延付 0 元试算，实际出勤和延付仍待核实。`;
       links.push([
         "全员薪资对照",
         () => view("salary", undefined, { key: "salary", id, column: 3 }),
       ]);
     } else if (code === "B" && key === "review") {
-      note = `${row[4] === "驻场模拟" ? "驻场模拟 G" : "原表 CG"}${row[0]}　${display(row[2])}　参考 Y${row[5]}　${display(row[3])}\n${row[4]}。参考延付无值时保留空白。`;
+      note = `${["驻场试算","驻场模拟"].includes(row[4]) ? "驻场试算 G" : "原表 CG"}${row[0]}　${display(row[2])}　参考 Y${row[5]}　${display(row[3])}\n${row[4] === "驻场模拟" ? "驻场试算" : row[4]}。参考延付无值时保留空白。`;
       links.push([
         "全员薪资对照",
         () => view("salary", undefined, { key: "salary", id, column: 4 }),
@@ -351,7 +351,7 @@ export function deskOperations(code, role, evidence) {
   if (role === 2) {
     const groups = {
       A: [
-        ["模拟应发", "salary", ""],
+        ["预计应发", "salary", ""],
         ["质量扣款", "salary", "有扣款"],
         ["休假扣减", "salary", "有休假扣减"],
       ],
@@ -362,7 +362,7 @@ export function deskOperations(code, role, evidence) {
         ["延付差异", "salary", "延付差异"],
       ],
       C: [
-        ["模拟基础", "salary", ""],
+        ["基础工资", "salary", ""],
         ["无基础表", "salary", "无基础表"],
         ["零标准", "salary", "零标准"],
       ],

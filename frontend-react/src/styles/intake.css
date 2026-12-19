@@ -908,44 +908,157 @@ button[data-raw-a] em {
   color: var(--iw-text);
 }
 
+#intakeDialog[data-step="read"] > header ol {
+  display: none;
+}
 .intake .intake-now {
-  gap: 12px;
+  flex-wrap: wrap;
+  padding: 15px 16px;
+  border-radius: 17px;
+  background: radial-gradient(ellipse 240px 130px at 3% 0%, #bdd9921c, transparent),
+    linear-gradient(105deg, #b6dc8b0c, #ffffff04);
+  border: 1px solid #eaffc40f;
 }
-.intake-now span {
-  font-size: 12px;
-  color: var(--iw-muted);
-}
-.intake-now b {
-  font-weight: 500;
-  font-size: 16px;
-}
-.intake-now .intake-meter {
+.intake-thought {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
-.intake-now .intake-meter button {
-  background: #ffffff19;
-  flex: 1;
-  padding: 0;
-  border: none;
-  height: 4px;
+.intake-thought i {
+  width: 13px;
+  height: 13px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 27%, #f4ffd3 4%, #bdd990 42%, #526e41 86%);
+  box-shadow: 0 0 0 3px #d3ff9517, 0 0 14px #d8ff9652;
 }
-.intake-now .intake-meter .complete,
-.intake-now .intake-meter .active {
-  background: var(--iw-accent);
+.intake-now[data-playing="true"] i {
+  animation: intake-breathe 2.3s ease-in-out infinite;
 }
-.intake-now[data-playing="true"] .intake-meter .active {
-  animation: intake-scan 1.8s ease-in-out infinite alternate;
+.intake-thought b {
+  color: var(--iw-accent);
+  font-size: 16px;
+  font-weight: 500;
 }
-@keyframes intake-scan {
-  from {
-    opacity: 0.32;
+.intake-thought > span {
+  color: var(--iw-muted);
+}
+.intake-sentence {
+  flex-basis: 100%;
+  padding-left: 31px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.intake-transport {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+.intake .intake-transport [data-step] {
+  background: transparent;
+  border-color: transparent;
+  padding: 8px;
+}
+.intake-now [data-intake="issue"] {
+  color: var(--iw-red);
+}
+.intake-target {
+  display: block;
+  margin: 6px -4px -2px;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--iw-accent);
+  background: #c9d99612;
+}
+.intake td.intake-id:not(.problem td) {
+  color: var(--iw-accent);
+  background: #c9d99610;
+}
+.intake .intake-id::after {
+  content: "✓";
+  margin-left: 10px;
+}
+.intake .problem .intake-id::after {
+  content: "!";
+}
+.intake tr.intake-blank > * {
+  padding-block: 0;
+  line-height: 0;
+  opacity: 0;
+  border-bottom-width: 0;
+}
+.intake[data-phase="read"][data-stage="2"] tbody tr:not(.intake-blank) th {
+  color: var(--iw-accent);
+}
+@container (max-width: 545px) {
+  .intake .intake-now {
+    padding: 10px;
   }
-  to {
-    opacity: 1;
+  .intake-thought {
+    flex-basis: 100%;
   }
+  .intake-sentence {
+    padding-left: 0;
+    font-size: 13px;
+  }
+}
+/* The animated sample uses the same cells and coordinates as the final table. */
+@media (prefers-reduced-motion: no-preference) {
+  .intake-now[data-playing="true"] .intake-sentence span span {
+    animation: intake-letter .3s ease-out calc(.12s + var(--i) * 38ms) backwards;
+  }
+  .intake-now[data-playing="true"] ~ .intake-scroll .intake-target {
+    animation: intake-map .72s cubic-bezier(.19,.8,.25,1) calc(.65s + var(--i) * .21s) backwards;
+  }
+  .intake[data-stage="0"] .intake-now[data-playing="true"] ~ .intake-scroll tbody tr {
+    animation: intake-read 1s ease-out calc(.25s + var(--i) * .24s) backwards;
+  }
+  .intake[data-stage="2"] .intake-now[data-playing="true"] ~ .intake-scroll tbody tr:not(.intake-blank) {
+    animation: intake-check 1.2s ease-in-out calc(.22s + var(--i) * .14s) backwards;
+  }
+  .intake-now[data-playing="true"] ~ .intake-scroll .intake-blank > * {
+    animation: intake-fold 1.2s ease-in-out 1.1s backwards;
+  }
+  .intake-now[data-playing="true"] ~ .intake-scroll .intake-id {
+    animation: intake-verify .9s ease-out calc(.24s + var(--i) * .14s) backwards;
+  }
+  .intake-now[data-playing="true"] ~ .intake-scroll .intake-id::after {
+    animation: intake-letter .28s ease-out calc(.58s + var(--i) * .14s) backwards;
+  }
+}
+@keyframes intake-breathe {
+  50% {
+    transform: scale(1.2);
+    box-shadow: 0 0 0 5px #d3ff9512, 0 0 18px #d8ff9687;
+  }
+}
+@keyframes intake-letter {
+  from { opacity: 0; }
+}
+@keyframes intake-map {
+  from { opacity: 0; transform: translate(6px,-26px) scale(.87); }
+  70% { background: #c9d99636; }
+}
+@keyframes intake-read {
+  from { opacity: .25; }
+  30% { opacity: 1; background: #d7ff9a42; box-shadow: inset 0 -1px #d7ff9a99; }
+}
+@keyframes intake-check {
+  0% { opacity: .55; }
+  40% { background: #c9d9961a; opacity: 1; }
+}
+@keyframes intake-fold {
+  0%, 33% { padding-block: 8px; opacity: 1; line-height: 1.55; background: #dceaa820; }
+  55% { opacity: 0; padding-block: 8px; line-height: 1.55; }
+}
+@keyframes intake-verify {
+  from { color: inherit; background: transparent; }
+  50% { background: #c9d99636; }
 }
 .intake [data-intake="play"] {
   display: inline-flex;
@@ -971,14 +1084,6 @@ button[data-raw-a] em {
 #intakeDialog .intake-joined :is(th, td) {
   padding: 8px 11px;
   font-size: 13px;
-}
-#intakeDialog .intake[data-phase="read"] td.focus {
-  animation: intake-mark 0.5s ease-out;
-}
-@keyframes intake-mark {
-  from {
-    background: #c9d99633;
-  }
 }
 @container (max-width:620px) {
   .intake :is(button, select) {
@@ -1104,8 +1209,7 @@ button[data-raw-a] em {
 @media (prefers-reduced-motion: reduce) {
   #intakeDialog .intake-folder *,
   #intakeReading:before,
-  .intake .intake-now .intake-meter .active,
-  #intakeDialog .intake[data-phase="read"] td.focus {
+  .intake .intake-now i {
     transition: none !important;
     animation: none !important;
   }
@@ -1135,17 +1239,6 @@ button[data-raw-a] em {
 #evidence .intake [data-intake="desk"] svg {
   height: 15px;
   width: 15px;
-}
-.intake .intake-meter button {
-  position: relative;
-}
-.intake .intake-meter button:before {
-  content: "";
-  position: absolute;
-  inset: -11px 0;
-}
-.intake .intake-meter button:is(.complete, .active):enabled:hover {
-  background: #e2edc3;
 }
 @media (max-width: 376px) {
   #fileDrop .drop-accept span {

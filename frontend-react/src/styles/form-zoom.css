@@ -1,0 +1,31 @@
+.sd-panel {position:relative;min-width:0}
+.sd-panel .sd-expand {
+  display:flex;align-items:center;gap:6px;position:absolute;z-index:1;right:16px;top:16px;
+  font-size:13px;color:var(--nx-text);border-radius:11px;padding:8px 12px;background:var(--nx-control)
+}
+.sd-panel .sd-expand:hover {color:var(--nx-lime)}
+.sd-panel .co-panel > .co-line:first-child,.sd-panel .sd-steps {padding-right:85px}
+.sd-form-dialog {
+  padding:0;border:0;background:var(--nx-panel);overflow:hidden;box-shadow:0 22px 85px #0009
+}
+.sd-form-dialog .sd-panel {height:100%;display:flex;flex-direction:column;gap:0}
+.sd-form-dialog .sd-expand {position:static;align-self:flex-end;margin:10px 16px}
+.sd-form-dialog .co-panel {flex:auto;overflow:auto;overscroll-behavior:contain;min-height:0}
+.sd-form-dialog .co-panel > .co-line:first-child,.sd-form-dialog .sd-steps {padding-right:0}
+:is(.sd-panel,#evidence):not(dialog *) :is(h2,h3,p,td:not([role]),th,dt,dd,.pay-math) {cursor:zoom-in}
+:is(.sd-panel,#evidence) :is(button,a,[data-employee]) :is(h2,h3,p,td) {cursor:pointer}
+@media(max-width:700px) {
+  .sd-panel .sd-expand {right:10px;top:10px;gap:4px;padding:6px}
+}
+/* All document readers use the viewport; keep scroll in the sheet itself. */
+.work-page #sourceModal[open], dialog:is(.rd-dialog,.au-dialog,.salary-check,.sd-form-dialog)[open] {
+  width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;margin:0;inset:0;
+}
+#sourceModal #evidence.enlarged,dialog[open] > :is(.rd-reader,.au-sheet,.salary-step) {border-radius:0}
+#sourceModal .evidence-tools {padding-top:max(11px,env(safe-area-inset-top))}
+#sourceModal #expandSource {display:flex!important;align-items:center;gap:6px;flex:none}
+@media(max-width:480px) {
+  .sd-panel .sd-expand {font-size:0;gap:0;right:12px;top:12px}
+  .sd-panel .sd-steps {padding-right:34px}
+  .sd-form-dialog .sd-expand {font-size:13px;gap:5px}
+}

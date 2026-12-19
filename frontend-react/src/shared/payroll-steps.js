@@ -1,9 +1,12 @@
+import { openContract } from "../open-contract.js";
+import { activeA } from "../aPayroll.js";
+import { readerZoom } from "./form-zoom.js";
 import { icon, safe } from "./ui.js";
 import { Office } from "./office.js";
 import { PayrollRecords } from "./records.js";
 import { ProjectFlow } from "./flow.js";
 
-// The calculation consumes only the masked August fixtures, never local uploads.
+// A uses the monthly view, with only confirmed corrections projected over the original.
 // Amounts are converted to integer cents before addition or apportionment.
 export const PayrollSteps =  (() => {
   const cents = (n) => Math.round(n * 100);
@@ -33,7 +36,8 @@ export const PayrollSteps =  (() => {
       const dow = new Date(Date.UTC(2026, 7, i + 1)).getUTCDay();
       return mark === "年" && dow > 0 && dow < 6 ? [i + 1] : [];
     });
-  function companyA(a) {
+  function companyA() {
+    const projection=activeA(), a=projection.data;
     // Position and source coordinates come from the masked staff mapping.
     // The original G-column reference is carried solely for independent review.
     const roster = new Map(
@@ -60,6 +64,7 @@ export const PayrollSteps =  (() => {
     const rows = a.time.map((t) => {
       const [attendanceRow, id, shift] = t;
       const mapped = roster.get(id);
+      const item=projection.employees.find(person=>person.id===id);
       const dates = nightDates(t.slice(6)),
         leave = leaveDates(t.slice(6));
       const charges = a.deductions.filter((row) => row[1] === id);
@@ -79,7 +84,8 @@ export const PayrollSteps =  (() => {
         performance: (650 * roomRate) / 100,
         quality: 600,
         safety: 500,
-        night: dates.length * 15,
+        nights:item.nights, rate:item.rate, corrected:item.updated,
+        night: item.amount,
         qualityDeduction: total(charges, 2),
         qualityLeave: qualityLeave / 100,
         safetyLeave: safetyLeave / 100,
@@ -141,7 +147,7 @@ export const PayrollSteps =  (() => {
         "mealPrior",
       ].map((field) => [field, total(rows, field)]),
     );
-    return { code: "A", rows, roomRate, rooms: a.rooms, ...totals };
+    return { code: "A", rows, projection, roomRate, rooms: a.rooms, ...totals };
   }
   function companyB(data) {
     const rows = data.map((r) => {
@@ -258,7 +264,7 @@ export const PayrollSteps =  (() => {
         make(
           "岗位底薪",
           "按岗位匹配 " + rows.length + " 人的基本工资。",
-          "基本工资合计 " + yuan(p.base) + "，本期按正常在职模拟。",
+          "基本工资合计 " + yuan(p.base) + "，本期暂按正常在职试算。",
           "salary",
         ),
         make(
@@ -273,8 +279,8 @@ export const PayrollSteps =  (() => {
         ),
         make(
           "夜餐补助",
-          "从 31 天考勤逐格统计夜班。",
-          rows.reduce((n, r) => n + r.dates.length, 0) +
+          "V" + p.projection.version + " · 逐人核对考勤和已登记的夜班更正。",
+          p.projection.nights +
             " 个夜班，补助合计 " +
             yuan(p.night) +
             "。",
@@ -309,11 +315,11 @@ export const PayrollSteps =  (() => {
           "应发工资",
           "合并工资分项，个人餐费单列。",
           rows.length +
-            " 人模拟应发 " +
+            " 人预计应发 " +
             yuan(p.gross) +
             "，跨期餐费 " +
             yuan(p.mealPrior) +
-            (choices.meals ? " 已单列模拟。" : " 交小审核对。"),
+            (choices.meals ? " 已单列。" : " 请小审复核。"),
           "salary",
         ),
       ];
@@ -335,8 +341,8 @@ export const PayrollSteps =  (() => {
           "月薪标准共 " +
             yuan(p.onsite) +
             (choices.onsite
-              ? "，按满月和零延付模拟。"
-              : "，出勤和延付假设待确认。"),
+              ? "，按满月出勤、延付 0 元试算。"
+              : "，请确认出勤天数和延付金额。"),
           "onsite",
         ),
       ];
@@ -376,7 +382,7 @@ export const PayrollSteps =  (() => {
     return [
       make(
         "基础标准",
-        "按编号匹配模拟基础标准。",
+        "按员工编号核对基本工资标准。",
         rows.length + " 行基础合计 " + yuan(p.base) + "，不作为应发。",
         "salary",
       ),
@@ -388,15 +394,15 @@ export const PayrollSteps =  (() => {
       ),
       make(
         "病假扣款",
-        "病假暂按病假天数与 20% 比例试算。",
-        "原条款引用事假天数，模拟口径仍需核实。",
+        Office.projects.C?.batchRuleVersion ? "按已发布规则核算病假扣款。" : "病假暂按病假天数与 20% 比例试算。",
+        Office.projects.C?.batchRuleVersion ? "已核对客户回函，按病假天数 × 日工资 × 20% 核算。" : "原条款引用事假天数，请确认病假扣款应按哪一项天数计算。",
         "rules",
       ),
       make(
         "缺漏与汇总",
         "区分缺失考勤、补漏输入和基础标准。",
         rows.filter((r) => r.adjusted == null).length +
-          " 人暂无法核算，交小审追溯。",
+          " 人暂无法核算，请小审核查原因。",
         "missing",
       ),
     ];
@@ -416,7 +422,7 @@ export const PayrollSteps =  (() => {
     const time = (label, column) => ref(label, "attendance", r.id, column);
     const data = {};
     if (index === 0) {
-      data.law = "第 11、15 条 · 本期按正常在职模拟";
+      data.law = "第 11、15 条 · 本期暂按正常在职试算";
       data.formula = "岗位月工资 × 在职比例";
       data.expression = num(r.base) + " × 100%";
       data.amount = r.base;
@@ -462,17 +468,17 @@ export const PayrollSteps =  (() => {
         ],
       );
     } else if (index === 2) {
-      data.law = "第 1、2、7 条 · 逐日班次为倒推模拟";
-      data.formula = "夜班次数 × 每班 15 元";
-      data.expression = r.dates.length + " × 15";
+      data.law = "第 1、2、7 条 · 逐日班次来自参考结果推算";
+      data.formula = "夜班次数 × 每班 "+num(r.rate)+" 元";
+      data.expression = r.nights + " × " + num(r.rate);
       data.amount = r.night;
-      data.note = r.dates.length
+      data.note = r.corrected ? "8 月原表标记 " + r.dates.length + " 班，本期按更正后 " + r.nights + " 班试算。原表逐日标记保留。" : r.dates.length
         ? "8 月夜班日期　" + r.dates.map((n) => n + " 日").join("、")
         : "本月考勤无夜班标记。";
       data.refs = [
         time(
           "考勤第 " + r.attendanceRow + " 行",
-          r.dates.length ? r.dates[0] + 5 : 3,
+          r.dates.length && !r.corrected ? r.dates[0] + 5 : 3,
         ),
       ];
       const days = PayrollRecords.A.time
@@ -496,7 +502,7 @@ export const PayrollSteps =  (() => {
       data.amount = r.qualityDeduction;
       data.note = r.charges.length
         ? "共 " + r.charges.length + " 笔。原表同号的不同扣款逐笔保留。"
-        : "本次按零扣款模拟。";
+        : "本次暂按未扣款试算。";
       data.refs = r.charges.map((c) =>
         ref("扣款 D" + c[0], "deductions", r.id, 2, c[0]),
       );
@@ -511,7 +517,7 @@ export const PayrollSteps =  (() => {
         ]),
       );
     } else if (index === 4) {
-      data.law = "第 3 条 · 模拟配置为两项分别取到分";
+      data.law = "第 3 条 · 两项分别保留到分";
       data.formula = "质量和安全分别 ÷ 21.75 × 年休工作日";
       data.expression = num(r.qualityLeave) + " ＋ " + num(r.safetyLeave);
       data.amount = r.absence;
@@ -594,7 +600,7 @@ export const PayrollSteps =  (() => {
         (r.mealPrior
           ? "，跨期 " +
             yuan(r.mealPrior) +
-            (choice("A").meals ? " 已单列模拟" : " 待核实")
+            (choice("A").meals ? " 已单列" : " 待核实")
           : "") +
         "，均不改变应发。";
       data.refs = [
@@ -664,15 +670,15 @@ export const PayrollSteps =  (() => {
         formula: "固定工资标准 × 满月比例",
         expression: num(r.base) + " × 100%",
         amount: r.base,
-        note: choice("B").onsite
-          ? "已按满月和零延付模拟，实际出勤待核。"
-          : "仅展示月薪标准。满月及延付为 0 的假设待确认。",
+        note: Office.projects.B?.onsiteSupplied ? "7 人已补齐考勤，均满月出勤，本月延付 0 元。" : choice("B").onsite
+          ? "已按满月出勤、延付 0 元试算，请补充实际考勤和延付记录。"
+          : "目前只有月薪标准。请确认是否按满月出勤、延付 0 元试算。",
         refs: [ref("驻场 F" + r.attendanceRow, "onsite", r.id, 3)],
         table: table(
           ["编号", "月薪标准", "本月延付"],
           p.rows
             .filter((x) => x.onsite)
-            .map((x) => [x.id, num(x.base), "0 · 模拟"]),
+            .map((x) => [x.id, num(x.base), Office.projects.B?.onsiteSupplied ? "0 元" : "暂按 0 元"]),
         ),
       };
     if (index === 2)
@@ -742,19 +748,19 @@ export const PayrollSteps =  (() => {
   }
 
   function cDetail(p, r, index) {
-    const base = ref("模拟基础 C" + r.sourceRow, "salary", r.id, 2);
+    const base = ref("试算表 C" + r.sourceRow, "salary", r.id, 2);
     const source = r.missing
       ? ref("独立补漏表", "missing", r.id, 2)
       : ref("考勤转录", "attendance", r.id, 3);
     if (!index)
       return {
-        law: "模拟工资基础 · 仅作试算输入",
+        law: "工资基础表 · 仅供试算",
         formula: "按编号核对基础标准",
-        expression: "模拟基础 C" + r.sourceRow,
+        expression: "试算表 C" + r.sourceRow,
         amount: r.base,
         note:
           r.sourceBase == null
-            ? "原始标准缺失，模拟值须核实。"
+            ? "缺少原始工资标准，请向单位核实。"
             : "原始标准 B" + r.baseRow + " 为 " + yuan(r.sourceBase) + "。",
         refs: [base],
       };
@@ -764,12 +770,12 @@ export const PayrollSteps =  (() => {
         formula: "考勤与基础标准仍需补齐",
         expression: "暂缓核算",
         amount: null,
-        note: "此人缺少原图，独立补漏三项按零天模拟。未用图 6 的未归属记录配对。",
+        note: "该员工缺少考勤原图。补录表三项暂按 0 天试算，图 6 的待认领记录另行保留。",
         refs: [source, base],
       };
     if (index === 1)
       return {
-        law: "第 2 条 · 仅明确标空时按零天模拟",
+        law: "第 2 条 · 仅明确标为空白时按 0 天试算",
         formula: "基础 ÷ 21.75 ×（法定加班 × 3 − 事假）",
         expression:
           num(r.base) +
@@ -784,11 +790,11 @@ export const PayrollSteps =  (() => {
       };
     if (index === 2)
       return {
-        law: "第 2 条 · 模拟采用病假天数",
+        law: Office.projects.C?.batchRuleVersion ? "第 2 条 · 按病假天数核算" : "第 2 条 · 暂按病假天数试算",
         formula: "日工资 × 病假天数 × 20%",
         expression: num(r.base) + " ÷ 21.75 × " + r.sick + " × 20%",
         amount: r.sickCost,
-        note: "原文引用事假天数，此处采用病假天数，仍待业务确认。",
+        note: Office.projects.C?.batchRuleVersion ? "V"+Office.projects.C.batchRuleVersion+" 已按客户回函修订。" : "原文引用事假天数，此处采用病假天数，仍待业务确认。",
         refs: [ref("病假天数", "attendance", r.id, 4), base],
       };
     return {
@@ -837,6 +843,7 @@ export const PayrollSteps =  (() => {
       reviewing = open;
       ProjectFlow.readWork(code, 2, open, "payroll-review");
     }
+    let selectedEmployee;
     let refs = [],
       index = 0;
     const expanded = () => dialog.open;
@@ -851,7 +858,7 @@ export const PayrollSteps =  (() => {
       if (state.dispatched && !linked && !state.ready) {
         localPlay = false;
         shell.innerHTML =
-          '<div class="pay-wait"><span>小财 · 工资试算</span><h2>待小规交接</h2><p>收到本月计薪规则后，从岗位工资开始逐项核算。</p></div>';
+          '<div class="pay-wait"><span>小财 · 工资试算</span><h2>'+(code==="A"?"待小审核实":"待小规交接")+'</h2><p>收到已核实的资料和本月计薪规则后开始核算。</p></div>';
         return;
       }
       if (linked && state.step !== lastLive) {
@@ -892,11 +899,17 @@ export const PayrollSteps =  (() => {
         candidates.find((row) => row.id === info.id) ||
         candidates.find((row) => row.id === preferred) ||
         candidates[0];
+      selectedEmployee = selected;
       const detail = { A: aDetail, B: bDetail, C: cDetail }[code](
         project,
         selected,
         index,
       );
+      if (project.projection) {
+        const {period,version,batch,blocker}=project.projection;
+        detail.law = period + " · V" + version + " · 第 " + batch + " 批　" + detail.law;
+        if (blocker) detail.note = blocker + "。以下仅供预览，尚未计入工资。";
+      }
       refs = detail.refs || [];
       const disabledNext = index >= max;
       const pause = reviewing
@@ -925,7 +938,7 @@ export const PayrollSteps =  (() => {
                   : "独立预览";
       const title =
         index === list.length - 1 && code === "A"
-          ? "个人模拟应发"
+          ? "个人预计应发"
           : stage.title;
       const button = (attr, label, disabled = false) =>
         `<button type="button" data-pay-${attr} ${disabled ? "disabled" : ""}>${attr==="expand"?icon(expanded()?"close":"expand"):""}${safe(label.replace(" ↗",""))}${label.endsWith("↗")?icon("arrow"):""}</button>`;
@@ -937,6 +950,7 @@ export const PayrollSteps =  (() => {
       <div class="salary-sheet" tabindex="0">
         <div class="pay-title"><h2>${safe(title)}</h2>
           <select data-pay-employee aria-label="选择员工">${candidates.map((row) => `<option value="${row.id}" ${row.id === selected.id ? "selected" : ""}>${row.id}${row.role ? " · " + safe(row.role) : ""}</option>`).join("")}</select>
+          <button type="button" data-pay-contract aria-haspopup="dialog">${icon("list")}劳动合同</button>
         </div>
         <p class="pay-clause">${safe(detail.law)}</p>
         <div class="pay-math"><span>${safe(detail.formula)}</span><div><span>${safe(detail.expression)}</span><strong>${detail.amount == null ? "暂缺" : "＝ " + yuan(detail.amount)}</strong></div></div>
@@ -975,22 +989,28 @@ export const PayrollSteps =  (() => {
       info.step = Number(i);
       render();
     }
+    const resize = readerZoom(shell, ".salary-sheet,.pay-schedule,.pay-track",
+      () => index + ":" + shell.querySelector("[data-pay-employee]")?.value);
+    function redraw(done) {
+      render();
+      shell.querySelector("[data-pay-expand]")?.focus({ preventScroll: true });
+      done();
+    }
     function expand() {
       if (disposed || dialog.open) return;
+      const done = resize(true);
       dialog.append(shell);
       dialog.showModal();
       ProjectFlow.readWork(code, 2, true);
-      render();
-      shell.querySelector("[data-pay-expand]").focus({ preventScroll: true });
+      redraw(done);
     }
     function collapse() {
       if (!dialog.open) return;
+      const done = resize(false);
       dialog.close();
-      review(false);
       el.prepend(shell);
       ProjectFlow.readWork(code, 2, false);
-      follow = true;
-      render();
+      if (!disposed) redraw(done);
     }
     function dispose() {
       disposed = true;
@@ -1019,6 +1039,7 @@ export const PayrollSteps =  (() => {
         render();
         return;
       }
+      if ("payContract" in d) return openContract(code, selectedEmployee.id, selectedEmployee.role);
       if ("payExpand" in d) return expanded() ? collapse() : expand();
       if ("payStep" in d) return go(+d.payStep);
       if ("payPrev" in d) return go(index - 1);

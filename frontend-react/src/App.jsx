@@ -10,6 +10,7 @@ import SetupDesk from './pages/SetupDesk.jsx'
 import Desk from './pages/Desk.jsx'
 import Flow from './pages/Flow.jsx'
 import Album from './Album.jsx'
+import Contract from './pages/Contract.jsx'
 import Icon from './Icon.jsx'
 import './styles/transitions.css'
 
@@ -28,6 +29,7 @@ function Header({ screen, album }) {
         onClick={openAlbum}>
         <img src="./Nexus-AI-nav.svg" width="150" height="28" alt="Nexus-AI" draggable={false} />
       </button>
+      <span className="environment-label">脱敏演示环境</span>
       {pages[screen.page] === Workbench ? <div id="workbenchTools" /> : !business && <nav className="line">
         <button id="openBoard" title={label || "打开工作台"} onClick={Office.switchBoard}>
           <Icon name={label ? 'back' : 'work'} />工作台
@@ -71,6 +73,7 @@ export default function App() {
 
   return (
     <>
+      <Contract key={screen.serial} />
       <BoardArt />
       <Header screen={screen} album={album} />
       <main tabIndex={-1} ref={container}>

@@ -1,5 +1,7 @@
 // The document widgets own the contents of these stable React mount points.
 // A single controller owns focus, navigation through evidence and pause leases.
+import { bindFormZoom } from "../shared/form-zoom.js";
+import "../styles/form-zoom.css";
 import {
   byId, main, roles, reduced, icon, Office, Docs, ProjectFlow, RuleDocument,
   PayrollSteps, AuditSteps, Intake, RawRecognition,
@@ -8,7 +10,7 @@ import {
 // Document selection is per company and workspace. Sheet-level filters,
 // scrolling and zoom are managed by Docs, including after a remount.
 export function deskCache(code, role, patch) {
-  const id = "nexus:workroom:v2:" + code + ":" + role;
+  const id = "nexus:workroom:v2:" + code + ":" + role + (ProjectFlow.project(code)?.period === "2026-09" ? ":09" : "");
   try {
     const prior = JSON.parse(sessionStorage.getItem(id)) || {};
     if (!patch) return prior;
@@ -28,7 +30,6 @@ export function workEvidence(code, role, initialKey) {
   const project = ProjectFlow.project(code);
   let key,
     version,
-    smallScroll,
     automatic,
     currentlyChanging = false;
   let lock = flow ? remembered.lock : null;
@@ -40,6 +41,8 @@ export function workEvidence(code, role, initialKey) {
   const stamp = () =>
     [
       project.started,
+      project.period,
+      project.journal?.filter(e => e.type === "更正").length,
       project.waiting,
       project.done,
       Object.keys(project.decisions),
@@ -248,7 +251,7 @@ export function workEvidence(code, role, initialKey) {
     if(!project.waiting) return;
     const panel = byId("briefing") || byId("workInput");
     panel.scrollIntoView({behavior:reduced.matches?"instant":"smooth",block:"nearest"});
-    main.querySelector(".work-choices button")?.focus({preventScroll:true});
+    byId("workInput")?.querySelector("input")?.click();
   }
   function showSteps(n, step, expand=false) {
     const component=moduleFor(n);
@@ -299,7 +302,7 @@ export function workEvidence(code, role, initialKey) {
       return;
     }
     const n=flow ? project.role : role;
-    if(n>=2 && !project.awaitingInput && (!flow || project.started))showSteps(n);
+    if(n>=2 && !project.prechecking && !project.awaitingInput && (!flow || project.started))showSteps(n);
     else clearSteps();
   }
   backStep.onclick=()=>{
@@ -341,28 +344,23 @@ export function workEvidence(code, role, initialKey) {
     refreshTools();
     save();
   };
-  function toggle() {
-    const expanded = pane.classList.toggle("enlarged");
-    full.innerHTML =
-      icon(expanded ? "close" : "expand") + (expanded ? "返回" : "放大");
+  const zoom = bindFormZoom(pane, modal, full, expanded => {
+    pane.classList.toggle("enlarged", expanded);
+    full.innerHTML = icon(expanded ? "close" : "expand") + (expanded ? "收起" : "放大");
     full.setAttribute("aria-expanded", expanded);
-    if (expanded) {
-      manual();
-      smallScroll = window.scrollY;
-      modal.append(pane);
-      modal.showModal();
-    } else {
-      modal.close();
-      modal.before(pane);
-      window.scrollTo(0, smallScroll);
+    if (expanded) manual();
+  }, () => {
+    // The specialist readers know how to hold their own step timers.
+    if (disposeSteps && workPane.querySelector('[data-pay-expand],[data-au="expand"]')) {
+      disposeSteps.expand();
+      return true;
     }
-    full.focus({ preventScroll: true });
-  }
-  full.onclick = toggle;
-  modal.oncancel = (e) => {
-    e.preventDefault();
-    toggle();
-  };
+    if (disposeRule) {
+      disposeRule.expand();
+      return true;
+    }
+    return false;
+  });
   listen(area, "docs:change", (e) => {
     if (!currentlyChanging) {
       manual();
@@ -421,7 +419,7 @@ export function workEvidence(code, role, initialKey) {
       intake?.close();
       if (code === "A") RawRecognition?.close();
       signal.abort();
-      if (modal.open) toggle();
+      zoom.dispose();
     },
     reveal(next, focus, reason = "manual") {
       if(mountedRole!=null){

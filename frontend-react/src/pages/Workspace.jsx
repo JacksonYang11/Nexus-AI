@@ -1,8 +1,10 @@
+import { gateForProject } from "../boardState.js";
 import { memo, useLayoutEffect, useReducer, useRef, useState } from "react";
 import {
   Office, ProjectFlow, Docs, RawRecognition, EmployeeDesk, deskActors, roles, secretary,
 } from "../runtime.js";
 import { useAccount } from "../accounts.js";
+import { readA } from "../aPayroll.js";
 import { reviewCompany } from "../board.js";
 import Icon from "../Icon.jsx";
 import { workEvidence, deskCache } from "./evidence.js";
@@ -127,7 +129,8 @@ function Review({ entries, source }) {
   const groups = new Map();
   for (const [index, entry] of entries.entries()) {
     if (!entry.issue && !entry.decision && !entry.issueId) continue;
-    const id = entry.issueId || entry.focus || entry.issue || "未决";
+    const kind = entry.issueId || entry.focus || entry.issue || (entry.batch ? entry.type : "未决");
+    const id = kind + "-" + (entry.batch || 1);
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push({ ...entry, index });
   }
@@ -143,7 +146,7 @@ function Review({ entries, source }) {
       const origin = group.find(e => e.focus || e.key);
       return <article key={id}>
         <div className="moment"><time>{displayMoment(issue.at)}</time><small>{actors(issue)}</small></div>
-        <b>{issue.issue || issue.work}</b>
+        <b>{issue.batch ? "第 " + issue.batch + " 批 · " : ""}{issue.issue || issue.work}</b>
         <Detail label={ProjectFlow.actorName(decision?.from) + "的决定"}>{decision?.decision}</Detail>
         {decision && <time>{displayMoment(decision.at)}</time>}
         <Detail label="处理结果">{result}</Detail>
@@ -162,6 +165,10 @@ export function WorkBar({ code, evidence, desk = false }) {
   const entries = open ? ProjectFlow.history(code) : [];
   function showSource(entry) {
     dialog.current.close();
+    if (code === "A" && entry.type === "更正" && entry.batch) {
+      Office.changePeriod(entry.period);
+      return Office.company(code, "payroll", {batch:entry.batch});
+    }
     const doc = evidence.current;
     if (entry.document === "rules" && doc.revealRules()) return;
     if (entry.document === "payroll" && doc.revealSteps(2, entry.step)) return;
@@ -178,7 +185,7 @@ export function WorkBar({ code, evidence, desk = false }) {
   return <>
     <div className="work-bar">
       <button id="returnWork" onClick={() => Office.back()}><Icon name="back" />返回</button>
-      <span>{name}<span className="work-period">　/　2026.08</span></span>
+      <span>{name}<span className="work-period">　/　{ProjectFlow.project(code).period === "2026-09" ? "2026.09 试算" : "2026.08"}</span></span>
       {desk && <button onClick={() => Office.flow(code)}>项目进度</button>}
       <button id="workLog" onClick={() => { setOpen(true); dialog.current.showModal(); }}>
         <Icon name="list" />交接记录
@@ -202,17 +209,31 @@ export function WorkBar({ code, evidence, desk = false }) {
 
 function Choices({ code, answer, evidence, desk }) {
   const p = ProjectFlow.project(code);
-  if (!p.started) return p.chooseProject ? <>
+  const sales = useAccount().id === "sales";
+  const revised = code === "A" && p.journal?.some(item => item.type === "更正");
+  const openRevision = () => {
+    Office.changePeriod(p.period);
+    Office.company(code,"payroll",{batch:readA(p.period).batch});
+  };
+  if (!p.started && revised && !p.chooseProject)
+    return <><button onClick={openRevision}>查看更正资料</button>
+      {sales && <button onClick={() => answer("核算 A 公司工资")}>核算 A 公司工资</button>}</>;
+  if (!p.started) return sales && p.chooseProject ? <>
     <button onClick={() => answer("帮我算一下" + p.name + "的工资")}>核算{p.name}工资</button>
     <button onClick={() => answer("暂不安排")}>暂不安排</button>
   </> : null;
   const blocked = ProjectFlow.waitingFor(p);
+  const gate = gateForProject(p);
+  if (gate) return <>
+    <button onClick={() => Office.payroll()}>{blocked ? "查看批量任务" : "处理" + gate.title}</button>
+  </>;
   if (p.awaitingInput || (p.done && !p.archived)) return <>
+    {code === "A" && p.done && blocked && <button onClick={openRevision}>查看本轮明细</button>}
     {blocked ? desk && <small>{blocked}</small> : <>
       <button onClick={() => answer(p.awaitingInput ? "确认识别结果" : "确认归档")}>
         {p.awaitingInput ? "确认资料并计算" : "确认结果并归档"}
       </button>
-      <button onClick={() => reviewCompany(code)}>{p.awaitingInput ? "核对识别结果" : "复核与归档"}</button>
+      <button onClick={revised ? openRevision : () => reviewCompany(code)}>{p.awaitingInput ? "核对识别结果" : "复核与归档"}</button>
     </>}
     <button onClick={() => p.awaitingInput ? evidence.current.reveal("attendance") : evidence.current.revealSteps(3)}>
       {p.awaitingInput ? "查看考勤表" : "核算报告"}
@@ -220,19 +241,15 @@ function Choices({ code, answer, evidence, desk }) {
   </>;
   if (p.waiting) {
     const q = ProjectFlow.question(code);
-    const basis = () => {
-      const target = ProjectFlow.evidence(code);
-      evidence.current.reveal(target?.key || q.doc, target?.focus, "decision");
-    };
     return <>
       {blocked ? desk && <small>{blocked}</small> : <button onClick={() => answer(q.confirm)}>{q.confirm}</button>}
-      <button onClick={basis}>查看依据</button>
       {code === "A" && q.doc === "meals" && !p.decisions?.meals &&
         <button onClick={() => RawRecognition.open({ results: true, issueCell: "G13" })}>核对凭证</button>}
-      {!blocked && !p.held && <button onClick={() => answer("先暂停")}>先暂停</button>}
+      {code === "A" && !blocked && <button onClick={openRevision}>更正重算</button>}
     </>;
   }
   return <>
+    {revised && !p.done && <button onClick={openRevision}>查看本轮更正</button>}
     <button onClick={() => evidence.current.reveal(p.done ? "salary" : ProjectFlow.primary(code))}>
       {p.done ? "查看工资表" : "查看当前资料"}
     </button>
@@ -240,8 +257,9 @@ function Choices({ code, answer, evidence, desk }) {
   </>;
 }
 
-export function WorkReply({ code, role, answer, evidence }) {
+export function WorkReply({ code, role, answer, evidence, expanded, leading, children }) {
   const p = ProjectFlow.project(code);
+  const recipient = role == null ? "阿岚" : roles[role][1];
   const [draft] = useState(() => role == null ? "" : deskCache(code, role).draft || "");
   const saveDraft = value => { if (role != null) deskCache(code, role, { draft: value }); };
   function submit(event) {
@@ -252,14 +270,20 @@ export function WorkReply({ code, role, answer, evidence }) {
     input.value = "";
     saveDraft("");
     answer(text);
+    if (input.closest("#deskChat[open]")) input.focus({ preventScroll:true });
   }
   return <>
-    <div className="work-choices"><Choices code={code} desk={role != null} answer={answer} evidence={evidence} /></div>
+    {/* The secretary's expanded voice dialog mirrors these actions. */}
+    {(role == null || expanded) && <div className="work-choices" hidden={role == null}>
+      <Choices code={code} desk={role != null} answer={answer} evidence={evidence} />
+    </div>}
+    {children}
     <form id="workInput" onSubmit={submit}>
-      <input type="text" aria-label="回复阿岚" autoComplete="off" maxLength={150}
+      <input type="text" aria-label={"回复" + recipient} aria-haspopup="dialog" autoComplete="off" maxLength={150}
         defaultValue={draft} onInput={e => saveDraft(e.currentTarget.value)}
-        placeholder={p.started ? "回复阿岚…" : "帮我算一下" + p.name + "的工资"} />
-      <button aria-label="发送给阿岚"><Icon name="send" /></button>
+        placeholder={role != null || p.started ? "回复" + recipient + "…" : "帮我算一下" + p.name + "的工资"} />
+      {leading}
+      <button aria-label={"发送给" + recipient}><Icon name="send" /></button>
     </form>
   </>;
 }

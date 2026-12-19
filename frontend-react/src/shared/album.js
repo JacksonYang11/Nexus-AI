@@ -1,6 +1,7 @@
 import { secretary, windowTeam, deskActors, reduced } from "./ui.js";
 import { secretaryGreeting } from "./portraits.js";
 import { Office, show } from "./office.js";
+import { createGuide } from "./guide.js";
 import { EmployeeDesk } from "./secretary-desk.js";
 
 // Adapt the studio's one-card album to the payroll team.
@@ -15,11 +16,11 @@ export function bindAlbum() {
   const bios = [
     [
       "Data Intake",
-      "我把原始考勤和花名册逐人核对。碰到无法归属的记录，我会标出原图和行号。",
+      "我会对照花名册，逐人核对考勤。遇到姓名不清或对不上人的记录，我会标出原图和行号。",
     ],
     [
       "Pay Rules",
-      "我把工资标准、假期折算和补贴写进计薪规则。拿不准的条款，会请阿岚来问你。",
+      "我把工资标准、假期折算和补贴写进计薪规则。有不明确的条款，我会请阿岚跟您确认。",
     ],
     [
       "Calculation",
@@ -32,7 +33,7 @@ export function bindAlbum() {
   ];
   bios.push([
     "Coordinator",
-    "告诉我先算哪家公司的工资。我来安排四位专员，遇到问题再找你确认。",
+    "您告诉我先算哪家公司的工资，我来安排。需要您决定时，我会把差异和依据一起报给您。",
   ]);
   const pad = (n) => String(n).padStart(2, "0");
   const arc = $("albumArc");
@@ -251,7 +252,29 @@ export function bindAlbum() {
     },
     { passive: false, signal: controller.signal },
   );
+  const guide = $("guideSlot");
+  function selectGuide(open) {
+    dialog.toggleAttribute("data-guide", open);
+    $("badgeCards").setAttribute("aria-pressed", String(!open));
+    $("badgeGuide").setAttribute("aria-pressed", String(open));
+    guide.hidden = !open;
+    if (borrowed) borrowed.a.parked = open;
+    if (open && !guide.firstChild) guide.append(createGuide(close));
+    else if (open) guide.firstChild.focus();
+    dialog.scrollTop = 0;
+  }
+  $("badgeGuide").onclick = () => {
+    // Do not leave an outgoing card measuring its width while the canvas is hidden.
+    stopMotion();
+    selectGuide(true);
+  };
+  $("badgeCards").onclick = () => {
+    if (guide.hidden) return;
+    selectGuide(false);
+    reveal();
+  };
   dialog.onkeydown = (e) => {
+    if (!guide.hidden) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       slide(e.key === "ArrowRight" ? 1 : -1);
@@ -262,7 +285,7 @@ export function bindAlbum() {
     if (dialog.open) return;
     window.dispatchEvent(new Event("office:endIntro"));
     $("exitAlbum").textContent =
-      Office.page === "flow" ? "返回流转" : Office.page !== "desk" ? "返回事务所" : "返回工位";
+      ({ flow: "返回流转", desk: "返回工位", board: "返回工作台", home: "返回事务所" })[Office.page] || "返回上页";
     deskActors.forEach((a) => (a.parked = true));
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -277,7 +300,7 @@ export function bindAlbum() {
       );
     reveal();
   }
-  function close() {
+  function stopMotion() {
     if (transition) {
       transition.onfinish = null;
       transition.cancel();
@@ -292,7 +315,12 @@ export function bindAlbum() {
     pass
       .getAnimations({ subtree: true })
       .forEach((animation) => animation.cancel());
+  }
+  function close() {
+    stopMotion();
     release();
+    selectGuide(false);
+    guide.replaceChildren();
     dialog.close();
     deskActors.forEach((a) => (a.parked = false));
   }

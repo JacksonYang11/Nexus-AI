@@ -12,12 +12,12 @@ export function parseRoute(hash, projects, profiles = []) {
     const [page, code, detail, docKey, extra] = hash.slice(1).split('/').map(decodeURIComponent)
     if (['home', 'board', 'clients', 'payroll', 'todos'].includes(page) && code === undefined) return { page }
     if (page === 'setup' && docKey === undefined && /^[01]$/.test(detail) &&
-        ((code === 'new' && detail === '0') || profiles.some(item => item.code === code)))
+        ((code === 'new' && detail === '0') || (detail === '1' && Object.hasOwn(projects, code)) || profiles.some(item => item.code === code)))
       return { page, code, role: Number(detail) }
     if (page === 'company' && docKey === undefined &&
         (Object.hasOwn(projects, code) || profiles.some(item => item.code === code))) {
       if (detail === undefined) return { page, code }
-      if (detail === 'rules' || (detail === 'payroll' && Object.hasOwn(projects, code)))
+      if (detail === 'rules' || (['payroll', 'people', 'templates', 'history'].includes(detail) && Object.hasOwn(projects, code)))
         return { page, code, section: detail }
     }
     if (!Object.hasOwn(projects, code) || extra !== undefined) return fallback

@@ -1,81 +1,85 @@
+import { accounts, useAccount } from "../accounts.js";
+import PromptBar from "./PromptBar.jsx";
+import { deskPrompts, materialsQuestion, openRules } from "./deskPrompts.js";
+import { readA } from "../aPayroll.js";
+import { useBoard } from "../board.js";
+import { routeChange } from "./rule-request.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Docs, Office, ProjectFlow, byId, roles } from "../runtime.js";
 import Icon from "../Icon.jsx";
+import { useChatZoom } from "./ChatZoom.jsx";
 import { deskCache } from "./evidence.js";
 import { WorkBar, WorkReply, EvidencePane, usePortrait, useWorkroom } from "./Workspace.jsx";
 
 // Questions are tied to a role and its supporting document. Manager decisions
 // always go through the secretary, including when viewing a different desk.
 const deskQuestions = {
-  A: [
-    [
-      "资料覆盖了多少人？",
-      "11 人的 31 日考勤共 61 个夜班，另有 12 笔用餐记录。用餐表第 12、13 行的脱敏编号相同，分别记录当期和跨期餐费。",
-      "attendance",
-    ],
-    [
-      "餐费按哪条规则处理？",
-      "第 14、16 条要求看 G 列个人缴纳，H 列是独立餐补。跨期 104 元单独核对，不改变当月应发。",
-      "rules",
-    ],
-    [
-      "应发怎么算？",
-      "模拟应发合计 50,105 元。基本工资加三项考核和夜餐，减质量扣款及休假扣减，再加同岗核增。61 个夜班按每班 15 元计 915 元。",
-      "salary",
-    ],
-    [
-      "104 元从哪来？",
-      "用餐表第 13 行 G 列模拟补扣 104 元，上一行当期为 84 元。两行个人缴纳合计 188 元，独立餐补不计入。",
-      "review",
-    ],
-  ],
+  A(a) {
+    return [
+      ["资料覆盖了多少人？", "我核对了 11 人的考勤，共 " + a.nights + " 个夜班。另有 12 笔用餐记录，第 12、13 行都属于 A-011，分别是本月和跨期餐费。", "attendance"],
+      ["餐费按哪条规则处理？", "按第 14、16 条，G 列是个人餐费，H 列是餐补，两项分开算。跨期的 " + a.meal + " 元也要单列，不影响本月应发。", "rules"],
+      ["应发怎么算？", "按现有资料，11 人预计应发 " + a.total.toLocaleString("zh-CN") + " 元，包括基本工资、三项考核和 " + a.nights + " 个夜班的补助 " + a.allowance + " 元。我已扣除质量和休假扣款，计入同岗分摊。", "salary"],
+      [a.meal + " 元从哪来？", "我查了 A-011 的用餐明细。G13 是跨期餐费 " + a.meal + " 元，G12 是本月的 84 元。两笔合计 " + (a.meal + 84).toFixed(2) + " 元，跨期部分还要核对原始餐单。", "review"],
+    ];
+  },
   B: [
     [
       "薪资表覆盖多少人？",
-      "领航表第 18 至 269 行共 252 个工号。另有 7 名驻场，合并后共 259 人。I 列是文字岗位，BP 列是岗位津贴。",
+      "我在薪资表第 18 至 269 行核到 252 个工号。加上 7 名驻场人员，本月共 259 人。岗位在 I 列，岗位津贴在 BP 列。",
       "attendance",
     ],
     [
       "保障和延付如何处理？",
-      "需补差时先取消延付，再计算差额。主任保障 5,000 元，中途入离职不补差。半年绩效 BU 仅展示，BD 不在岗不重复扣款。",
+      "主任的保障工资是 5,000 元。需要补差时先取消延付，再算差额，月中入职或离职不补差。BU 列半年绩效只供核对，BD 列的不在岗扣款只扣一次。",
       "rules",
     ],
     [
       "驻场工资怎么算？",
-      "驻场月工资基础的 F 列共 7 人，标准合计 37,465 元。按满月、G 列延付为 0 模拟，不能把打包服务费用作工资。",
+      "我按 F 列的月薪标准算了 7 人，暂按满月、G 列延付 0 元试算，合计 37,465 元。还缺出勤记录，打包服务费不计入工资。",
       "onsite",
     ],
     [
       "哪几笔延付有差异？",
-      "CG 列有 91 人延付 45,500 元，参考 Y 列为 85 人、42,500 元。6 笔各 500 元对应空白，需进一步核实。",
+      "我比对了两张表。原表 CG 列有 91 人延付 45,500 元，费用表 Y 列只有 85 人、42,500 元。差了 6 笔，每笔 500 元，Y 列对应位置都是空白。",
       "review",
     ],
   ],
   C: [
     [
       "哪些考勤未核实？",
-      "14 张转录覆盖 21 人，原图 6 序号 6 单独保留。C-012 缺少可确认的原图，暂用独立补漏表核对，不能认领这条疑行。",
+      "我从 14 张考勤表里核到 21 人。图 6 第 6 条记录看不清姓名，C-012 也缺考勤。目前没有证据表明是同一个人，我分开记录了。",
       "attendance",
     ],
     [
       "缺勤按什么规则折算？",
-      "按 21.75 天折算日工资。法定加班计 3 倍，事假扣 1 倍。病假扣 20% 为模拟口径，原文字段仍待确认。",
+      "日工资按 21.75 天折算，法定加班计 3 倍，事假扣 1 倍。病假暂按日工资的 20% 扣减，原条款却写了事假天数，这一点还需确认。",
       "rules",
     ],
     [
       "基础工资是多少？",
-      "19 人有基础表，另 3 人仅有模拟标准。22 人基础合计 91,320 元，C-012 的零标准仍待核实，尚不能确定应发。",
+      "22 人的基础工资暂计 91,320 元。19 人有原表依据，3 人用的是暂定标准，其中 C-012 为 0 元。请先核实这项标准，再确定应发金额。",
       "salary",
     ],
     [
       "费用分表有重复吗？",
-      "9 月汇总 B10 与 B11 同名，23 行对应 22 个唯一姓名。后勤 6 人、形式外包 16 人，保留分行并核对。",
+      "我查到 9 月费用汇总表 B10 和 B11 同名，所以 23 行只有 22 个姓名。后勤 6 人、外包 16 人。我先保留两行，等核实身份后再合并。",
       "review",
     ],
   ],
 };
 
-const previewQuestion = "有哪些工作资料？";
+// Keep each answer tied to the relevant sheet even after the next handoff.
+function answerBasis(code, role, key) {
+  if (role === 1) return {key, focus:{key,rowIndex:code === "A" ? 5 : 2,column:2}};
+  // Previews precede the decision markers. Anchor these to the same cells.
+  if (code === "A" && role === 3) return {key:"meals",focus:{key:"meals",id:"A-011",sourceRow:13,column:6}};
+  if (code === "B" && role === 2) return {key,focus:{key,rowIndex:0,column:4}};
+  if (code === "B" && role === 3)
+    return {key,focus:{key,rowIndex:Docs.data(code,key).rows.findIndex(r => r[2]>0 && r[3]==null),column:3}};
+  if (code === "C" && role === 0) return {key,focus:{key,id:"待归属",sourceRow:6,column:1}};
+  if (code === "C" && role === 2) return {key,focus:{key,id:"C-012",column:2}};
+  return {key};
+}
 
 function PeerButtons({ code, role, state }) {
   function select(index) {
@@ -93,20 +97,26 @@ function PeerButtons({ code, role, state }) {
 
 function DeskDiscussion({ code, role, room }) {
   const { project, revision, session, evidence } = room;
+  const { rows } = useBoard();
   const [, name, job] = roles[role];
-  const [sample, info, source] = deskQuestions[code][role];
+  const sales = useAccount().id === "sales";
+  const run = code === "A" ? readA(project.period) : null;
+  const [sample, original, source] = (run ? deskQuestions.A(run) : deskQuestions[code])[role];
+  const info = role === 2 && project.onsiteSupplied
+    ? "小文已核对补交的考勤。7 人满月出勤、延付 0 元，月薪合计 37,465 元，不计打包服务费。"
+    : role === 1 && project.batchRuleVersion
+      ? "V" + project.batchRuleVersion + " 已按客户回函修订。日工资按 21.75 天折算，病假每天扣减日工资的 20%，事假按日工资扣减，法定加班计 3 倍。"
+      : original;
+  const prompts = deskPrompts({project,role,row:rows.find(r => r.code === code),sales,run,sample});
   const preview = !project.started || (project.active && project.phase < 0)
     || (!project.done && role > project.role);
-  const question = preview ? previewQuestion : sample;
   const [metric, detail] = ProjectFlow.reports(code)[role];
   const [intake, setIntake] = useState(null);
   const local = !project.waiting && intake;
   const state = local?.running ? "working" : ProjectFlow.actorState(code, role);
   const portrait = usePortrait(role, state, true);
   const log = useRef(null);
-  const chat = useRef(null);
-  const [expanded, setExpanded] = useState(false);
-  const scroll = useRef(0);
+  const { panel, modal, expanded, toggle } = useChatZoom(name, project.name + " · " + project.period.replace("-","."));
   useLayoutEffect(() => {
     if (role !== 0) return;
     const pane = byId("evidence");
@@ -120,53 +130,48 @@ function DeskDiscussion({ code, role, room }) {
   function answer(raw) {
     const text = raw.trim();
     if (!text) return;
+    if (role === 1 && text === openRules) return Office.setup(code,1);
+    if (text !== sample && ProjectFlow.replyA(code,text,role)) return;
+    const change = role === 1 && routeChange(text, code, rows);
+    if (change) {
+      if (!change.sent) {
+        Office.save(code,{ messages:[...project.messages, {from:ProjectFlow.operatorName,text}, {from:name,text:change.text}] });
+        session.current.render();
+      }
+      return;
+    }
     const intent = Office.intent(text);
     if (intent.payroll || intent.dateMismatch) return session.current.answer(text);
-    if (text !== sample && text !== previewQuestion &&
+    const finding = role === 3 && project.waiting && text === "本次差异的依据是什么？";
+    if (text !== sample && text !== materialsQuestion &&
         !/哪些|多少|凭据|依据|怎么算|如何|什么|怎么|明细|为何|为什么|哪来|覆盖|哪几|哪条|[?？]/.test(text)) {
       return session.current.answer(text);
     }
+    const materials = text === materialsQuestion || (preview && text !== sample && !finding);
     const documents = Docs.list(code).filter(d => d.role === role).map(d => d.title).join("、");
+    const basis = finding ? ProjectFlow.evidence(code) :
+      materials ? {key:ProjectFlow.reports(code)[role][2]} : answerBasis(code,role,source);
+    const reply = materials ? "我这边有" + documents + "。" :
+      finding ? ProjectFlow.question(code).message.replace(/^小审查到/, "我查到") :
+      run?.blocker && role === 2 ? run.blocker : info;
     Office.save(code, { messages: [
       ...project.messages,
       { from: ProjectFlow.operatorName, text },
-      { from: name, text: preview ? "我的工作资料包括" + documents + "。" : info },
+      { from: name, text:reply, basis },
     ] });
-    evidence.current.reveal(preview ? ProjectFlow.reports(code)[role][2] : source);
     session.current.render();
   }
 
-  // Move this same live panel into the modal so the WebGL canvas, unsent
-  // draft and log viewport survive expansion. Never remount the workspace.
-  function toggle() {
-    const profile = portrait.ref.current, side = profile.parentElement;
-    const dialog = chat.current;
-    const messages = log.current;
-    const bottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight;
-    if (!dialog.open) {
-      scroll.current = window.scrollY;
-      dialog.append(side);
-      dialog.showModal();
-      byId("workInput").elements[0].focus({ preventScroll: true });
-    } else {
-      dialog.close();
-      byId("sourceModal").parentElement.prepend(side);
-      window.scrollTo(0, scroll.current);
-      profile.focus({ preventScroll: true });
-    }
-    setExpanded(dialog.open);
-    messages.scrollTop = messages.scrollHeight - messages.clientHeight - bottom;
-  }
   const messages = project.messages.length ? project.messages : [{ from: "阿岚", text: ProjectFlow.prompt(code) }];
   return <>
-    <section className="desk-side">
+    <section className="desk-side" {...panel}>
       <div {...portrait} className="work-profile" data-actor={role} data-state={state}
         role="button" tabIndex={0} aria-expanded={expanded} aria-haspopup="dialog"
         aria-label={(expanded ? "收起" : "展开") + name + "的岗位对话"}
         onClick={toggle} onKeyDown={event => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            toggle();
+            toggle(event);
           }
         }}>
         <div>
@@ -178,23 +183,29 @@ function DeskDiscussion({ code, role, room }) {
       <div className="work-discussion">
         <div className="task-line">
           <b id="assignment">{local?.title || detail + " · " + metric}</b>
-          <button id="taskFile" onClick={() => evidence.current.reveal(ProjectFlow.reports(code)[role][2])}>
+          {expanded && <button id="taskFile" onClick={() => evidence.current.reveal(ProjectFlow.reports(code)[role][2])}>
             工作资料 <Icon name="arrow" />
-          </button>
+          </button>}
         </div>
         <div id="dialogue" ref={log} role="log">
-          {messages.map(({ from, text }, i) =>
-            <div key={i} className={from === ProjectFlow.operatorName ? "outgoing" : ""}><b>{ProjectFlow.actorName(from)}</b><p>{text}</p></div>
-          )}
+          {messages.map(({ from, text, basis }, i) => {
+            const outgoing = accounts.some(a => a.name === from) || /^(我|张总|总经理(?: · 我)?)$/.test(from);
+            // Previously saved conversations may predate per-message sources.
+            const target = basis || (project.waiting && from === "阿岚" &&
+              text === project.finding?.message && ProjectFlow.evidence(code));
+            return <div key={i} className={outgoing ? "outgoing" : ""}>
+              {!outgoing && <b>{ProjectFlow.actorName(from)}</b>}
+              <p>{text}{!outgoing && target && <button type="button" className="chat-basis"
+                onClick={() => evidence.current.reveal(target.key,target.focus,"decision")}>查看依据</button>}</p>
+            </div>;
+          })}
         </div>
-        <button className="desk-ask" onClick={() => answer(question)}><Icon name="chat" />{question}</button>
-        <WorkReply code={code} role={role} answer={answer} evidence={evidence} />
+        <WorkReply code={code} role={role} expanded={expanded} answer={answer} evidence={evidence}>
+          {expanded && <PromptBar items={prompts} onPick={answer}/>}
+        </WorkReply>
       </div>
     </section>
-    <dialog id="deskChat" ref={chat} aria-label={name + " · " + job}
-      onCancel={e => { e.preventDefault(); toggle(); }}>
-      <button id="foldDeskChat" onClick={toggle}><Icon name="back" />返回工位</button>
-    </dialog>
+    {modal}
   </>;
 }
 
@@ -207,8 +218,13 @@ export default function Desk({ code, role, docKey }) {
     const doc = evidence.current;
     const reveal = doc.reveal;
     doc.reveal = (...args) => {
-      if (byId("deskChat").open) byId("foldDeskChat").click();
-      return reveal(...args);
+      const chat = byId("deskChat");
+      if (!chat?.open) return reveal(...args);
+      // Wait for the reverse zoom to restore scroll before locating a mobile cell.
+      chat.addEventListener("close", () => {
+        if (evidence.current === doc) reveal(...args);
+      }, { once:true, signal:doc.signal });
+      byId("foldDeskChat").click();
     };
   }, [evidence]);
   useLayoutEffect(() => { evidence.current.syncDesk(); }, [evidence, revision]);

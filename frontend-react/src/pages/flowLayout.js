@@ -131,24 +131,36 @@ function drawHandoffs(code, stations) {
   link(p.active ? secretary : employee, p.active ? employee : secretary, true,
     !!managerNode || (p.active && p.role === 0), true);
 
-  // A pre-payroll inspection also uses the auditor's desk. At that point
-  // no roster, rule or salary handoff has yet been approved.
-  const backwards = code === "A" && p.active && p.phase === 0 && p.role === 2;
-  for (let i = 1; i < 4; i++) {
-    const previous = desk[i - 1],
-      next = desk[i];
-    const a = [previous.x + previous.w * 0.87, previous.y + previous.h * 0.32];
-    const b = [next.x + next.w * 0.13, next.y + next.h * 0.32];
-    const back = backwards && i === 3;
-    const label = back ? "退回" : i === 1 ? "名册" : i === 2 ? "规则" : "明细";
-    link(
-      back ? b : a,
-      back ? a : b,
-      false,
-      p.active && (back || (!backwards && i === p.role)),
-      !p.awaitingInput && i <= p.role,
-      label,
-    );
+  if (code === "A" && p.role !== 1) {
+    // Route the handoff around the two idle portraits. No rules assignment is
+    // implied by the order of the cards. The first and second audit differ.
+    const [wen,,pay,audit] = desk;
+    const fromWen = p.prechecking || p.awaitingInput;
+    const correcting = p.rechecking && p.role === 0;
+    const y = Math.min(...desk.map(r=>r.y)) - 8;
+    const wire = (a,b) => {
+      const start = centre(a), end = centre(b), d = Math.sign(end-start) * 13;
+      return `M${start} ${a.y+12} Q${start} ${y} ${start+d} ${y} H${end-d} Q${end} ${y} ${end} ${b.y+12}`;
+    };
+    if (fromWen || correcting || p.inputConfirmed) {
+      const path = correcting ? wire(audit,wen) : wire(wen,audit);
+      const moving = (p.prechecking || correcting) && !p.intakePaused && !p.workPaused;
+      lines.push(`<g class="${moving ? "moving" : "lit"}"><path class="wire" d="${path}"/>${moving ? documentPacket(path,2.1) : ""}</g>`);
+    }
+    if (p.inputConfirmed) {
+      const left = [pay.x + pay.w*.87,pay.y + pay.h*.32];
+      const right = [audit.x + audit.w*.13,audit.y + audit.h*.32];
+      const toPay = p.role === 2;
+      link(toPay ? right : left, toPay ? left : right, false, p.active, true, toPay ? "核算" : "复核");
+    }
+  } else {
+    for (let i = 1; i < 4; i++) {
+      const previous = desk[i - 1], next = desk[i];
+      const a = [previous.x + previous.w * 0.87, previous.y + previous.h * 0.32];
+      const b = [next.x + next.w * 0.13, next.y + next.h * 0.32];
+      const label = i === 1 ? "名册" : i === 2 ? "规则" : "明细";
+      link(a, b, false, p.active && i === p.role, !p.awaitingInput && i <= p.role, label);
+    }
   }
   // Route the evidence line underneath the desks without crossing their content.
   if (!matchMedia("(max-width: 900px)").matches && byId("evidence").dataset.mode !== "manual") {

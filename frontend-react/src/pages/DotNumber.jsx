@@ -33,10 +33,10 @@ const Digit = memo(function Digit({ char, x }) {
 export default memo(function DotNumber({ value }) {
   const n = typeof value === "string" && /^[\d,]+$/.test(value) ? Number(value.replaceAll(",", "")) : value;
   const target = Number.isSafeInteger(n) && n >= 0 ? n : null;
-  const [current, display] = useState(target);
+  const [current, display] = useState(target === null ? null : 0);
 
   useLayoutEffect(() => {
-    if (target === null || target <= 1) {
+    if (target === null || target === 0) {
       display(target);
       return;
     }
@@ -45,26 +45,29 @@ export default memo(function DotNumber({ value }) {
       display(target);
       return;
     }
-    // Schedule every integer through 32, sampling larger totals. Slow the
-    // final few steps without sacrificing legibility at the beginning.
-    const steps = Math.min(target - 1, 36);
-    let step = 0, timer;
-    function tick() {
-      display(1 + Math.floor((target - 1) * step / steps));
-      if (step === steps) return;
-      const t = (step + .5) / steps;
-      const delay = 57 + 85 * t ** 4;
-      step++;
-      timer = setTimeout(tick, delay);
+    // Elapsed time, not the number of integers, determines the duration.
+    // Leave headroom for the last paint and the dot opacity transition.
+    const duration = 720;
+    const start = performance.now();
+    let frame;
+    function tick(now) {
+      const t = Math.max(0, (now - start) / duration);
+      if (t >= 1) return finish();
+      display(Math.floor(target * t * (2 - t)));
+      frame = requestAnimationFrame(tick);
     }
     function finish() {
-      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      clearTimeout(deadline);
       display(target);
     }
-    tick();
+    display(0);
+    frame = requestAnimationFrame(tick);
+    const deadline = setTimeout(finish, 800);
     motion.addEventListener("change", finish);
     return () => {
-      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      clearTimeout(deadline);
       motion.removeEventListener("change", finish);
     };
   }, [target]);

@@ -1,6 +1,9 @@
+import { recordPublished, recordReview } from "./batchRules.js";
 import { useCallback, useLayoutEffect, useMemo, useReducer } from "react";
-import { Office, ProjectFlow } from "./runtime.js";
-import { addProfile, removeProfile, boardRows, DEMO_MONTH, dispatchBatch, readProfiles, saveDelivery, reviewRules, storeDraft, storeSetup, month, rememberMonth } from "./boardState.js";
+import { Office, ProjectFlow, Docs } from "./runtime.js";
+import { registerRuleSource, checkRule as check, runRuleValidation as validate, publishRules as publish, addProfile, removeProfile, boardRows, DEMO_MONTH, startGroup, readProfiles, saveDelivery, reviewRules, storeDraft, storeSetup, month, rememberMonth } from "./boardState.js";
+
+for (const code of ["A","B","C"]) registerRuleSource(code, Docs.ruleSource(code));
 
 function changed() {
   window.dispatchEvent(new Event("office:board"));
@@ -28,14 +31,34 @@ export function saveSetup(code, details) {
   return setup;
 }
 
-export function saveRuleDraft(code, summary, source, stage, expected) {
-  const draft = storeDraft(code, summary, source, stage, expected);
+function updateRules(action) {
+  return (...args) => {
+    const result = action(...args);
+    changed();
+    return result;
+  };
+}
+export const checkRule = updateRules(check);
+export const runRuleValidation = updateRules((code, expected) => {
+  const draft = validate(code, expected);
+  if (code === "C") recordReview(draft, true);
+  return draft;
+});
+export const publishRules = updateRules((code, expected) => {
+  const version = publish(code, expected);
+  if (code === "C") recordPublished(version);
+  return version;
+});
+
+export function saveRuleDraft(code, summary, source, stage, expected, details) {
+  const draft = storeDraft(code, summary, source, stage, expected, details);
   changed();
   return draft;
 }
 
 export function decideRules(code, expected, reason) {
   const result = reviewRules(code, expected, reason);
+  if (code === "C") recordReview(result);
   changed();
   return result;
 }
@@ -49,18 +72,18 @@ export function setDelivery(code, period, data) {
 }
 
 export function reviewCompany(code) {
-  setMonth(DEMO_MONTH);
+  setMonth(Office.projects[code]?.period || DEMO_MONTH);
   Office.company(code);
 }
 
-export const confirmInput = code => month === DEMO_MONTH && ProjectFlow.confirmInput(code);
-export const archive = code => month === DEMO_MONTH && ProjectFlow.archive(code);
+export const confirmInput = code => month === (Office.projects[code]?.period || DEMO_MONTH) && ProjectFlow.confirmInput(code);
+export const archive = code => month === (Office.projects[code]?.period || DEMO_MONTH) && ProjectFlow.archive(code);
 
 export function useBoard() {
   const [revision, refresh] = useReducer(value => value + 1, 0);
   useLayoutEffect(() => {
     const controller = new AbortController();
-    for (const name of ["office:progress", "office:board", "storage"])
+    for (const name of ["office:progress", "office:board", "a:changed", "storage"])
       window.addEventListener(name, refresh, { signal: controller.signal });
     return () => controller.abort();
   }, []);
@@ -76,6 +99,6 @@ export function useBoard() {
   const selected = month;
   const rows = useMemo(() => boardRows(selected, Office.projects, readProfiles()), [revision, selected]);
   const start = useCallback(codes =>
-    selected === month ? dispatchBatch(selected, codes, Office) : [], [selected]);
+    selected === month ? startGroup(selected, codes, Office) : [], [selected]);
   return { month: selected, setMonth, rows, createCompany, start };
 }

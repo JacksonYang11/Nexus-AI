@@ -1,3 +1,5 @@
+import { gateForProject } from "../boardState.js";
+import { flowPrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { byId, Conversation, Docs, Office, ProjectFlow, reduced, roles } from "../runtime.js";
 import Icon from "../Icon.jsx";
@@ -6,9 +8,12 @@ import { observeHandoffs } from "./flowLayout.js";
 
 function progressLabel(project, intake, rules, work) {
   if (!project.started) return "待安排";
+  const gate = gateForProject(project);
+  if (gate) return gate.title;
   if (ProjectFlow.waitingFor(project)) return project.done ? "待经理复核" : "待业务员确认";
   if (project.done) return project.archived ? "已归档" : "待确认归档";
   if (project.awaitingInput) return "待确认识别结果";
+  if (project.prechecking) return "算前核实 " + (project.checkIndex + 1) + "/3";
   if (project.dispatching) return "派单中";
   if (intake.active) return intake.paused ? "整理已暂停" : "整理资料 " + (intake.step + 1) + "/5";
   if (rules.active) return rules.ready ? "文档已就绪" : "核对规则";
@@ -17,7 +22,7 @@ function progressLabel(project, intake, rules, work) {
     return (project.role === 2 ? "工资试算 " : "复核 ") + (work.step + 1) + "/" + work.total;
   }
   if (project.active) return "转交" + roles[project.role][1];
-  return project.held ? "暂缓办理" : "待你确认";
+  return project.held ? "暂缓办理" : "待您确认";
 }
 
 function SecretaryNode({ project, busy, label }) {
@@ -38,7 +43,7 @@ function Station({ project, index, summary }) {
   const portrait = usePortrait(index, state);
   const phase = !started || dispatching ? "standby"
     : index === role && !project.archived ? "current"
-    : index > role || (project.awaitingInput && index !== 0) ? "idle" : "finished";
+    : index > role || (code === "A" && index === 1) || ((project.awaitingInput || project.prechecking) && index !== 0) ? "idle" : "finished";
   return <button {...portrait} data-actor={index} data-phase={phase} data-state={state}
     className="relay-station" style={{ "--tone": tone }} aria-label={name + "，" + job + "，进入工位"}
     onClick={() => Office.desk(code, index, summary[2])}>
@@ -59,13 +64,21 @@ function showIntake() {
 
 function HandoffNote({ project, summaries, intake, rules, work, target, evidence, reveal }) {
   const { code, role, summary, waiting, held, done } = project;
-  const last = project.journal?.findLast(item => item.from && item.to);
+  const last = project.journal?.findLast(item => item.from && item.to && item.type !== "转问");
   const issue = waiting && !held && last?.type === "请示" ? last.issueId : undefined;
   const name = roles[role][1];
   let heading, label, title, action;
   let glyph = "arrow";
   if (!project.started) return <button id="handoffNote" hidden />;
-  if (project.awaitingInput) {
+  if (project.prechecking) {
+    heading = "阿岚 → 小审";
+    label = title = project.checkTitle + " · " + summary;
+    action = reveal;
+  } else if (gateForProject(project)) {
+    heading = name + " · " + project.status;
+    label = title = "查看批量任务";
+    action = () => Office.payroll();
+  } else if (project.awaitingInput) {
     heading = "小审 · 算前核实";
     label = title = "查看当期识别结果";
     action = reveal;
@@ -100,13 +113,13 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
   </button>;
 }
 
-function Briefing({ code, room }) {
+function Briefing({ code, room, prompts, revealBasis }) {
   const { project, session, evidence } = room;
   const latest = project.messages.at(-1);
   const note = ProjectFlow.stepNote(code);
   const blocked = ProjectFlow.waitingFor(project);
-  const text = blocked ? (project.done ? project.count + " 人的核算结果已提交，" : "") + blocked + "。" :
-    project.done && !project.archived ? "请核对 " + project.count + " 人的核算报告与交接记录，确认后归档。" :
+  const text = latest?.direct && latest.from === "阿岚" && !note ? latest.text : blocked ? (project.done ? project.count + " 人的核算结果已提交，" : "") + blocked + "。" :
+    project.done && !project.archived ? "请您复核 " + project.count + " 人的工资明细和交接记录，确认无误后再归档。" :
     note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
   return <section id="briefing">
     <div className="task-line">
@@ -116,31 +129,39 @@ function Briefing({ code, room }) {
       </button>
     </div>
     <h1>{ProjectFlow.title(code)}</h1>
-    <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{text}</p>
-    <WorkReply code={code} answer={text => session.current.answer(text)} evidence={evidence} />
+    <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{text}
+      {!note && <LanBasis basis={projectBasis(project)} reveal={revealBasis}/>}
+    </p>
+    <WorkReply leading={<LanMic/>} code={code} answer={text => session.current.answer(text)} evidence={evidence}>{prompts.bar}</WorkReply>
   </section>;
 }
 
-export default function Flow({ code }) {
+export default function Flow({ code, request }) {
   const [initialSheet] = useState(() => ProjectFlow.primary(code));
   const room = useWorkroom(code, undefined, initialSheet);
   const { project, revision, evidence } = room;
   const { role, started, done } = project;
   const intake = ProjectFlow.intake(code);
   const rules = ProjectFlow.rules(code);
-  const work = role >= 2 && !project.awaitingInput ? ProjectFlow.work(code, role) : null;
+  const work = role >= 2 && !project.prechecking && !project.awaitingInput ? ProjectFlow.work(code, role) : null;
+  const prompts = useLanPrompts(flowPrompts(project, intake, work));
   const busy = project.active && !intake.paused && !work?.paused;
   const state = !started ? "idle" : project.archived ? "done" : busy ? "busy" : "waiting";
   const summaries = ProjectFlow.reports(code);
   const target = ProjectFlow.evidence(code);
   const focus = rules.active && rules.ready ? "rules" : target.focus || (work ? "work-" + role : null);
   const layout = useRef(null);
+  const revealBasis = useCallback(({key, focus}) => {
+    evidence.current.reveal(key, focus, "decision");
+  }, [evidence]);
   const reveal = useCallback(() => {
     const current = ProjectFlow.evidence(code);
     evidence.current.reveal(current.key, current.focus, "decision");
   }, [code, evidence]);
   useLayoutEffect(() => {
-    const onEvidence = event => { if (event.detail.code === code) reveal(); };
+    const onEvidence = event => {
+      if (event.detail.code === code && !byId("lanConversation")?.open) reveal();
+    };
     window.addEventListener("office:evidence", onEvidence);
     layout.current = observeHandoffs(code);
     return () => {
@@ -153,11 +174,18 @@ export default function Flow({ code }) {
     layout.current.sync(focus);
   }, [revision, target.key, target.focus, focus, evidence]);
   useLayoutEffect(() => {
+    // App restores the route scroll position in its own layout effect.
+    // Focus the referenced row afterwards so it stays in view on a phone.
+    if (!request?.basis) return;
+    const frame = requestAnimationFrame(() => revealBasis(request.basis));
+    return () => cancelAnimationFrame(frame);
+  }, [request, revealBasis]);
+  useLayoutEffect(() => {
     const panel = byId("briefing");
     const form = byId("workInput");
     return Conversation.bind({
       panel, form, input: form.elements[0], reply: byId("speech"),
-      choices: panel.querySelector(".work-choices"), code, context: "project",
+      choices: panel.querySelector(".work-choices"), code, context: "project", prompts, reveal:revealBasis,
     });
   }, [code]);
   return <section id="delivery" className="work-page"
@@ -173,7 +201,7 @@ export default function Flow({ code }) {
         </div>
         <svg id="signals" aria-hidden="true" />
         <HandoffNote {...{ project, summaries, intake, rules, work, target, evidence, reveal }} />
-        <Briefing code={code} room={room} />
+        <Briefing code={code} room={room} prompts={prompts} revealBasis={revealBasis} />
       </div>
       <EvidencePane />
     </div>

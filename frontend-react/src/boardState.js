@@ -1,8 +1,10 @@
+import { requireConfirmed, ruleContent, ruleItems, validateRulePlan } from "./ruleEngine.js";
 import { getAccount } from "./accounts.js";
 import { deliveryDeadline, normalizeDelivery } from "./insights.js";
 
-// The simulation has one batch per sample company. Customer profiles can
-// outlive a batch, but entries from August must not appear in other periods.
+import { readA } from "./aPayroll.js";
+
+// September is an independent A sample. Other clients remain August-only.
 export const DEMO_MONTH = "2026-08";
 export const validMonth = month => typeof month === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
 
@@ -12,6 +14,7 @@ export function rememberMonth(value) {
   if (!validMonth(value) || month === value) return false;
   month = value;
   try { sessionStorage.setItem(monthKey, value); } catch {}
+  globalThis.window?.dispatchEvent?.(new Event("office:month"));
   return true;
 }
 try { rememberMonth(sessionStorage.getItem(monthKey)); } catch {}
@@ -24,7 +27,7 @@ const normalized = name => name.normalize("NFKC").toUpperCase().replace(/\s/g, "
 // records or Office.projects, even when publishing rules for these clients.
 const directoryProfiles = Array.from({ length: 29 }, (_, index) => {
   const number = String(index + 4).padStart(2, "0");
-  return { code: "M" + number, name: "模拟公司 " + number };
+  return { code: "M" + number, name: "客户公司 " + number };
 });
 
 function storedProfiles() {
@@ -107,8 +110,15 @@ export function storeSetup(code, details) {
 
 const rulesKey = code => "nexus:rules:v1:" + code;
 
+// Runtime injects the same document snapshot used by the rule editor, without
+// pulling the DOM, payroll records or office router into the storage module.
+const originals = new Map();
+export function registerRuleSource(code, document) {
+  if (!originals.has(code)) originals.set(code, document.rows.map(row => row.join("　")).join("\n"));
+}
+
 export function ruleVersions(code, sample) {
-  const initial = sample ? [{ version: 1, at: 0, summary: "", source: "内置规则", operator: "小规" }] : [];
+  const initial = sample ? [{ version: 1, at: 0, summary: originals.get(code) || "", source: "初始规则", operator: "小规" }] : [];
   try {
     const saved = JSON.parse(localStorage.getItem(rulesKey(code)));
     if (Array.isArray(saved)) return [...initial, ...saved];
@@ -131,6 +141,7 @@ function ruleContext(code, expected) {
   const draft = currentDraft(code, versions.length, revision);
   if (!expected || expected.revision !== revision || expected.version !== versions.length || expected.draftAt !== draft?.at)
     throw new Error("公司资料或规则版本已更新，请重新核对条款");
+  if (sample && !originals.has(code)) throw new Error("原始规则未加载，请刷新后再核对");
   return { sample, versions, revision, draft };
 }
 
@@ -140,47 +151,112 @@ function writeDraft(code, draft) {
   return draft;
 }
 
-export function storeDraft(code, summary, source, stage, expected) {
+const tick = draft => Math.max(Date.now(), (draft?.at || 0) + 1);
+
+export function storeDraft(code, summary, source, stage, expected, details = {}) {
   const account = getAccount();
   if (account.id !== "sales") throw new Error("请由业务员提交规则");
   const { versions, revision, draft } = ruleContext(code, expected);
   if (draft?.stage === "review") throw new Error("规则已提交，请等待审核经理处理");
   if (!summary.trim()) throw new Error("请填写规则条款后保存");
-  const at = Math.max(Date.now(), (draft?.at || 0) + 1);
+  const content = ruleContent(summary, source, {...draft, ...details});
+  if (content.expectedAmount !== null && !Number.isFinite(content.expectedAmount))
+    throw new Error("请填写有效的预期试算金额");
+  const same = draft?.stage === "edit" && draft.items && JSON.stringify(ruleContent(draft.summary,draft.source,draft)) === JSON.stringify(content);
+  const at = tick(draft);
   const submit = stage === "review";
-  return writeDraft(code, {
-    at, summary, source, stage:submit ? "review" : "edit", version:versions.length, revision,
+  const next = {
+    ...content, at, stage:submit ? "review" : "edit", version:versions.length, revision,
+    draftedAt:same ? draft.draftedAt || draft.at : at, author:account.name,
+    checking:submit || (details.checking ?? draft?.checking ?? false),
+    items:same ? draft.items : ruleItems(content.summary, content.source, versions.at(-1)),
+    validation:same ? draft.validation : undefined,
     submittedBy:submit ? account.name : undefined, submittedAt:submit ? at : undefined,
     returns:draft?.returns || [],
-  });
+  };
+  if (submit) requireConfirmed(next, versions.at(-1));
+  return writeDraft(code, next);
 }
 
-// A manager can only decide the exact submission visible in the review
-// screen. The saved text and source always come from that submission.
-export function reviewRules(code, expected, reason) {
+export function checkRule(code, expected, id, status, comment = "") {
+  const account = getAccount();
+  if (account.id !== "sales") throw new Error("请由业务员核对规则");
+  const {draft} = ruleContext(code, expected);
+  const item = draft?.items?.find(line => line.id === id);
+  if (!item || draft.stage !== "edit") throw new Error("请先保存当前可编辑的规则版本");
+  if (!["pending","disputed","confirmed"].includes(status)) throw new Error("请选择核对结果");
+  comment = comment.trim();
+  if (status === "disputed" && !comment) throw new Error("请填写待核实的问题");
+  if (status === "confirmed" && item.issue && !comment) throw new Error("请记录疑问的核实答复再确认");
+  const at = tick(draft);
+  const review = { by:account.name, at, status, issue:status === "disputed" ? comment : item.issue,
+    resolution:status === "confirmed" ? comment : "" };
+  Object.assign(item, review);
+  item.history.push(review);
+  return writeDraft(code, {...draft, at, checking:true});
+}
+
+export function runRuleValidation(code, expected) {
+  const account = getAccount();
+  const {draft, versions} = ruleContext(code, expected);
+  if (!draft?.items || draft.stage === "returned") throw new Error("请先保存当前规则并重新核对");
+  if (account.id !== (draft.stage === "review" ? "manager" : "sales"))
+    throw new Error("请由当前经办人执行校验");
+  const at = tick(draft);
+  const validation = {...validateRulePlan(code,draft,versions.at(-1)), at, by:account.name};
+  return writeDraft(code, {...draft, at, validation});
+}
+
+function managerReview(code, expected) {
   const account = getAccount();
   if (account.id !== "manager") throw new Error("请由审核经理处理");
-  const { sample, versions, draft, revision } = ruleContext(code, expected);
-  if (draft?.stage !== "review") throw new Error("暂无待审核的规则");
-  const at = Math.max(Date.now(), draft.at + 1);
-  const { summary, source, submittedBy, submittedAt } = draft;
+  const context = ruleContext(code, expected);
+  if (context.draft?.stage !== "review") throw new Error("暂无待审核的规则");
+  if (context.draft.submittedBy === account.name) throw new Error("提交人不能审核自己的规则");
+  return {...context, account};
+}
+
+export function reviewRules(code, expected, reason) {
+  const { draft, versions, account } = managerReview(code, expected);
+  const at = tick(draft);
   if (reason !== undefined) {
     reason = reason.trim();
     if (!reason) throw new Error("请填写退回原因");
     const response = {at, reviewer:account.name, reason};
-    return writeDraft(code, { ...draft, ...response, stage:"returned",
-      returns:[...(draft.returns || []), {...response, submittedAt, submittedBy}] });
+    const {submittedAt,submittedBy,approvedAt,approvedBy,validation,items,summary,source,evidence} = draft;
+    return writeDraft(code, { ...draft, ...response, stage:"returned", checking:false,
+      approvedAt:undefined, approvedBy:undefined, validation:undefined,
+      returns:[...(draft.returns || []), {...response, submittedAt, submittedBy,
+        approvedAt,approvedBy,validation,items,summary,source,evidence}] });
   }
-  const version = { version:versions.length + 1, at, summary:summary.trim(), source,
-    operator:account.name, submittedBy, submittedAt, revision, returns:draft.returns || [] };
+  requireConfirmed(draft, versions.at(-1));
+  if (draft.approvedAt) throw new Error("本版已批准，请继续校验与发布");
+  return writeDraft(code, {...draft, at, approvedAt:at, approvedBy:account.name});
+}
+
+export function publishRules(code, expected) {
+  const {sample, versions, draft, account} = managerReview(code, expected);
+  const prior = versions.at(-1);
+  requireConfirmed(draft, prior);
+  if (!draft.approvedAt || draft.approvedBy !== account.name || draft.approvedAt <= draft.submittedAt)
+    throw new Error("请先由审核经理批准当前版本");
+  const result = validateRulePlan(code, draft, prior);
+  if (!draft.validation?.ok || !result.ok || JSON.stringify(result.checks) !== JSON.stringify(draft.validation.checks))
+    throw new Error("请先完成当前版本的计算校验，校验不通过请退回修改");
+  const {stage, checking, ...record} = draft;
+  const version = { ...record, version:versions.length + 1, at:tick(draft), operator:account.name };
   try { localStorage.setItem(rulesKey(code), JSON.stringify([...versions.slice(sample ? 1 : 0), version])); }
   catch { throw new Error("未能保存规则，请检查浏览器存储空间"); }
-  // A prior draft is also invalidated by its version if storage is read-only.
   try { localStorage.removeItem(draftKey(code)); } catch {}
   return version;
 }
 
-const draftLabels = {review:"规则待审核", returned:"规则已退回", edit:"规则草稿"};
+function draftLabel(draft) {
+  if (draft?.approvedAt) return draft.validation?.ok ? "规则待发布" : "规则待校验";
+  if (draft?.stage === "review") return "规则待审核";
+  if (draft?.stage === "returned") return "规则已退回";
+  if (draft) return draft.checking ? "规则待核对" : "规则草稿";
+}
 
 const deliveryKey = (code, month) => "nexus:delivery:v1:" + code + ":" + month;
 
@@ -234,8 +310,12 @@ export function saveDelivery(code, month, data) {
 const roles = ["小文", "小规", "小财", "小审"];
 const stages = ["资料整理中", "规则核对中", "工资核算中", "结果复核中"];
 
+const inPeriod = (p, period) => p && (p.period || DEMO_MONTH) === period &&
+  (period === DEMO_MONTH || (p.code === "A" && period === "2026-09"));
+
 function batchState(project) {
   const { role, status, waiting, done, started, dispatching, intakePaused, workPaused, held } = project;
+  if (project.prechecking) return {state:"running", status:"算前核实中", owner:"小审", action:"查看进度"};
   if (project.awaitingInput) return {
     state: "waiting", gate: "input", status: "待确认识别结果", owner: "小审", issue: "确认识别结果",
   };
@@ -266,18 +346,28 @@ export function boardRows(month, projects, profiles) {
     const ruleDraft = currentDraft(p.code, versions.length);
     const row = {
       ...defaults, code: p.code, name: p.name, configured: true,
-      versions, ruleDraft, rule:draftLabels[ruleDraft?.stage] || "已发布",
+      versions, ruleDraft, rule:draftLabel(ruleDraft) || "已发布",
     };
-    if (month !== DEMO_MONTH)
-      return { ...row, state: "idle", status: "未开始" };
-    return { ...row, count: p.count, project: p, ...batchState(p) };
+    if (!inPeriod(p, month)) return { ...row, state: "idle", status: "未开始" };
+    if (p.code === "A") {
+      row.payroll = readA(month);
+      if (row.payroll.blocker) row.rule = "规则待核实";
+    }
+    const result = { ...row, count:p.count, project:p, ...batchState(p) };
+    const gate = batchGate(result);
+    if (gate) {
+      Object.assign(result, {batchGate:gate, issue:gate.title, status:gate.title, action:gate.action,
+        owner:gate.kind === "rule" ? "小规" : "小文"});
+      if (gate.kind === "rule") result.rule = gate.title;
+    }
+    return result;
   });
   const clients = profiles.map(({ code, name }) => {
     const versions = ruleVersions(code, false);
     const setup = readObject(setupKey(code));
     const ruleDraft = currentDraft(code, versions.length, setup?.revision);
     const configured = !!setup && versions.at(-1)?.revision === setup.revision;
-    const rule = ruleDraft ? draftLabels[ruleDraft.stage] :
+    const rule = ruleDraft ? draftLabel(ruleDraft) :
       configured ? "已发布" : setup ? (versions.length ? "小规待复核" : "小规待制定") :
       versions.length ? "规则已发布" : "未配置";
     return {
@@ -297,9 +387,72 @@ export function boardRows(month, projects, profiles) {
 // Check the live projects again at confirmation time. Repeated selections,
 // already running projects and incomplete profiles never start a second job.
 export function dispatchBatch(month, codes, office) {
-  if (month !== DEMO_MONTH || !Array.isArray(codes)) return [];
+  if (!Array.isArray(codes)) return [];
   return [...new Set(codes)].filter(code => {
-    if (!Object.hasOwn(office.projects, code) || office.projects[code].started) return false;
-    return office.dispatch(code, "帮我算一下 " + office.projects[code].name + " 2026 年 8 月的工资");
+    const p = office.projects[code];
+    if (!Object.hasOwn(office.projects, code) || !inPeriod(p, month) || p.started) return false;
+    return office.dispatch(code, "帮我算一下 " + p.name + " 2026 年 " + Number(month.slice(5)) + " 月的工资");
   });
+}
+
+// The multi-company exercise is opt-in. Starting a single company, or
+// inspecting an existing project, never creates a second assignment.
+export function startGroup(month, codes, office) {
+  if (getAccount().id !== "sales") return [];
+  const started = dispatchBatch(month, codes, office);
+  if (month === DEMO_MONTH && started.length > 1) {
+    const groupId = month + "-" + Date.now();
+    for (const code of started) office.save(code, {groupId, groupCodes:started});
+  }
+  return started;
+}
+
+const sickClause = "第 2 条　病假扣款　病假天数 × 日工资 × 20%。";
+export const batchSource = "C 单位算薪规则 · 第 2 条及客户回函";
+export function batchClauses(row) {
+  const previous = row.versions.at(-1).summary.split("\n");
+  return previous.map(line => line.includes("　病假扣款　") ? sickClause : line);
+}
+
+export function validSickRule(version) {
+  return !!version?.approvedAt && version.validation?.ok && version.effectiveDate === "2026-08-01" &&
+    version.scope === "C 公司 8 月全员（22 人）" && version.evidence?.some(v => v.trim()) &&
+    version.summary.split("\n").filter(line => line.includes("病假")).join("\n") === sickClause &&
+    version.validation.checks.some(check => check.label.startsWith("病假扣款") && check.ok && check.actual === 60);
+}
+
+export function batchGate({project:p, versions, ruleDraft:draft}) {
+  if (!p?.groupId || !p.awaitingInput) return null;
+  if (p.code === "B" && !p.onsiteSupplied) return {
+    kind:"onsite", stage:"supply", owner:"sales", title:"7 人缺驻场考勤", action:"补交 7 人考勤",
+    message:"小文已核对原表 252 人。另 7 人缺少驻场出勤记录，请补交考勤并核实本月延付。",
+  };
+  if (p.code !== "C" || validSickRule(versions.at(-1))) return null;
+  const gate = {kind:"rule", title:"病假规则冲突", owner:"sales"};
+  if (draft?.stage === "review" && draft.source === batchSource) {
+    const phase = !draft.approvedAt ? "approve" : draft.validation?.ok ? "publish" : "validate";
+    const [title, action, message] = {
+      approve:["病假规则待审核", "批准规则", "小规已按客户回函修订第 2 条，请审核整版规则。"],
+      validate:["病假规则待校验", "校验公式", "经理已批准修订，请核对两天病假的扣款金额。"],
+      publish:["病假规则待发布", "发布规则", "病假扣款试算通过，发布后才能继续 8 月核算。"],
+    }[phase];
+    return {...gate, owner:"manager", stage:phase, title, action, message};
+  }
+  const disputed = versions.at(-1).summary.split("\n").filter(line => line.includes("病假"));
+  if ((draft && (draft.stage !== "returned" || draft.source !== batchSource)) ||
+      disputed.length !== 1 || !disputed[0].includes("　病假扣款　")) return {
+    ...gate, owner:draft?.stage === "review" ? "manager" : "sales", stage:"existing", action:"查看当前规则",
+    message:"当前版本或草稿与本次修订不一致。请先与小规核对原有条款，8 月核算暂缓。",
+  };
+  return {...gate, stage:"submit", action:"确认整版并提交审核",
+    message:draft?.reason ? "经理已退回，请核实后再提交。" + draft.reason :
+      "小规发现第 2 条的病假扣款引用了事假天数。请核对客户回函，确认适用规则后再核算 22 人的工资。",
+  };
+}
+
+// Check current storage even when the action originated outside the board.
+export function gateForProject(p) {
+  if (!p?.groupId || !p.awaitingInput || p.code === "A") return null;
+  const versions = ruleVersions(p.code, true);
+  return batchGate({project:p, versions, ruleDraft:currentDraft(p.code, versions.length)});
 }

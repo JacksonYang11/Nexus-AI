@@ -22,7 +22,6 @@ body:has(#badges[open]){overflow:hidden}
 @keyframes badge-drift{from{transform:translateX(-8%)}to{transform:translate(11%,8%)}}
 .album-shell:after{inset:0;background:radial-gradient(#fff3 .7px,transparent 1px) 50% 50%/17px 17px;mask-image:radial-gradient(ellipse,#000,transparent 73%)}
 .album-shell>header{width:100%;display:flex;align-items:center;padding:0 clamp(20px,5vw,95px);height:76px}
-#badgeTitle{color:#c4c1c1;border-left:1px solid #ffffff26;font:400 13px/1.3 var(--cn-text);letter-spacing:.11em;margin-left:22px;padding-left:22px}
 #exitAlbum{margin-left:auto;background:#ffffff0c;padding:10px 20px}
 #exitAlbum:hover{background:#ffffff17}
 #albumStage{position:relative;width:100%;display:grid;place-items:center;flex:1;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab;padding:20px 0}
@@ -69,7 +68,6 @@ body:has(#badges[open]){overflow:hidden}
 @media(max-width:700px){
  .top .session{display:flex}.top .session time{display:none}
  .album-shell>header{height:68px;padding:env(safe-area-inset-top) 16px 0}
- #badgeTitle{margin-left:13px;padding-left:13px;font-size:12px}
  #exitAlbum{font-size:12px;padding:10px 13px}
  .album-controls{padding-bottom:max(6svh,env(safe-area-inset-bottom))}
 }
@@ -80,3 +78,26 @@ body:has(#badges[open]){overflow:hidden}
  .album-controls{padding-bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){.album-shell:before{animation:none}}
+
+.album-shell>header{flex-shrink:0}
+.album-tabs{
+ display:flex;gap:3px;padding:4px;margin-left:24px;border-radius:15px;
+ background:#ffffff0a;box-shadow:inset 0 0 0 1px #ffffff10
+}
+.album-tabs button{
+ border:0;padding:8px 16px;border-radius:11px;font:500 14px/1.5 var(--cn-text);white-space:nowrap;
+ color:#c4c9c3;background:transparent;transition:background-color .2s,color .2s
+}
+.album-tabs button:hover{background:#ffffff0e;color:white}
+.album-tabs button[aria-pressed=true]{color:#1d2415;background:var(--nx-lime,#cadc96)}
+#badges[data-guide] .album-shell{height:100%;min-height:0;background:#101310}
+#badges[data-guide] #albumStage,#badges[data-guide] .album-controls,
+#badges[data-guide] .album-shell:before,#badges[data-guide] .album-shell:after{display:none}
+#guideSlot:not([hidden]){display:flex;width:100%;flex:1;min-height:0}
+#guideSlot iframe{width:100%;border:0;min-height:0}
+@media(max-width:600px){
+ .album-tabs button{font-size:13px;padding:6px 12px}
+ .album-shell>header:has(.album-tabs){height:auto;flex-wrap:wrap;gap:8px 0;padding-block:calc(10px + env(safe-area-inset-top)) 8px}
+ .album-tabs{order:3;margin:0;width:100%}
+ .album-tabs button{flex:1}
+}

@@ -1,14 +1,22 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import PromptBar from "./PromptBar.jsx";
+import { setupPrompts } from "./deskPrompts.js";
+import { RuleIntake } from "./RuleChange.jsx";
+import { pendingRuleRequest, sendRuleRequest } from "./rule-request.js";
+import { changeIntent, readChange } from "./rule-parse.js";
+import { month } from "../boardState.js";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { accounts, useAccount } from "../accounts.js";
 import { useBoard, saveSetup } from "../board.js";
-import { Office, roles, IntakeData } from "../runtime.js";
+import { Docs, Office, roles, IntakeData, deskTextures, reduced } from "../runtime.js";
 import { openPreview } from "../shared/file-preview.jsx";
 import Icon from "../Icon.jsx";
 import { usePortrait } from "./Workspace.jsx";
+import { useChatZoom } from "./ChatZoom.jsx";
+import { ZoomForm } from "./ZoomForm.jsx";
 import { SetupRules } from "./Company.jsx";
 import "../styles/setup-desk.css";
 
-const steps = ["客户资料", "计薪口径", "核对交接"];
+const steps = ["客户资料", "计薪标准", "核对交接"];
 const draftKey = code => "nexus:setup:draft:" + code;
 const when = new Intl.DateTimeFormat("zh-CN", {
   month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false,
@@ -106,7 +114,7 @@ function Summary({ draft }) {
     <div key={key}><dt>{key}</dt><dd>{value || "—"}</dd></div>)}</dl>;
 }
 
-function ProfileForm({ code, row, create, draft, update, reading, busy, err, error }) {
+function ProfileForm({ code, row, create, draft, update, reading, busy, err, error, onTransfer }) {
   const created = useRef(null);
   const [saving, setSaving] = useState(false);
   const step = draft.step;
@@ -123,13 +131,15 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
     try {
       setSaving(true);
       created.current ??= row?.code || create(name.trim());
-      saveSetup(created.current, {
+      const saved = saveSetup(created.current, {
         version:draft.version, service, count:Number(count), period, base:base.trim(), attendance:attendance.trim(),
         extras:extras.trim(), payDay:payDay.trim(), attachments,
         summary:[service, count + " 人", period, base.trim(), attendance.trim()].join(" · "),
       });
       try { sessionStorage.removeItem(draftKey(code)); } catch {}
-      Office.setup(created.current, 1);
+      document.querySelector(".sd-form-dialog[open] .sd-expand")?.click();
+      if (saved.revision !== draft.version && !reduced.matches) onTransfer(created.current);
+      else Office.setup(created.current, 1);
     } catch (err) {
       setSaving(false);
       if (!created.current) update({step:0});
@@ -153,7 +163,7 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
       </fieldset>
     </div>
     {step === 1 && <div>
-      <h2>确认计薪口径</h2>
+      <h2>确认计薪标准</h2>
       <div className="sd-fields">
         <label>计薪方式<select {...bind("period")}>{["月薪","日薪","时薪"].map(x => <option key={x}>{x}</option>)}</select></label>
         <label>发薪日<input placeholder="如次月 15 日（选填）" maxLength={50} {...bind("payDay")}/></label>
@@ -177,26 +187,52 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
   </form>;
 }
 
-function feedback(row, draft, role, reading) {
+function feedback(row, draft, role, reading, sales) {
   if (role === 0) {
-    if (reading) return "我在查找员工编号，核对重复和缺失项。";
-    if (draft.step === 2) return "请核对这份档案。确认后我会交给阿岚，请小规拟定计薪规则。";
-    if (draft.step === 1) return "请填写公司约定的工资标准和考勤口径，小规会据此起草条款。";
-    if (draft.recognized) return "我在" + draft.sheet + "里核对到 " + draft.recognized + " 个唯一员工编号，请确认建档人数。";
-    return row ? "请核对这家公司的资料，更新后我会交给小规复核规则。" : "我们先登记客户资料。可以手动填写人数，或把员工表交给我核对。";
+    if (reading) return "我正在核对员工编号，检查是否有重复或遗漏。";
+    if (draft.step === 2) return "我已整理好客户档案，请您核对。确认后我会请阿岚转交小规起草计薪规则。";
+    if (draft.step === 1) return "请告诉我这家公司约定的工资标准和工时安排，小规会据此起草条款。";
+    if (draft.recognized) return "我核对了《" + draft.sheet + "》的员工编号，去重后共 " + draft.recognized + " 人。请您确认建档人数。";
+    return row ? "请您核对公司资料，更新后我会请小规复核计薪规则。" : "请告诉我客户名称和员工人数。您也可以上传员工表，我来核对人数。";
   }
-  if (row.ruleDraft?.stage === "review") return "规则已提交审核，请审核经理核对条款。";
-  if (row.ruleDraft?.stage === "returned") return "审核经理已退回，请修改后重新提交。" + (row.ruleDraft.reason || "");
-  if (row.configured && !row.ruleDraft) return "当前规则已发布。可以在公司档案中查看，也可以继续修订。";
-  return row.setup ? "收到小文交来的资料了。" + row.name + "登记了 " + row.setup.count + " 人，按" + row.setup.period + "计薪。请核对条款。"
-    : "还没收到完整资料，请先找小文登记公司档案。";
+  const plan = row.ruleDraft;
+  if (plan?.stage === "review") {
+    if (plan.validation?.ok === false)
+      return "本版试算未通过。" + (sales ? "请等审核经理核实差异。" : "请核对试算差异，需要修改的条款可退回业务员。");
+    if (plan.approvedAt) return plan.validation?.ok
+      ? "本版已获批准，计算校验也已通过。" + (sales ? "正在等经理发布。" : "请确认发布。")
+      : "本版已获批准。" + (sales ? "正在等经理校验计算结果。" : "请先校验计算结果，再发布规则。");
+    return sales ? "我已把本版条款交给审核经理，正在等审核结果。" : "业务员已提交新版规则，请您核对条款和适用范围。";
+  }
+  if (plan?.stage === "edit") return "我已保存草稿。请核对条款和来源，确认后再提交审核。";
+  if (plan?.stage === "returned") return "经理已退回本版，请修改后重新提交。" + (plan.reason || "");
+  if (row.configured) return "这家公司的薪资规则已发布。" + (sales ? "您想调整哪一条？也可以把新制度发给我。" : "您可以查阅历次修订和发布记录。");
+  return row.setup ? "我已收到小文整理的资料。" + row.name + "登记了 " + row.setup.count + " 人，按" + row.setup.period + "计薪。请您核对条款。"
+    : "公司资料还不齐，请先交给小文建档。";
 }
 
-function Discussion({ role, row, draft, reading }) {
+function Discussion({ role, row, draft, reading, intake }) {
   const [, name, job] = roles[role];
   const portrait = usePortrait(role,"working",true);
-  const brief = feedback(row,draft,role,reading);
-  const [messages, setMessages] = useState([]);
+  const { panel, modal, expanded, toggle } = useChatZoom(name, row?.name || draft.name || "新建客户");
+  const version = row?.versions.at(-1)?.version;
+  const sales = useAccount().id === "sales";
+  const brief = role && intake === "reading" ? "小文正在整理原文和出处，我会逐条对照现行规则。" :
+    role && ["editing","edit","settings"].includes(intake) && version ?
+      "我正在修订 V" + version + "，新版发布前仍沿用已生效条款。" :
+    feedback(row,draft,role,reading,sales);
+  function explain(text) {
+    const base = row.versions.at(-1)?.summary || (Office.projects[row.code] ? Docs.data(row.code, "rules").rows.map(r => r.join("　")).join("\n") : "");
+    const parsed = readChange(text, base, month);
+    const missing = [parsed.index < 0 && "修改哪一条", parsed.night && !parsed.rate && "每班补助多少元",
+      !parsed.scope && "适用哪些人", !parsed.effectiveDate && "从哪一天起生效"].filter(Boolean);
+    const found = parsed.index >= 0 ? "我找到了原条款「" + parsed.lines[parsed.index] + "」。" : "";
+    if (missing.length) return found + "请确认" + missing.join("、") + "。";
+    return found + parsed.effectiveDate + " 起，" + parsed.scope + (parsed.night ? "每班发 " + parsed.rate + " 元，其余条款沿用原版" : "适用新标准") + "。请您核对这次调整。";
+  }
+  const instruction = useRef(role === 1 && pendingRuleRequest(row?.code));
+  const [messages, setMessages] = useState(() => instruction.current?.text ?
+    [{text:instruction.current.text, reply:explain(instruction.current.text)}] : []);
   const list = useRef(null);
   const source = role === 1 ? row.setup : draft;
   const records = [...(row?.setup?.events || [])];
@@ -210,6 +246,8 @@ function Discussion({ role, row, draft, reading }) {
     if (item.submittedAt && item.stage !== "returned") records.push({
       at:item.submittedAt, from:item.submittedBy, to:item.operator || manager, action:"提交规则审核",
     });
+    if (item.approvedAt) records.push({at:item.approvedAt,from:item.approvedBy,to:"小规",action:"批准规则版本"});
+    if (item.validation?.at) records.push({at:item.validation.at,from:item.validation.by,to:"小规",action:item.validation.ok ? "计算校验通过" : "计算校验未通过"});
     if (item.version && item.operator && item.at) records.push({
       at:item.at, from:item.operator, to:item.submittedBy || "小规", action:"发布规则 V" + item.version,
     });
@@ -221,17 +259,52 @@ function Discussion({ role, row, draft, reading }) {
     text = text.trim();
     if (!text) return;
     let reply = brief;
-    if (/人数|多少人|几人|多少名/.test(text)) reply = source?.count ? "登记人数为 " + source.count + " 人。" : "人数还没填写。可以上传员工表，我会按工号去重统计。";
+    if (role === 1 && text === "规则核对的下一步做什么？") {
+      const next = {
+        editing:"请您先确认要改的条款、适用人员和生效日期，我再据此起草新版规则。",
+        edit:"请先核对条款和来源，接下来要确认适用人员和所需资料。",
+        settings:"请确认适用范围、生效日期和每月所需资料，再逐条核对整版规则。",
+        check:row.ruleDraft?.validation?.ok === false
+          ? "试算结果与预期不符。请您核对公式和金额，重新校验后再提交。"
+          : row.ruleDraft?.items?.every(item => item.status === "confirmed")
+          ? "全部条款已确认，您可以提交审核。经理批准后还需校验计算结果。"
+          : "请您逐条核对。遇到疑问，请先核实并记下答复，再确认该条款。",
+      };
+      reply = next[intake] || (row.configured && !row.ruleDraft && intake !== "reading" ?
+        sales ? "如果要修订规则，请告诉我想改哪一条、适用哪些员工、何时生效。我会对照现行版本起草。"
+          : "该版已发布，您可以回看核对记录和生效日期。" : brief);
+    } else if (role === 1 && text === "已发布的规则是哪一版？") {
+      const last = versions.at(-1);
+      reply = last ? row.name + "最新发布的是 V" + version + (last.effectiveDate ? "，从 " + last.effectiveDate + " 起生效。" : "，是首次导入的规则。") : "还没有已发布的规则。";
+    } else if (role === 1 && text === "还有哪些待核项？") {
+      const pending = (row.ruleDraft?.items || []).filter(item => item.status !== "confirmed");
+      reply = pending.length ? "还有 " + pending.length + " 条规则需要确认，建议先看「" + (pending[0].issue || pending[0].text || pending[0].before) + "」。" : brief;
+    } else if (role === 1 && (changeIntent(text) || (instruction.current &&
+        /[年月日号元]|范围|适用|原来|原有|全员|第.+条|每班|夜餐/.test(text) && !/[?？吗]/.test(text)))) {
+      const codes = Office.intent(text).codes;
+      if (codes.length && codes.some(code => row.code !== code)) {
+        reply = "我正在处理" + row.name + "的资料。请先切换到要修改的公司。";
+      } else {
+        const prior = instruction.current;
+        const input = prior?.text ? prior.text + "\n补充答复　" + text : text;
+        reply = sendRuleRequest(row, input, prior?.origin);
+        if (!reply) {
+          instruction.current = {text:input, origin:prior?.origin};
+          reply = explain(input);
+          if (expanded) toggle();
+        }
+      }
+    } else if (/人数|多少人|几人|多少名/.test(text)) reply = source?.count ? "目前登记了 " + source.count + " 人。" : "人数还没填写。可以上传员工表，我会按工号去重后统计人数。";
     else if (/工资|算薪|计薪|工时|考勤/.test(text)) reply = source?.base && source.attendance
-      ? "按" + source.period + "计薪。工资标准为「" + source.base + "」，考勤口径为「" + source.attendance + "」。这里只处理公司档案和规则。"
-      : "还需要确认工资标准和工时口径。建档完成后再由小规制定规则。";
+      ? "按" + source.period + "计薪。工资标准为「" + source.base + "」，工时按「" + source.attendance + "」核对。"
+      : "请先确认工资标准和工时安排，建档后再拟定计薪规则。";
     else if (/员工表|资料|文件/.test(text)) reply = source?.attachments.length
-      ? "档案记录的员工表为 " + source.attachments.join("、") + "。原文件仅在导入时可预览。"
-      : "可以在小文工位导入带有员工编号的 XLSX、XLS、CSV 或 TSV 表，或直接填写总人数。";
+      ? "我在档案中查到的员工表是 " + source.attachments.join("、") + "。原文件仅在导入时可预览。"
+      : "请把带员工编号的表格交给我，支持 XLSX、XLS、CSV 和 TSV。也可以直接填写总人数。";
     setMessages(previous => [...previous,{text,reply}].slice(-8));
   }
 
-  return <aside className="sd-side">
+  return <><aside className="sd-side" {...panel}>
     <div {...portrait} className="work-profile" data-actor={role}>
       <div><small>{role ? "规则制定" : "公司建档"}</small><h1>{name}</h1><span>{job}</span></div>
     </div>
@@ -242,13 +315,17 @@ function Discussion({ role, row, draft, reading }) {
           <p className="sd-question">{text}</p><b>{name}</b><p>{reply}</p>
         </div>)}
       </div>
+      {expanded && <PromptBar items={setupPrompts({role,row,sales,intake})} onPick={ask}/>}
       <form className="sd-composer" onSubmit={e => {
         e.preventDefault();
-        ask(e.currentTarget.elements.message.value);
+        const input = e.currentTarget.elements.message;
+        if (!input.value.trim()) return;
+        ask(input.value);
         e.currentTarget.reset();
+        input.focus({preventScroll:true});
       }}>
-        <input name="message" maxLength={240} aria-label={"与" + name + "对话"} placeholder={role ? "询问计薪口径…" : "询问员工表或人数…"}/>
-        <button aria-label="发送"><Icon name="arrow"/></button>
+        <input name="message" aria-haspopup="dialog" maxLength={240} aria-label={"与" + name + "对话"} placeholder={role ? "询问计薪标准或说明调整内容…" : "询问员工表或人数…"}/>
+        <button aria-label={"发送给" + name}><Icon name="arrow"/></button>
       </form>
     </div>
     {records.length > 0 && <section className="sd-history glass">
@@ -257,7 +334,65 @@ function Discussion({ role, row, draft, reading }) {
         <span>{from} → {to}</span><time>{when.format(at)}</time><p>{action}</p>
       </div>)}
     </section>}
-  </aside>;
+  </aside>{modal}</>;
+}
+
+// Keep a single unsaved rule editor while looking back at this customer's
+// source material. The editor is discarded on submission or context change.
+let parkedRule;
+function useRuleView(row, role, account) {
+  const key = [row?.code, row?.setup?.revision, row?.versions.length, row?.ruleDraft?.at, account.id].join(":");
+  const canEdit = !!row && account.id === "sales" && row.ruleDraft?.stage !== "review";
+  // React renders the destination before the previous desk is unmounted.
+  const direct = Office.getSnapshot().editRules;
+  const view = useMemo(() => {
+    if (!canEdit || parkedRule?.key !== key) return {};
+    if (direct && parkedRule.view.ruleForm?.ruleStage !== "edit") return {};
+    return parkedRule.view;
+  }, [key, canEdit, direct]);
+  useLayoutEffect(() => {
+    parkedRule = canEdit ? { key, view } : null;
+    return () => {
+      const next = Office.getSnapshot();
+      if (next.page !== "setup" || next.code !== row?.code || next.role === role)
+        parkedRule = null;
+    };
+  }, [key, canEdit, role, row?.code, view]);
+  return view;
+}
+
+function SetupPath({ code, row, role, transferring, reading, draft, ruleView, intake }) {
+  const submitted = row?.ruleDraft?.stage;
+  const sample = !!Office.projects[code];
+  const handed = sample || !!row?.setup?.events?.some(e => e.from === "阿岚" && e.to === "小规");
+  const ready = !!row?.setup || !!row?.versions.length;
+  const stage = intake || ruleView.ruleForm?.ruleStage;
+  const editing = row?.configured && ["editing","edit","settings","import"].includes(stage);
+  const version = "V" + (row?.versions.length || 0);
+  const first = intake === "reading" ? "提取条款" : sample ? "查看资料" : transferring ? "交接中" : handed ? "已交接" : role ? "待补充" :
+    reading ? "识别中" : draft.step === 2 ? "核对资料" : "整理资料";
+  const second = transferring || intake === "reading" ? "接收中" : !ready ? "待交接" : row?.ruleDraft?.approvedAt ? (row.ruleDraft.validation?.ok ? "待发布" : "待校验") : submitted === "review" ? "待审核" :
+    stage === "check" ? "整版核对" : editing ? "修订中" :
+    submitted === "returned" ? "已退回" : submitted === "edit" ? "草稿" :
+    row.configured ? version + " 已发布" : "制定规则";
+  function node(i, label) {
+    const [id, name] = roles[i];
+    const locked = i === 1 && !ready;
+    return <button type="button" aria-current={role === i && !locked ? "step" : undefined}
+      aria-label={name + "，" + label} disabled={locked || transferring || reading}
+      onClick={() => { if (i !== role) sample && i === 0 ? Office.desk(code, 0) : Office.setup(code, i); }}>
+      <span className="sd-face"><img src={deskTextures[id-1].talk} alt=""/></span>
+      <span>{name}<small>{label}</small></span>
+    </button>;
+  }
+  return <nav className="sd-path" aria-label="建档工位" data-linked={handed} data-moving={!!transferring || intake === "reading"}>
+    {node(0, first)}
+    <span className="sd-trace" aria-hidden="true">
+      <span>1 0 1 1 0 0 1 0</span>
+      <i/>
+    </span>
+    {node(1, second)}
+  </nav>;
 }
 
 export default function SetupDesk({code, role}) {
@@ -267,7 +402,17 @@ export default function SetupDesk({code, role}) {
   const [draft, setDraft] = useState(() => initialDraft(code, row));
   const [reading, busy] = useState(false);
   const [err, error] = useState("");
-  const review = !!row?.setup || !!row?.versions.length;
+  const ruleView = useRuleView(row, role, account);
+  const [transferring, transfer] = useState(null);
+  const [intake, report] = useState("");
+  useLayoutEffect(() => {
+    if (!transferring) return;
+    const toolbar = document.querySelector(".sd-toolbar");
+    if (toolbar?.getBoundingClientRect().top < 0)
+      toolbar.scrollIntoView({ block: "start", behavior: "smooth" });
+    const timer = setTimeout(() => Office.setup(transferring, 1), 1040);
+    return () => clearTimeout(timer);
+  }, [transferring]);
   const details = () => Office.company(code);
 
   function update(fields) {
@@ -284,24 +429,23 @@ export default function SetupDesk({code, role}) {
   const visible = locked ? (row?.setup || {step:0, attachments:[]}) : draft;
   return <section className="work-page sd-desk" style={{"--tone":"var(--nx-lime)"}}>
     <div className="sd-toolbar">
-      <button onClick={row ? details : Office.clients}><Icon name="back"/>{row ? "公司详情" : "我的客户"}</button>
-      <strong>{row?.name || visible.name || "新建客户"}</strong>
-      <div className="sd-tabs" role="group" aria-label="建档工位">
-        {roles.slice(0,2).map(([,name],i) => <button key={i} aria-pressed={role === i} disabled={i === 1 && !review}
-          onClick={() => { if (i !== role) Office.setup(code, i); }}>{name}<span>{i ? "制定规则" : "整理资料"}</span></button>)}
+      <SetupPath {...{code,row,role,reading,transferring,ruleView,intake}} draft={visible}/>
+      <div className="sd-client">
+        <button onClick={row ? details : Office.clients}><Icon name="back"/>{row ? "公司详情" : "我的客户"}</button>
+        <strong>{row?.name || visible.name || "新建客户"}</strong>
       </div>
     </div>
     <div className="work-columns">
-      <Discussion draft={visible} {...{row,role,reading}}/>
-      <div className="wb-co sd-panel">
-        {role === 1 ? <SetupRules row={row} next={details}/> :
+      <Discussion draft={visible} {...{row,role,reading,intake}}/>
+      <ZoomForm>
+        {role === 1 ? <RuleIntake.Provider value={report}><SetupRules row={row} next={details} editorView={ruleView}/></RuleIntake.Provider> :
           locked ? <section className="co-panel">
             <h2>公司资料</h2>
             {row?.setup && <Summary draft={{...row.setup,name:row.name}}/>}
             <p>{row?.ruleDraft?.stage === "review" ? "规则审核中，暂时无法修改公司资料。" : "公司资料由业务员登记和维护。"}</p>
           </section> :
-          <ProfileForm {...{draft,row,code,update,reading,busy,err,error}} create={createCompany}/>}
-      </div>
+          <ProfileForm {...{draft,row,code,update,reading,busy,err,error}} create={createCompany} onTransfer={transfer}/>}
+      </ZoomForm>
     </div>
   </section>;
 }

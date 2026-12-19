@@ -27,16 +27,21 @@ export const needsDecision = row => stageOf(row) === "waiting";
 export function tasksFor(row, account) {
   const manager = account.id === "manager";
   const tasks = [];
-  if (row.issue && (row.gate === "review") === manager) {
+  if (row.batchGate) {
+    const {owner, title, message, action} = row.batchGate;
+    if (owner === account.id && !manager && row.ruleDraft?.stage !== "returned")
+      tasks.push({row,section:"payroll",owner:row.owner,issue:title,action,detail:message,decision:true});
+  } else if (row.issue && (row.gate === "review") === manager) {
     const action = row.gate === "review" ? "复核与归档" : row.gate === "input" ? "核对资料" : row.action;
     tasks.push({ row, section:"payroll", owner:row.owner, issue:row.issue, action,
       detail:row.project?.summary, decision:needsDecision(row) });
   }
   const draft = row.ruleDraft;
   if (draft?.stage === (manager ? "review" : "returned")) {
+    const action = !draft.approvedAt ? "审核规则" : draft.validation?.ok ? "发布规则" : "校验规则";
     tasks.push({ row, section:"rules", owner:"小规", decision:true,
-      issue:manager ? "薪资规则待审核" : "薪资规则已退回",
-      action:manager ? "审核规则" : "修改规则", detail:draft.reason || draft.source });
+      issue:manager ? "薪资规则待" + action.slice(0,2) : "薪资规则已退回",
+      action:manager ? action : "修改规则", detail:draft.reason || draft.source });
   }
   return tasks;
 }

@@ -1,0 +1,17 @@
+.wb-co .rc-change { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+.wb-co .rc-change :is(select,input,textarea) {
+  min-width:0; width:100%; padding:10px 12px; border:1px solid var(--nx-line); border-radius:12px;
+  color:var(--nx-text); color-scheme:dark; background:#0a100e55; font:inherit; text-overflow:ellipsis
+}
+.wb-co .rc-change :is(select,input,textarea):focus { outline:none; border-color:#cbdc8f8f }
+.wb-co .rc-change label { display:grid; gap:6px; min-width:0; color:var(--nx-muted); font-size:13px }
+.wb-co .rc-change textarea { min-height:78px; line-height:1.7 }
+.wb-co .rc-change .co-actions button[aria-pressed=true] { color:var(--nx-lime); background:#cbe69f12; box-shadow:inset 0 0 0 1px #caea922b }
+.wb-co .rc-fields { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)) }
+.wb-co .rc-change .rc-prompt { color:var(--nx-lime) }
+.wb-co .rc-change .rc-result { color:var(--nx-text); padding:12px 15px; border-radius:12px; background:#c5df950d }
+.wb-co .rc-change details { flex:1 1 225px; min-width:0; line-height:1.65 }
+.wb-co .rc-change summary { cursor:pointer; color:var(--nx-lime) }
+.wb-co .rc-change ol { padding:6px 0; list-style:none; max-height:200px; overflow:auto; font-size:13px }
+.wb-co .rc-change small { display:block; color:var(--nx-muted); padding-top:5px }
+.wb-co .rc-change [role=alert] { color:var(--nx-red) }

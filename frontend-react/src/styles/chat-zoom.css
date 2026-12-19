@@ -1,0 +1,85 @@
+body:has(#deskChat.chat-zoom[open]) { overflow:hidden }
+#deskChat.chat-zoom {
+  --inset:clamp(16px,5vw,88px);
+  --gap:clamp(14px,1.5vw,28px);
+  inset:0; margin:0; width:100%; height:100dvh;
+  max-width:none; max-height:none; border:none; border-radius:0;
+  padding:clamp(20px,4dvh,50px) var(--inset);
+  background:radial-gradient(ellipse 60% 80% at 17% 58%,#3b433898,transparent),#101312fd;
+  color:var(--nx-text); overflow:auto;
+}
+#deskChat.chat-zoom[open] {
+  display:grid; gap:var(--gap); grid-template-rows:auto minmax(0,1fr);
+  grid-template-columns:minmax(0,1400px); justify-content:center;
+}
+.chat-zoom .chat-head {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  color:var(--nx-muted); font:400 14px/1.45 var(--nx-font);
+}
+.chat-zoom .chat-head span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.chat-zoom #foldDeskChat {
+  position:static; flex:none; border-radius:12px; color:var(--nx-text); padding:9px 15px;
+}
+.chat-zoom #foldDeskChat:hover { color:var(--nx-lime) }
+#deskChat.chat-zoom :is(.desk-side,.sd-side) {
+  display:grid; height:100%; min-height:390px; gap:var(--gap);
+  grid-template-columns:minmax(250px,35fr) minmax(0,65fr);
+  grid-template-rows:minmax(0,1fr) auto; min-width:0;
+}
+#deskChat.chat-zoom .work-profile {
+  min-height:0; padding:clamp(20px,2.8vw,44px); display:flex; align-items:flex-start;
+  background:radial-gradient(ellipse 75% 65% at 46% 70%,#81967327,transparent),#1c201eec;
+  box-shadow:var(--nx-edge);
+}
+#deskChat.chat-zoom .work-profile h1 { font-size:clamp(33px,4vw,62px); font-weight:450 }
+#deskChat.chat-zoom .work-profile .art {
+  position:absolute; left:-8%; width:116%; bottom:0; height:auto;
+  max-height:88%; object-fit:contain;
+}
+#deskChat.chat-zoom .work-profile .art :is(img,canvas) { object-fit:contain; object-position:center bottom }
+#deskChat.chat-zoom .sd-side:not(:has(.sd-history)) .work-profile { grid-row:1 / -1 }
+#deskChat.chat-zoom :is(.work-discussion,.sd-chat) {
+  grid-column:2; grid-row:1/-1; display:flex; flex-direction:column; min-width:0; min-height:0;
+  padding:clamp(18px,2.5vw,40px); gap:clamp(14px,2.2vh,24px);
+}
+#deskChat.chat-zoom .task-line b { font-size:clamp(17px,1.6vw,24px) }
+#deskChat.chat-zoom .sd-log { max-height:none; flex:1 }
+#deskChat.chat-zoom .sd-history { max-height:min(25vh,220px) }
+#deskChat.chat-zoom :is(#dialogue p,.sd-log p) { font-size:16px; line-height:1.75 }
+#deskChat.chat-zoom :is(#dialogue,.sd-log) { padding-block:5px; overscroll-behavior:contain }
+#deskChat.chat-zoom :is(#workInput,.sd-composer) { flex:none; padding:9px 10px 9px 18px }
+#deskChat.chat-zoom :is(#workInput,.sd-composer) input { font-size:16px; min-width:0 }
+#deskChat.chat-zoom :is(#workInput,.sd-composer) button { width:40px; height:40px }
+@media(max-width:840px), (max-height:560px) {
+  #deskChat.chat-zoom { padding:12px; --gap:9px }
+  #deskChat.chat-zoom :is(.desk-side,.sd-side) {
+    display:flex; flex-direction:column; height:100%; min-height:0;
+  }
+  #deskChat.chat-zoom .work-profile { min-height:0; height:clamp(84px,15dvh,155px); padding:11px 18px; align-items:center; flex:none }
+  #deskChat.chat-zoom .work-profile .art { width:54%; left:auto; right:0; height:110%; bottom:-7%; max-height:none }
+  #deskChat.chat-zoom .work-profile h1 { font-size:27px; line-height:1.25 }
+  #deskChat.chat-zoom .work-profile :is(small,span) { font-size:12px }
+  #deskChat.chat-zoom .sd-history { display:none }
+  #deskChat.chat-zoom :is(.work-discussion,.sd-chat) { flex:1; gap:10px; padding:14px; overflow:auto }
+  #deskChat.chat-zoom :is(#dialogue,.sd-log) { min-height:60px }
+  #deskChat.chat-zoom :is(#dialogue p,.sd-log p) { font-size:14px }
+  #deskChat.chat-zoom :is(#workInput,.sd-composer) { padding:5px 6px 5px 12px }
+  #deskChat.chat-zoom :is(#workInput,.sd-composer) button { width:35px; height:35px }
+  #deskChat.chat-zoom .task-line b { font-size:14px }
+}
+@media(max-height:560px) {
+  #deskChat.chat-zoom .work-profile { height:50px }
+  #deskChat.chat-zoom .work-profile h1 { font-size:20px }
+  #deskChat.chat-zoom .work-profile :is(small,span),#deskChat.chat-zoom #workPeers { display:none }
+}
+
+
+/* Compact chats only show the conversation and composer. */
+#briefing .work-choices[hidden] { display:none }
+#deskChat .work-choices { flex-wrap:wrap; gap:8px }
+button.chat-basis {
+  display:inline; background:none; border:0; padding:0; margin-inline-start:.55em;
+  color:var(--nx-lime); font:inherit; white-space:nowrap; cursor:pointer;
+  text-decoration:underline; text-underline-offset:.22em;
+}
+button.chat-basis:is(:hover,:focus-visible) { color:#e6f7b6 }

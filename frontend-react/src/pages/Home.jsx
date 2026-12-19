@@ -1,8 +1,12 @@
+import { homePrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
+import { getAccount } from "../accounts.js";
+import { readA } from "../aPayroll.js";
+import { routeChange } from "./rule-request.js";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import "../styles/home-digits.css";
 import { reviewCompany, useBoard } from "../board.js";
-import { showClients } from "./Workbench.jsx";
+import { requestBatch, showClients } from "./Workbench.jsx";
 import {
   Conversation, Docs, EmployeeDesk, Office, ProjectFlow, deskActors,
   reduced, roles, secretary, secretaryTexture, traceWordmark,
@@ -190,7 +194,7 @@ function projectSource(p, docs) {
   if (!p.active || p.phase >= 0 || p.finding) return file;
   // Never reveal a finding before the team reaches the corresponding check.
   const neutral = {
-    A: { attendance: "11 人 · 8 月考勤", salary: "11 人 · 应发明细", review: "个人餐费记录" },
+    A: { attendance: "11 人 · 当期考勤", salary: "11 人 · 应发明细", review: "个人餐费记录" },
     B: { attendance: "252 人 · 原始明细", onsite: "驻场人员工资标准" },
     C: { attendance: "14 张图 · 22 条转录", missing: "补充资料" },
   };
@@ -202,9 +206,9 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
   const file = p.started ? projectSource(p, docs) : docs[0];
   const title = p.started ? file.title : docs.length + " 份资料";
   const summary = p.started ? file.summary : docs.slice(0, 3).map(d => d.title).join("、");
-  const stage = p.awaitingInput ? "算前核实" : p.archived ? "归档" : p.done ? "复核完成" : stepTitles[p.role];
+  const stage = p.awaitingInput || p.prechecking ? "算前核实" : p.archived ? "归档" : p.done ? "复核完成" : stepTitles[p.role];
   // 算前由小审检查输入，仅资料环节已完成，尚未开始后续核算。
-  const progress = p.dispatching ? -1 : p.awaitingInput ? 1 : p.role;
+  const progress = p.dispatching ? -1 : p.awaitingInput || p.prechecking ? 1 : p.role;
   const className = ["project glass", !p.started && "idle-project", current && "current", connected && "connected"];
   return (
     <article className={className.filter(Boolean).join(" ")} data-code={p.code} data-state={phaseOf(p)}
@@ -274,21 +278,68 @@ function AssignmentWire({ project }) {
   </svg>;
 }
 
+function homeBasis(p) {
+  const basis = projectBasis(p);
+  return basis && {code:p.code, period:p.period, ...basis};
+}
+
+function openBasis({code, period, ...basis}) {
+  Office.changePeriod(period);
+  Office.flow(code, {basis});
+}
+
 function briefFor(p) {
-  if (!p.started) return ["先算哪家公司的工资？"];
+  if (!p.started) return ["您想先算哪家公司的工资？"];
   if (ProjectFlow.waitingFor(p)) return [p.name, ProjectFlow.waitingFor(p)];
-  const stage = p.archived || approval(p) ? p.status : p.dispatching ? "阿岚正在派单" : stepTitles[p.role];
-  return [p.name + " · " + stage, paused(p) ? "进度已保留，回到项目后可以继续。" : ProjectFlow.prompt(p.code)];
+  const stage = p.archived || approval(p) ? p.status : p.dispatching ? "阿岚正在派单" : p.prechecking ? "算前核实" : stepTitles[p.role];
+  return [p.name + " · " + stage, paused(p) ? "我已保留进度，您可以回到项目继续。" : ProjectFlow.prompt(p.code)];
 }
 
 // Text input and the voice transcript share one explicit dispatch boundary.
-function respond(q, active, previous, client) {
+function respond(q, active, previous, client, rows) {
+  const context = Office.intent(q);
+  const all = !context.codes.length && /名下|三家|全部公司|所有公司|批量/.test(q);
+  const group = all ? ["A","B","C"] : context.codes;
+  if (!context.denied && !context.dateMismatch && !client && (group.length > 1 || /批量/.test(q))) {
+    if (context.period === "2026-09")
+      return {text:"9 月目前只有 A 公司的试算资料。需要安排多家公司时，请指定 8 月。"};
+    const queue = () => { Office.changePeriod("2026-08"); Office.payroll(); };
+    const companies = group.map(code => code === "A" ? Office.projectAt("2026-08") : Office.projects[code]);
+    if (/进度|状态|到哪|查看|结果|已算|算完/.test(q) || (!context.payroll && /批量/.test(q)))
+      return {text:"我把各家公司的进度和待办放在薪资核算里了。",options:[["查看核算队列",queue]]};
+    if (context.payroll && group.length > 1) {
+      if (getAccount().id !== "sales") return {text:"请由业务员安排核算。",options:[["查看核算队列",queue]]};
+      const ready = companies.filter(p => !p.started);
+      if (!ready.length) return {text:"这些公司都已经开始核算，我会继续跟进。",options:[["查看核算队列",queue]]};
+      const count = ready.reduce((sum,p) => sum+p.count,0);
+      const list = ready.map(p => p.name).join("、");
+      return {
+        text:"8 月可安排 " + list + "，共 " + count + " 人。" +
+          (companies.length > ready.length ? "已开始的公司保留原进度。" : "") + "请您确认范围，我再逐家安排。",
+        options:[["核对算薪范围",()=>requestBatch(group)]],
+      };
+    }
+  }
+  if ((!client || context.codes.includes("A")) && (context.codes[0] || active) === "A") {
+    const reply = ProjectFlow.replyA("A",q);
+    if (reply) {
+      const period = Office.projects.A.period;
+      const {batch} = readA(period);
+      const open = () => {Office.changePeriod(period);Office.company("A","payroll",{batch});};
+      return {text:reply, basis:homeBasis(Office.projects.A), options:[[batch > 1 ? "查看本轮更正" : "查看当期表单",open], ["查看流转",()=>{Office.changePeriod(period);Office.flow("A");}]]};
+    }
+  }
+  const change = routeChange(q, client?.code || active, rows, "阿岚转达");
+  if (change) return change;
   const choice = q.normalize("NFKC").toUpperCase().replace(/[。！、,.!\s]/g, "")
     .match(/^(?:先算|先选|选择|就选|选|就)?([ABC])(?:公司|单位)?(?:吧|这家)?$/);
   if (choice && previous?.companies?.includes(choice[1])) {
     q = "帮我算一下 " + choice[1] + " 公司的工资";
   }
-  const { payroll, denied, dateMismatch, codes } = Office.intent(q);
+  const { payroll, denied, dateMismatch, codes, period } = Office.intent(q);
+  const openProject = !denied && !dateMismatch && codes.length === 1 && /^进入.+项目$/.test(q.trim());
+  if ((payroll || openProject) && period && codes.length === 1) Office.changePeriod(period);
+  if (openProject) return Office.flow(codes[0]);
   const projects = Object.values(Office.projects);
   const matches = codes.map(code => Office.projects[code]);
   const code = codes[0] || active;
@@ -299,17 +350,17 @@ function respond(q, active, previous, client) {
     return showClients(filter, /排前面|优先|排在前/.test(q));
   }
   if (client && (!codes.length || q.includes(client.name))) {
-    if (denied) return { text: "好的，保留当前建档进度。" };
+    if (denied) return { text: "我已保留目前的建档进度。" };
     if (/小文|登记|公司资料/.test(q)) return Office.setup(client.code, 0);
     if (/小规|规则/.test(q)) return Office.setup(client.code, 1);
     return {
-      text: client.name + " · " + setupStage(client) + (payroll ? "。还没有可核算的月度批次。" : ""),
+      text: client.name + " · " + setupStage(client) + (payroll ? "。这家公司还没有可核算的月度资料。" : ""),
       options: [["小文 · 资料", () => Office.setup(client.code, 0)], ["小规 · 规则", () => Office.setup(client.code, 1)]],
     };
   }
   const role = roles.findIndex(([, name]) => q.includes(name));
   const options = matches.length ? matches : projects;
-  if (dateMismatch) return { text: "目前只备好了 2026 年 8 月的资料。" };
+  if (dateMismatch) return { text: "目前有 2026 年 8 月的资料。A 公司还可以沿用 8 月的班次和其他工资项试算 9 月工资。" };
   if (approval(project) && matches.length <= 1 && /^(?:确认识别结果|确认归档|核对识别结果|核对核算结果)$/.test(q.trim())) {
     return reviewCompany(code);
   }
@@ -322,15 +373,19 @@ function respond(q, active, previous, client) {
       return Office.flow(code);
     }
   }
-  if (denied) return { text: "好的，项目进度保持不变。" };
+  if (denied) return { text: "我先按原计划保留进度。" };
   if (payroll) {
     const start = p => {
       const request = matches.length === 1 ? q : "帮我算一下 " + p.name + "的工资";
       if (p.started || Office.dispatch(p.code, request)) Office.flow(p.code);
     };
     if (matches.length === 1) return start(project);
+    if (period === "2026-09") return {
+      text:"9 月目前只能试算 A 公司，沿用 8 月的班次和其他工资项。需要我安排吗？",
+      options:[["A 公司 · 9 月",()=>{Office.changePeriod(period);start(Office.projects.A);}]],
+    };
     return {
-      text: "你要算哪家公司的工资？",
+      text: "您要算哪家公司的工资？",
       companies: options.map(p => p.code),
       options: options.map(p => [p.name, () => start(p)]),
     };
@@ -338,7 +393,7 @@ function respond(q, active, previous, client) {
   if (/待办|待确认|待决策|请示/.test(q) && !matches.length) {
     const waiting = projects.filter(p => pending(p) && !ProjectFlow.waitingFor(p));
     return {
-      text: waiting.length ? "这些项目在等你确认。" : "暂时没有需要你确认的事项。",
+      text: waiting.length ? "这些项目需要您确认。" : "目前没有需要您确认的事项。",
       options: waiting.map(p => [p.name, () => approval(p) ? reviewCompany(p.code) : Office.flow(p.code)]),
     };
   }
@@ -353,15 +408,15 @@ function respond(q, active, previous, client) {
   }
   if (/进度|情况|到哪|谁在|怎么样|状态|算完|算了/.test(q) || matches.length) {
     if (matches.length !== 1) return {
-      text: "选择要查看的项目。",
+      text: "您想看哪家公司的进度？",
       options: options.map(p => [p.name, () => Office.flow(p.code)]),
     };
     return {
-      text: project.name + " · " + (project.started ? ProjectFlow.prompt(code) : "资料已备好，尚未开始算薪。"),
-      options: [["查看项目", () => Office.flow(code)]],
+      text: project.name + " · " + (project.started ? ProjectFlow.prompt(code) : "资料已备好，等您安排算薪。"),
+      basis:homeBasis(project), options: [["查看项目", () => Office.flow(code)]],
     };
   }
-  return { text: "请告诉我公司和要办的事，例如“帮我算一下 A 公司的工资”。" };
+  return { text: "您想办哪家公司的哪件事？可以直接说“帮我算一下 A 公司的工资”。" };
 }
 
 // A static field of fine dotted paths. The canvas above it keeps its own
@@ -387,7 +442,7 @@ const portraitField = (
   </svg>
 );
 
-function Secretary({ project, client }) {
+function Secretary({ project, client, rows }) {
   const panel = useRef(null);
   const form = useRef(null);
   const input = useRef(null);
@@ -396,10 +451,12 @@ function Secretary({ project, client }) {
   const [response, setAnswer] = useState(null);
   const { code, name } = client || project;
   const answer = response?.code === code ? response : null;
+  const row = rows.find(row => row.code === code);
+  const prompts = useLanPrompts(homePrompts(project, client, row));
   useLayoutEffect(() => {
     const unbind = Conversation.bind({
       panel: panel.current, input: input.current, form: form.current,
-      reply: reply.current, choices: choices.current, code, context: "home",
+      reply: reply.current, choices: choices.current, code, context: "home", prompts, reveal:openBasis,
       ...(!Office.projects[code] && { topic: "setup:" + code, title: name + "　/　客户建档" }),
     });
     function progress({ detail }) {
@@ -420,12 +477,13 @@ function Secretary({ project, client }) {
     const q = input.current.value.trim();
     input.current.value = "";
     if (!q) return;
-    const result = respond(q, project.code, answer, client);
+    const result = respond(q, project.code, answer, client, rows);
     // A repeated prompt still constitutes a separate turn for the speech reader.
     if (result) setAnswer({ ...result, code, turn: (answer?.turn || 0) + 1 });
   }
   const [title, detail] = client ? [client.name, "小文已登记 " + client.count + " 人 · " + setupStage(client)] : briefFor(project);
   const step = !client && !answer && ProjectFlow.stepNote(code);
+  const basis = answer ? answer.basis : !client && detail && !step && homeBasis(project);
   return (
     <section ref={panel} className="glass secretary" aria-label="与总秘书阿岚对话">
       {portraitField}
@@ -433,25 +491,27 @@ function Secretary({ project, client }) {
       <Wordmark />
       <h1 aria-label="阿岚，总秘书，进入对话">阿岚</h1>
       <div id="officeBrief" ref={reply} aria-live="polite" data-progress={step ? "" : undefined}>
-        {answer ? <span key={answer.turn}>{answer.text}</span> : <>
+        {answer ? <span key={answer.turn}>{answer.text}<LanBasis basis={basis} reveal={openBasis}/></span> : <>
           {client ? <strong className="setup-name" title={title}>{title}</strong> : title}
-          {detail && <p>{detail}</p>}
+          {detail && <p>{detail}<LanBasis basis={basis} reveal={openBasis}/></p>}
         </>}
       </div>
-      <div id="officeChoices" ref={choices}>
+      <div id="officeChoices" ref={choices} hidden>
         {!client && !answer && approval(project) && !ProjectFlow.waitingFor(project) && <button onClick={() => reviewCompany(code)}>
-          {project.awaitingInput ? "核对识别结果" : "复核与归档"}
+          {row?.batchGate?.action || (project.awaitingInput ? "核对识别结果" : "复核与归档")}
         </button>}
         {answer?.options?.map(([label, action]) => <button key={label} onClick={action}>{label}</button>)}
       </div>
+      {prompts.bar}
       <form id="consult" ref={form} onSubmit={submit}>
         <button type="button" id="browse" aria-label={client ? "查看公司资料" : "查看该公司的文件"}
           onClick={() => client ? Office.setup(code, 0) : Office.files(code)}>
           <Icon name="folder" />
         </button>
-        <input id="request" ref={input} aria-label="询问总秘书"
+        <input id="request" ref={input} aria-label="询问总秘书" aria-haspopup="dialog"
           placeholder={client ? "查看公司资料或制定规则" : project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资"}
           autoComplete="off" maxLength={180} />
+        <LanMic/>
         <button aria-label="发送给阿岚" type="submit"><Icon name="send" /></button>
       </form>
     </section>
@@ -500,7 +560,7 @@ export default function Home({ code, sourceCode }) {
   return (
     <div id="officeHome">
       <div className="office-team">
-        <Secretary project={Office.projects[code]} client={client} />
+        <Secretary project={Office.projects[code]} client={client} rows={rows} />
         <section className="office-staff" aria-label="专员工位">
           {roles.map(([, name], i) =>
             <Station key={name} index={i} client={client} task={assignment(projects, i, highlighted)}
@@ -508,7 +568,7 @@ export default function Home({ code, sourceCode }) {
         </section>
       </div>
       <section className="office-projects" aria-label="本月项目" data-project={code}>
-        <div className="projects-title"><h2>项目进度</h2><span>2026 年 8 月</span>
+        <div className="projects-title"><h2>项目进度</h2><span>{Office.projects.A.period==="2026-09" ? "A · 9 月试算　B/C · 8 月" : "2026 年 8 月"}</span>
           <small>{overview(projects)}</small>
           {clients.length > 0 && <SetupPicker clients={clients} client={client} select={select} />}
         </div>

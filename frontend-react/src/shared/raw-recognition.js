@@ -78,7 +78,7 @@ export const RawRecognition =  (() => {
     dialog.setAttribute("aria-labelledby", "rrTitle");
     dialog.innerHTML = `<header>
       <span class="rr-brand">${icon("scan")}</span>
-      <div><h2 id="rrTitle">原始资料识别</h2><small>A 公司 · ${escape(data.period)}　模拟识别 · 不写入工资表</small></div>
+      <div><h2 id="rrTitle">原始资料识别</h2><small>A 公司 · ${escape(data.period)}　预录识别结果 · 不写入工资表</small></div>
       <span class="rr-meta"></span>${button("close", "关闭", "close")}
     </header>
     <section class="rr-stage">
@@ -166,7 +166,7 @@ export const RawRecognition =  (() => {
         proofAddress.get("0:" + column)?.replace(/\d+$/, "") || letter(column);
       source.innerHTML = `<div class="rr-caption">
         ${icon(image ? "image" : "sheet")}<span title="${escape(fileLabel(entry))}">${escape(fileLabel(entry))}</span>
-        <small>${image ? "脱敏重建" : "脱敏转录"}</small>
+        <small>${image ? "按脱敏资料还原" : "脱敏转录表"}</small>
       </div>
       <div class="rr-board" data-rows="${lines.length}">
         <div class="rr-paper${slip ? " rr-slip" : chat ? " rr-chat" : ""}">
@@ -410,7 +410,7 @@ export const RawRecognition =  (() => {
       const differences = all.filter((row) => row.field.status === "diff");
       const entries = checks ? issues : onlyDiff ? differences : all;
       const sheet = find(tab);
-      $("#rrTitle").textContent = "归并核对";
+      $("#rrTitle").textContent = "汇总核对";
       meta.innerHTML = `<span>${proofs.length} 份图像 · ${sheets.length} 张原表</span>　${base.length} 份基础资料`;
       bar.innerHTML = `${button("replay", "重新识别", "replay", true)}
       <nav aria-label="核对分类">

@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setAccount } from '../src/accounts.js'
+import { validateRulePlan } from '../src/ruleEngine.js'
 import { parseRoute, routeURL } from '../src/routes.js'
 import {
-  addProfile, boardRows, DEMO_MONTH, dispatchBatch, readProfiles, ruleVersions, saveDelivery, reviewRules, storeSetup, storeDraft, removeProfile,
+  registerRuleSource, checkRule, runRuleValidation, publishRules, addProfile, boardRows, DEMO_MONTH, dispatchBatch, readProfiles, ruleVersions, saveDelivery, reviewRules, storeSetup, storeDraft, removeProfile,
 } from '../src/boardState.js'
 
 // The test file runs in an isolated Node process. Mount only the browser
@@ -22,6 +23,8 @@ globalThis.document = { querySelectorAll: () => [] }
 globalThis.matchMedia = () => ({ matches: false })
 const { Office } = await import('../src/shared/office.js')
 const { ProjectFlow } = await import('../src/shared/flow.js')
+const { Docs } = await import('../src/shared/documents.js')
+for (const code of ['A','B','C']) registerRuleSource(code, Docs.data(code,'rules'))
 const { projects } = Office
 const rows = (month = DEMO_MONTH) => boardRows(month, projects, readProfiles())
 
@@ -32,12 +35,25 @@ function basis(code) {
 
 function approve(code, expected=basis(code)) {
   setAccount('manager')
-  try {return reviewRules(code,expected)}
+  try {
+    reviewRules(code,expected)
+    runRuleValidation(code,basis(code))
+    return publishRules(code,basis(code))
+  }
   finally {setAccount('sales')}
 }
 
+function submit(code,summary,source='示例',expected=basis(code)) {
+  const details = {scope:'全员', effectiveDate:'2026-09-01',
+    materials:['出勤表 · 工号、出勤天数 · 每月必交'],formula:'日薪标准 × 实际出勤天数', expectedAmount:3000}
+  const draft = storeDraft(code,summary,source,'edit',expected,details)
+  for (const item of draft.items)
+    checkRule(code,basis(code),item.id,'confirmed',item.issue ? '核对原件后按原标准' : '')
+  return storeDraft(code,summary,source,'review',basis(code))
+}
+
 function publish(code, summary) {
-  storeDraft(code,summary,'示例','review',basis(code))
+  submit(code,summary)
   approve(code)
 }
 
@@ -48,15 +64,15 @@ test('32 directory entries keep monthly payroll, rules and local profiles indepe
   assert.deepEqual(all.filter(r => r.project).map(r => r.code), ['A', 'B', 'C'])
   assert.equal(rows('2026-09').filter(r => r.project).length, 0)
   const extras = all.slice(3)
-  assert.equal(extras[0].name, '模拟公司 04')
-  assert.equal(extras.at(-1).name, '模拟公司 32')
+  assert.equal(extras[0].name, '客户公司 04')
+  assert.equal(extras.at(-1).name, '客户公司 32')
   for (const {code, count, state, canStart, issue} of extras) {
     assert.deepEqual({count, state, canStart, issue}, {count: 0, state: 'setup', canStart: false, issue: ''})
     assert.deepEqual(parseRoute('#company/' + code, projects, readProfiles()), {page: 'company', code})
     assert.deepEqual(parseRoute('#flow/' + code, projects, readProfiles()), {page: 'board'})
   }
   assert.deepEqual(dispatchBatch(DEMO_MONTH, extras.map(r => r.code), {projects, dispatch: assert.fail}), [])
-  assert.throws(() => addProfile(' 模拟公司０４', projects))
+  assert.throws(() => addProfile(' 客户公司０４', projects))
   assert.throws(() => addProfile('m32', projects))
   assert.equal(storage.size, 0)
   publish('M04', '测试规则')
@@ -82,7 +98,7 @@ test('customer profiles and published versions are independent from sample payro
   assert.equal(rows()[0].versions.length, 0)
   for (const text of ['标准一', '标准二']) publish(code, text)
   assert.deepEqual(rows()[0].versions.map(v => v.summary), ['标准一', '标准二'])
-  assert.deepEqual(ruleVersions('A', true).map(v => v.source), ['内置规则'])
+  assert.deepEqual(ruleVersions('A', true).map(v => v.source), ['初始规则'])
 })
 
 test('setup links accept new profiles and existing client ids without exposing payroll projects', () => {
@@ -110,7 +126,7 @@ test('profile handoff, local rule drafts and approvals stay isolated from payrol
   assert.equal(row().rule, '小规待制定')
   storeDraft(code, '草稿条款', '小文交接资料', 'edit', basis(code))
   assert.equal(row().ruleDraft.summary, '草稿条款')
-  storeDraft(code, '第一条', '小文交接资料', 'review', basis(code))
+  submit(code, '第一条', '小文交接资料')
   assert.equal(row().ruleDraft.stage, 'review')
   assert.throws(()=>storeSetup(code, {...info, count:20}), /审核中/)
   assert.equal(row().configured, false)
@@ -141,7 +157,7 @@ test('profile handoff, local rule drafts and approvals stay isolated from payrol
 test('role-specific review requires a current submission and a reason on return', () => {
   const code = 'A'
   const original = basis(code)
-  storeDraft(code,'新规则','修订','review',original)
+  submit(code,'新规则','修订',original)
   const pending = basis(code)
   assert.throws(()=>reviewRules(code,pending), /审核经理/)
   assert.throws(()=>storeDraft(code,'替换','修订','edit',pending), /等待/)
@@ -154,7 +170,7 @@ test('role-specific review requires a current submission and a reason on return'
   assert.equal(ruleVersions(code,true).length,1)
   assert.throws(()=>reviewRules(code,pending),/已更新/)
   setAccount('sales')
-  storeDraft(code,'修订后','修订','review',basis(code))
+  submit(code,'修订后','修订')
   assert.throws(()=>approve(code,pending),/已更新/)
   const version = approve(code)
   assert.equal(version.returns[0].reason,'请补充标准')
@@ -175,7 +191,7 @@ test('deleted customer links, stale drafts and notifications cannot bind to a re
   storeSetup(code,info)
   saveDelivery(code,DEMO_MONTH,{owner:'测试'})
   publish(code,'第一条')
-  storeDraft(code,'第二条','修订','review',basis(code))
+  submit(code,'第二条','修订')
   const stale = basis(code)
   setAccount('manager')
   assert.throws(()=>removeProfile(code),/业务员/)
@@ -261,5 +277,22 @@ test('each batch pauses for input, specific exceptions and final approval', asyn
     assert.equal(ProjectFlow.archive(code), false)
     assert.equal(rows().find(r => r.code === code).state, 'done')
     assert.ok(ProjectFlow.history(code).every(e => !e.from.startsWith('小') || !e.to.startsWith('小')))
+  }
+})
+
+test('built-in August rules use actual clause text and reject unsupported formula suffixes', () => {
+  const sample = {scope:'适用人员', effectiveDate:'2026-09-01', materials:['逐日考勤 · 工号、日期、班次 · 每月必交']}
+  for (const code of ['A','B','C']) {
+    const first=ruleVersions(code,true)[0]
+    const summary=first.summary.replace('夜班数 × 15 元','夜班数 × 18 元')
+    const trial = validateRulePlan(code,{...sample,summary},first)
+    assert.ok(trial.ok, JSON.stringify(trial))
+    if (code==='A') assert.deepEqual(trial.checks.map(c=>c.actual),[60,72,null])
+    if (code==='B') assert.deepEqual(trial.checks.map(c=>c.actual),[55.17,137.93])
+    if (code==='C') {
+      assert.equal(trial.checks[0].actual,60)
+      for (const suffix of [' ÷ 0',' × 未定义参数',' + 12','，另计 40%'])
+        assert.equal(validateRulePlan(code,{...sample,summary:summary.replace('20%','20%'+suffix)},first).ok,false)
+    }
   }
 })

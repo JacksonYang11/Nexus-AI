@@ -1,0 +1,92 @@
+.salary-step .pay-title {flex-wrap:wrap}
+.salary-step .pay-title h2 {margin-right:auto}
+.salary-step .pay-title [data-pay-contract] {
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  border:1px solid #c9d99633;background:#c9d99611;color:var(--nx-lime)
+}
+[data-pay-contract] svg,.lc-dialog svg {flex:none;width:17px;height:17px}
+@container (max-width:510px) {
+  .salary-step .pay-title h2 {flex-basis:100%}
+  .salary-step .pay-title select {max-width:calc(100% - 118px)}
+}
+.lc-dialog {
+  width:min(768px,95vw);padding:0;overflow:hidden;border:none;border-radius:24px;
+  max-width:none;max-height:none;color:var(--nx-text);font:14px/1.55 var(--nx-font);
+  background:radial-gradient(ellipse 75% 55% at 0% 0%,#58673837,transparent),#191d1cf7;
+  box-shadow:var(--nx-edge),0 32px 96px #0006;font-variant-numeric:tabular-nums
+}
+.lc-dialog::backdrop {background:#060809ae;backdrop-filter:blur(11px)}
+.lc-sheet,.lc-sheet form {display:flex;flex-direction:column;min-height:0}
+.lc-sheet {max-height:92dvh}
+.lc-sheet :is(header,footer) {display:flex;align-items:center;gap:10px;justify-content:space-between;flex:none;padding:20px 28px}
+.lc-sheet header {border-bottom:1px solid var(--nx-line)}
+.lc-sheet header span {color:var(--nx-muted);font-size:13px}
+.lc-sheet h2 {font:520 24px/1.4 var(--nx-font);margin:4px 0 0}
+.lc-sheet button {border-radius:12px;padding:10px 16px;display:inline-flex;align-items:center;gap:6px;color:var(--nx-text);font:inherit;line-height:1.45;background:#ffffff0b}
+.lc-sheet button:hover {background:#ffffff14;color:var(--nx-lime)}
+.lc-sheet header>button {padding:10px;border-radius:50%}
+.lc-kinds {display:flex;gap:4px;padding:4px;background:#0c100f88;border-radius:15px;margin-left:auto}
+.lc-kinds button {padding:8px 13px;color:var(--nx-muted);background:none}
+.lc-kinds button[aria-pressed=true] {background:var(--nx-lime);color:#151f12;font-weight:550}
+.lc-sheet footer {border-top:1px solid var(--nx-line)}
+.lc-sheet footer button:first-child {margin-right:auto}
+.lc-sheet button.lc-primary {background:var(--nx-lime);color:#151f12;font-weight:550}
+.lc-sheet button.lc-primary:hover {filter:brightness(1.09)}
+.lc-sheet button:disabled {opacity:.52}
+.lc-editor,.lc-pages {overflow:auto;overscroll-behavior:contain;padding:22px 28px;scrollbar-width:thin}
+.lc-editor fieldset {margin:0;padding:0;min-width:0;border:0}
+.lc-editor fieldset + fieldset {margin-top:22px}
+.lc-editor legend {color:var(--nx-lime);font-size:15px;font-weight:500;margin:0 0 12px}
+.lc-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 20px}
+.lc-grid label {font-size:13px;color:var(--nx-muted);min-width:0}
+.lc-grid :is(input,select) {display:block;width:100%;min-width:0;min-height:42px;appearance:none;
+  font:15px/1.4 var(--nx-font);margin-top:5px;padding:8px 12px;background:#0c100f88;
+  box-shadow:inset 0 0 0 1px var(--nx-line);border-radius:12px;border:0;color:var(--nx-text);color-scheme:dark}
+.lc-grid select {appearance:auto}
+.lc-grid input:focus-visible {outline:1px solid var(--nx-lime)}
+.lc-dialog [role=alert] {color:var(--nx-red);padding-top:12px}
+.lc-sheet>[role=alert] {padding:10px 28px}
+.lc-pages {background:#1015148c;padding:20px;container-type:inline-size}
+.lc-pages article {
+  display:flex;flex-direction:column;min-height:141.42cqw;overflow-wrap:anywhere;
+  padding:11cqw 10cqw 6cqw;background:#fff;color:#141414;box-shadow:0 3px 15px #0003;
+  font:clamp(14px,2cqw,16px)/1.85 "Songti SC",SimSun,"Noto Serif CJK SC",serif
+}
+.lc-pages article+article {margin-top:18px}
+.lc-pages h3,.lc-subtitle {text-align:center;margin:0;line-height:1.5}
+.lc-pages h3 {font-size:1.65em;letter-spacing:.07em;margin-bottom:1em}
+.lc-cover h3 {font-size:clamp(24px,5.2cqw,40px);letter-spacing:.1em;margin:16cqw 0 .2em}
+.lc-subtitle {font-size:1.4em;letter-spacing:.12em}
+.lc-cover dl {margin:17cqw auto 6cqw;width:92%;font-size:1.12em}
+.lc-cover dl>div {display:flex;align-items:end;gap:.8em;margin:1.45em 0}
+.lc-cover dt {flex:none;white-space:pre-wrap}
+.lc-cover dd {flex:1;margin:0;white-space:pre-wrap;text-align:center;border-bottom:1px solid #202020;min-height:1.9em}
+.lc-pages h4 {font-size:1.06em;margin:1em 0 .35em}
+.lc-pages p {white-space:pre-wrap;margin:.3em 0;text-align:justify}
+.lc-pages section p {text-indent:2em}
+.lc-signatures {display:grid;grid-template-columns:1fr 1fr;gap:2em;margin:2.5em 0}
+.lc-signatures p {line-height:1.8;min-height:1.8em;text-align:left}
+.lc-signatures p+p {margin-top:1.85em}
+.lc-folio {display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:3em;font-size:.82em;color:#555}
+@media(max-width:600px) {
+  .lc-grid {grid-template-columns:minmax(0,1fr)}
+  .lc-sheet :is(header,footer),.lc-editor {padding:15px 16px}
+  .lc-pages {padding:10px}
+  .lc-sheet h2 {font-size:19px}
+  .lc-sheet footer {gap:6px}
+  .lc-sheet footer button {padding:10px;font-size:13px}
+  .lc-sheet footer svg {display:none}
+  .lc-sheet header {flex-wrap:wrap}
+  .lc-kinds {order:3;flex:1 0 100%}
+  .lc-kinds button {flex:1;justify-content:center;padding:8px 4px}
+  .lc-pages article {padding:24px 18px 18px}
+  .lc-cover dl {width:100%;font-size:1em}
+  .lc-cover dl>div {flex-wrap:wrap;gap:.3em}
+  .lc-cover dd {flex-basis:52%}
+  .lc-signatures {grid-template-columns:1fr}
+  .lc-signatures p+p {margin-top:1.25em}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .lc-dialog[open] {animation:lc-enter .25s ease-out}
+  @keyframes lc-enter {from {opacity:0;transform:translateY(8px) scale(.985)}}
+}

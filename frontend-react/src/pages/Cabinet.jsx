@@ -319,7 +319,7 @@ export default function Cabinet({ code: initialCode, docKey }) {
     <section className="cabinet" aria-label="文件柜">
       <div className="cab-top">
         <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> 返回</button>
-        <h1>文件柜</h1><span>2026 年 8 月</span>
+        <h1>文件柜</h1><span>{code === "A" && Office.projects.A.period === "2026-09" ? "2026 年 9 月" : "2026 年 8 月"}</span>
       </div>
       <SourceFiles key={code} code={code}/>
       <div className="cab-body" ref={body}>

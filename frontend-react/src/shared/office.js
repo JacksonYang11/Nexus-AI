@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 import { byId, main, reduced } from './ui.js'
-import { readProfiles, rememberMonth, DEMO_MONTH } from '../boardState.js'
+import { readProfiles, rememberMonth, month, DEMO_MONTH } from '../boardState.js'
 import { intent } from '../intent.js'
 import { parseRoute, routeURL } from '../routes.js'
 
@@ -73,13 +73,39 @@ export const Office = (() => {
       started: false, done: false, waiting: false, active: false,
       decisions: {}, events: [], messages: [],
       ...cached?.projects?.[code],
-      code, name: code + " 公司", count,
+      code, name: code + " 公司", count, period:DEMO_MONTH,
     };
   }
   const valid = code => Object.hasOwn(projects, code);
   if (valid(cached?.active)) active = cached.active;
+  // Preserve the existing August store. The September scenario borrows the
+  // source sheets but owns a separate task, chat, approvals and history.
+  const august = projects.A;
+  const nextPeriod = "2026-09";
+  const nextKey = storage.replace(DEMO_MONTH,nextPeriod);
+  let september;
+  try { september = JSON.parse(localStorage.getItem(nextKey)); } catch {}
+  september = {
+    role:0, summary:"沿用 8 月班次和其他工资项试算", status:"待安排",
+    started:false, done:false, waiting:false, active:false,
+    decisions:{}, events:[], messages:[], ...september,
+    code:"A", name:"A 公司", count:11, period:nextPeriod,
+  };
+  function syncPeriod() {
+    const next = month === nextPeriod ? september : august;
+    if (projects.A === next) return;
+    projects.A = next;
+    if (next === september) active = "A";
+    window.dispatchEvent(new Event("office:period"));
+  }
+  syncPeriod();
+  window.addEventListener("office:month", syncPeriod);
+  window.addEventListener("office:board", syncPeriod);
   function persist() {
-    try { localStorage.setItem(storage, JSON.stringify({projects, active})); } catch {}
+    try {
+      localStorage.setItem(storage, JSON.stringify({projects:{...projects,A:august}, active}));
+      if (projects.A === september) localStorage.setItem(nextKey,JSON.stringify(september));
+    } catch {}
   }
   function save(code, patch) {
     if (!valid(code)) return;
@@ -90,16 +116,17 @@ export const Office = (() => {
   }
 
   function dispatch(code, request) {
-    const { payroll, codes } = intent(request)
+    const { payroll, codes, period } = intent(request)
     if (!payroll || !valid(code) || projects[code].started || codes.length > 1 ||
         (codes.length && codes[0] !== code)) return false
+    if (period && period !== projects[code].period) return false
     return services.ProjectFlow.start(code, request.trim())
   }
 
   const fromURL = () => parseRoute(location.hash, projects, readProfiles())
   const listeners = new Set()
   let route = fromURL()
-  if (route.section === 'payroll') rememberMonth(DEMO_MONTH)
+  if (route.section === 'payroll' && route.code !== 'A' && rememberMonth(DEMO_MONTH)) syncPeriod()
   if (valid(route.code)) active = route.code
   let serial = 0
   let opener = window.history?.state?.opener
@@ -158,7 +185,7 @@ export const Office = (() => {
     const enter = () => {
       const previous = route.page
       route = next
-      if (route.section === 'payroll') rememberMonth(DEMO_MONTH)
+      if (route.section === 'payroll' && route.code !== 'A' && rememberMonth(DEMO_MONTH)) syncPeriod()
       opener = incoming
       snapshot = screen(request, y, closing ? previous : undefined)
       flushSync(() => listeners.forEach(listener => listener()))
@@ -210,8 +237,8 @@ export const Office = (() => {
     if (parseRoute(routeURL(next), projects, readProfiles()).page === 'setup') navigate(next)
   }
   function todos() { navigate({page: 'todos'}) }
-  function company(code, section) {
-    const next = {page: 'company', code, section}
+  function company(code, section, focus) {
+    const next = {page: 'company', code, section, focus}
     if (parseRoute(routeURL(next), projects, readProfiles()).page === 'company') navigate(next)
   }
   function home() { navigate({page: 'home'}) }
@@ -249,7 +276,11 @@ export const Office = (() => {
   }
   return {
     start, subscribe, getSnapshot: () => snapshot,
-    board, switchBoard, switchHome, clients, payroll, customerList, setup, todos, company, home, flow, desk, files, back, projects, save, intent, dispatch,
+    board, switchBoard, switchHome, clients, payroll, customerList, setup, todos, company, home, flow, desk, files, back, projects, save, intent, dispatch, syncPeriod,
+    changePeriod(value) {
+      if (rememberMonth(value)) {syncPeriod();window.dispatchEvent(new Event("office:board"))}
+    },
+    projectAt: period => period === nextPeriod ? september : august,
     get active() { return active },
     get page() { return route.page },
     get role() { return route.role },

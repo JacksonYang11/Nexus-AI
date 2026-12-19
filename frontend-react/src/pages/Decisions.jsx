@@ -8,6 +8,7 @@ import "../styles/decisions.css";
 // are read from the same source rows the specialists have flagged.
 function describe(row) {
   const { code, gate, count } = row;
+  if (row.batchGate) return [row.batchGate.title, row.batchGate.kind==="onsite" ? "7 人" : count+" 人",row.batchGate.kind==="rule" ? "核对规则" : "补交考勤"];
   if (gate === "input") return ["核对月度资料识别结果", count + " 人", "核对资料"];
   if (gate === "review") return ["复核本期结果并确认归档", count + " 人", "复核结果"];
   const { focus } = ProjectFlow.evidence(code);

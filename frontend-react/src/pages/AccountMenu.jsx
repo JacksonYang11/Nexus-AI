@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { preferences, storePreferences, verifyDemoCode, hasDemoCode, changeDemoCode, accounts, noticesFor, setAccount, useAccount, useSignedOut } from "../accounts.js";
+import { readA } from "../aPayroll.js";
 import { useBoard } from "../board.js";
 import { Office } from "../runtime.js";
 import Icon from "../Icon.jsx";
@@ -55,10 +56,10 @@ function CodeForm({account, complete}) {
         await verifyDemoCode(account.id, previous.value);
         complete(account.id);
       } else {
-        if (!remove && pin.value !== repeat.value) throw new Error("两次输入的演示口令不一致。");
+        if (!remove && pin.value !== repeat.value) throw new Error("两次输入的口令不一致。");
         await changeDemoCode(account.id, previous?.value, remove ? null : pin.value);
         form.reset();
-        report(remove ? "已恢复免口令登录" : "演示口令已更新，下次登录时生效");
+        report(remove ? "已恢复免口令登录" : "口令已更新，下次登录时生效");
       }
     } catch (err) {
       setError(err.message);
@@ -66,11 +67,11 @@ function CodeForm({account, complete}) {
   }
   return <form className="am-form" onSubmit={submit}>
     {complete && <div className="am-owner"><Identity account={account}/></div>}
-    <p>口令仅用于本机登录演示，请勿使用真实密码。</p>
-    {(enabled || complete) && <DemoInput label={complete ? "演示口令" : "当前演示口令"} name="previous"/>}
+    <p>口令仅在此浏览器生效，请勿使用真实密码。</p>
+    {(enabled || complete) && <DemoInput label={complete ? "口令" : "当前口令"} name="previous"/>}
     {!complete && <>
-      <DemoInput label="新演示口令" name="pin"/>
-      <DemoInput label="确认演示口令" name="repeat"/>
+      <DemoInput label="新口令" name="pin"/>
+      <DemoInput label="确认口令" name="repeat"/>
     </>}
     {error && <p role="alert">{error}</p>}
     {status && <p role="status">{status}</p>}
@@ -88,9 +89,9 @@ function Settings({account, prefs, change}) {
     <CodeForm account={account}/>
   </>;
   return <>
-    <div className="am-owner"><Identity account={account}/><small>本地演示账号</small></div>
-    <button className="am-setting" onClick={() => showPassword(true)}>修改密码
-      <span>{hasDemoCode(account.id) ? "已设置演示口令" : "免口令登录"}</span><Icon name="arrow"/>
+    <div className="am-owner"><Identity account={account}/><small>本机账号</small></div>
+    <button className="am-setting" onClick={() => showPassword(true)}>设置登录口令
+      <span>{hasDemoCode(account.id) ? "已设置口令" : "免口令登录"}</span><Icon name="arrow"/>
     </button>
     <h3>通知偏好</h3>
     <label className="am-setting">登录时自动打开未读通知
@@ -105,27 +106,33 @@ function Settings({account, prefs, change}) {
 export default function AccountMenu({accountHost}) {
   const account = useAccount();
   const signedOut = useSignedOut();
-  const { rows } = useBoard();
+  const { rows, setMonth } = useBoard();
+  const periods = ["2026-08","2026-09"].map(period => ({project:Office.projectAt(period),batch:readA(period).batch}));
   const [menu, setMenu] = useState(null);
   const popup = useRef(null);
   const [seen, setSeen] = useState(() => Object.fromEntries(accounts.map(a => [a.id,readIds(a.id)])));
   const read = seen[account.id];
-  const notices = noticesFor(account, rows, Office.projects);
+  const notices = noticesFor(account, rows, Office.projects, periods);
   const count = notices.filter(item => !read.has(item.id)).length;
   const [challenge, setChallenge] = useState(null);
   const [config, setConfig] = useState(() => Object.fromEntries(accounts.map(a => [a.id,preferences(a.id)])));
   const [warning, setWarning] = useState("");
   const prefs = config[account.id];
   const pane = challenge ? "verify" : signedOut ? "login" : menu;
-  const title = { verify:"验证演示口令", settings:"设置", login:"选择演示账号登录", accounts:"切换演示账号", notices:"审核通知" }[pane];
+  const title = { verify:"验证口令", settings:"设置", login:"选择账号登录", accounts:"切换账号", notices:"审核通知" }[pane];
 
   useLayoutEffect(() => {
     function sync(event) {
       const target = accounts.find(a => readKey(a.id) === event.key);
       if (target) setSeen(prev => ({...prev,[target.id]:readIds(target.id)}));
     }
+    const openAccounts = () => setMenu("accounts");
+    window.addEventListener("nexus:open-accounts", openAccounts);
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("nexus:open-accounts", openAccounts);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
   useLayoutEffect(() => {
     const dialog = popup.current;
@@ -147,7 +154,7 @@ export default function AccountMenu({accountHost}) {
   }
   function login(id) {
     const next = setAccount(id);
-    const unread = noticesFor(next,rows,Office.projects).some(item => !seen[id].has(item.id));
+    const unread = noticesFor(next,rows,Office.projects,periods).some(item => !seen[id].has(item.id));
     setChallenge(null);
     setMenu(unread && config[id].autoOpen ? "notices" : null);
     document.querySelector(".sn-modal[open]")?.requestClose?.();
@@ -161,7 +168,8 @@ export default function AccountMenu({accountHost}) {
   function visit(item) {
     mark([item]);
     dismiss();
-    Office.company(item.code, item.destination);
+    if (item.period) setMonth(item.period);
+    Office.company(item.code, item.destination, item.focus);
   }
 
   const trigger = <button className="am-account" type="button" aria-haspopup="dialog"

@@ -1,3 +1,5 @@
+import { activeA } from "../aPayroll.js";
+import { readerZoom } from "./form-zoom.js";
 import { Office } from "./office.js";
 import { PayrollRecords } from "./records.js";
 import { Docs } from "./documents.js";
@@ -23,27 +25,31 @@ export const AuditSteps =  (() => {
   const finding=(title,text,step,ref,status="")=>({title,text,step,ref,status});
 
   function aChecks({rows,gross},decisions){
-    const {salary,time,deductions,meals,rooms}=PayrollRecords.A;
+    const run=activeA();
+    const {salary,time,deductions,meals,rooms}=run.data;
+    const staff=new Map(run.employees.map(person=>[person.id,person]));
     const payroll=new Map(rows.map(p=>[p.id,p]));
     const counts=new Map();
     rows.forEach(p=>counts.set(p.id,(counts.get(p.id)||0)+1));
     const detail=salary.map(r=>{
       const p=payroll.get(r[1]);
       const delta=diff(p?.gross,r[14]), duplicate=counts.get(r[1])>1;
-      const issue=duplicate||delta!==0;
+      const fixture=PayrollRecords.A.salary.find(line=>line[1]===r[1]);
+      const allowed=diff(staff.get(r[1]).amount,fixture[8]);
+      const issue=duplicate||delta!==allowed;
       return entry([r[1],fmt(p?.gross),fmt(r[14]),duplicate?"编号重复":delta==null?"缺值":fmt(delta),"G"+r[13]],
-        source("salary",r[1],14),r[2]+" · 逐人对账 G"+r[13]+"，差额按小财试算减去原表应发计算。",issue,3);
+        source("salary",r[1],14),r[2]+" · 对账 G"+r[13]+"，试算减原表。"+(allowed ? "V"+run.version+" 夜餐补助变动 "+cash(allowed)+"。" : ""),issue,3);
     });
     const expected=sum(salary,r=>r[14]);
     const unknown=rows.filter(r=>!salary.some(a=>a[1]===r.id));
     for(const p of unknown) detail.push(entry([p.id,fmt(p.gross),"无对应行","待核","—"],null,"对照表中未找到该编号。",true,3));
     const matched=detail.length-wrong(detail);
-    const discrepancy=wrong(detail)||diff(gross,expected)!==0||diff(total(rows,"gross"),gross)!==0;
-    const grossResult=matched+" / "+salary.length+" 人逐分一致";
+    const discrepancy=wrong(detail)||diff(gross,run.total)!==0||diff(total(rows,"gross"),gross)!==0;
+    const grossResult=matched+" / "+salary.length+(run.total!==expected ? " 人核对通过" : " 人逐分一致");
     const checks=[check("逐人对账",grossResult,
-      "小财试算 "+cash(gross)+"，对照表 "+cash(expected)+"，合计差额 "+cash(diff(gross,expected))+"。",
+      "小财试算 "+cash(gross)+"，对照表 "+cash(expected)+"，合计差额 "+cash(diff(gross,expected))+(gross!==expected?"。按当前夜餐标准与修订班次核实。":"。"),
       "salary",1,["编号","试算应发","原表应发","差额","对照格"],detail)];
-    const nightCount=t=>t.slice(6).filter(v=>v==="夜").length;
+    const nightCount=t=>staff.get(t[1]).updated?t[3]:t.slice(6).filter(v=>v==="夜").length;
     const rate=rooms>=21 ? 1 : rooms>=11 ? .66 : rooms>=6 ? .33 : rooms>=1 ? .1 : 0;
     const verify=(label,field,expected,ref,note)=>{
       const target=sum(time,expected);
@@ -58,8 +64,8 @@ export const AuditSteps =  (() => {
       verify("绩效","performance",()=>650*rate,position("rooms",0,1),"第 8 条 · "+rooms+" 间散客用房，适用 "+(100*rate)+"% 档。"),
       verify("质量标准","quality",()=>600,position("salary",0,6),"第 10 条 · 每人 600 元，质量扣款另列。"),
       verify("安全考核","safety",()=>500,position("salary",0,7),"第 13 条 · 每人 500 元。"),
-      verify("夜餐补助","night",t=>nightCount(t)*15,position("attendance",time.findIndex(nightCount),3),
-        "第 7 条 · 逐日重数“夜”班，共 "+time.reduce((n,t)=>n+nightCount(t),0)+" 次，每次 15 元。"),
+      verify("夜餐补助","night",t=>Math.round(nightCount(t)*cents(staff.get(t[1]).rate))/100,position("attendance",time.findIndex(nightCount),3),
+        "第 7 条 · 按原表及已登记的更正核对，共 "+time.reduce((n,t)=>n+nightCount(t),0)+" 次，按 V"+run.version+" 对应单价核对。"),
       verify("质量扣款","qualityDeduction",t=>sum(deductions.filter(d=>d[1]===t[1]),d=>d[2]),
         position("deductions",0,2),deductions.length+" 笔按编号汇总，保留同人多笔扣款。")
     ];
@@ -94,17 +100,17 @@ export const AuditSteps =  (() => {
     const prior=meals.find(r=>r[2]==="跨期待核");
     const same=meals.filter(r=>r[1]===prior[1]);
     const mealAmount=sum(same,r=>r[6]), recorded=!!decisions.meals;
-    const label=recorded?"已单列模拟":"跨期待核";
+    const label=recorded?"已单列":"跨期待核";
     const expenses=same.map(r=>{
       const cross=r===prior;
       return entry([r[1],"G"+r[0],fmt(r[6]),fmt(r[7]),cross?label:"当期"],
-        position("meals",meals.indexOf(r),6),cross?"G"+r[0]+" 为模拟跨期补扣，所属期仍须核实。":"当期个人缴纳金额取 G 列，H 列餐补另计。",cross,2,cross&&recorded);
+        position("meals",meals.indexOf(r),6),cross?"G"+r[0]+" 是跨期补扣，请核实费用所属月份。":"当期个人缴纳金额取 G 列，H 列餐补另计。",cross,2,cross&&recorded);
     });
     const cell="G"+prior[0];
     const matching=payroll.get(prior[1]);
     const submitted=matching ? matching.meal + matching.mealPrior : null;
     const mealOK=diff(submitted,mealAmount)===0 && diff(matching?.mealPrior,prior[6])===0;
-    const note="同人两笔个人餐费合计 "+cash(mealAmount)+"。"+(mealOK?"餐费单列，不改变模拟应发。":"与小财列示的餐费不符，须检查金额。");
+    const note="同一员工两笔餐费合计 "+cash(mealAmount)+"。"+(mealOK?"餐费单列，不改变预计应发。":"与小财列示的餐费不符，须检查金额。");
     checks.push(check("核对餐费",cell+" 跨期补扣 "+cash(prior[6]),note,"meals",7,
       ["编号","用餐表","个人缴纳","餐补","归属"],expenses,same.indexOf(prior)));
     const troubled=discrepancy||wrong(parts)||wrong(allocation)||!mealOK;
@@ -113,8 +119,8 @@ export const AuditSteps =  (() => {
       finding(grossResult,"对照表合计 "+cash(expected)+"，试算差额 "+cash(diff(gross,expected))+"。",0,null,discrepancy?"有差异":""),
       finding("核算组成与年休分摊","组成差异 "+wrong(parts)+" 项，分摊差异 "+wrong(allocation)+" 人。年休扣减 "+cash(deducted)+"。",2,null,wrong(parts)||wrong(allocation)?"有差异":""),
     ];
-    return {checks,report,mealAmount,submitted,amount:gross,label:"模拟应发",summary:troubled?"试算存在差异，需逐项核实":label+" · "+grossResult,
-      caveat:"8 月优化版按标作 9 月的费用表倒推。对账仅验证模拟口径，所属期仍须核实。未计算实发。"};
+    return {checks,report,mealAmount,submitted,amount:gross,label:"预计应发",summary:troubled?"试算存在差异，需逐项核实":label+" · "+grossResult,
+      caveat:run.note+" 参照 8 月原始金额检查差异，未计算实发。"};
   }
 
   function bChecks(p,decisions){
@@ -152,7 +158,7 @@ export const AuditSteps =  (() => {
     ];
     const report=[
       finding(discrepancies.length+" 笔延付差异　"+cash(delta),"原表每笔 500 元，参考 Y 列为空白。差异不直接增减 X 列参考应发。",2,discrepancies[0]?.ref,outcome),
-      finding("7 名驻场月薪　"+cash(p.onsite),"按满月、零延付模拟，实际考勤与延付仍须核对。",0,position("onsite",0,4),decisions.onsite?"已按满月模拟":"假设待核"),
+      finding("7 名驻场月薪　"+cash(p.onsite),Office.projects.B?.onsiteSupplied?"已补齐 7 人考勤，均满月出勤，延付 0 元。":"暂按满月出勤、延付 0 元试算。请核对实际出勤和延付金额。",0,position("onsite",0,4),decisions.onsite?"已按满月试算":"出勤待核"),
       finding("缺勤与保障","缺勤试扣差异 "+wrong(absence)+" 笔。补差以 AW、AX 两列参考值为准，仍需核对补差原因。",1,null,wrong(absence)?"有差异":"")
     ];
     return {checks,report,amount:refTotal,label:"X 列参考应发",summary:IDs.size+" 个编号 · "+outcome,
@@ -164,7 +170,7 @@ export const AuditSteps =  (() => {
     const standard=p.rows.map(r=>{
       const delta=diff(r.base,r.sourceBase);
       return entry([r.id,fmt(r.base),fmt(r.sourceBase),r.sourceBase==null?"缺基础表":fmt(delta)],
-        source("salary",r.id,2),r.sourceBase==null?"仅有模拟标准，需向单位补取依据。":"对应工资基础表 B"+r.baseRow+"。",delta!==0,3);
+        source("salary",r.id,2),r.sourceBase==null?"暂按登记标准试算，请向单位补取工资基础表。":"对应工资基础表 B"+r.baseRow+"。",delta!==0,3);
     });
     const noBase=p.rows.filter(r=>r.sourceBase==null);
     const photoRow=time.findIndex(r=>r[1]==="待归属"),photo=time[photoRow];
@@ -172,16 +178,16 @@ export const AuditSteps =  (() => {
     const orphan=position("attendance",photoRow,1),extra=position("missing",0,2);
     const pictures=[
       entry(["待归属","图 "+photo[0]+" 序 "+photo[2],"姓名不清",hold?"已单列":"待核"],orphan,"无法辨认姓名，不能用缺勤人员补配。",true,0,hold),
-      entry([missing[1],"独立补漏","缺原图",fill?"模拟补漏":"待核"],extra,"三项考勤暂按 0 天模拟，零工资标准仍须核实。",true,2,fill),
+      entry([missing[1],"独立补漏","缺原图",fill?"按补录表试算":"待核"],extra,"法定加班、病假和事假暂按 0 天。工资标准仍需核实。",true,2,fill),
       ...time.filter(r=>r!==photo).map(r=>entry([r[1],"图 "+r[0]+" 序 "+r[2],"已转录","有来源"],
-        source("attendance",r[1],1),"原图 "+r[0]+" 序号 "+r[2]+"。仅明确标空的汇总格按 0 模拟。"))
+        source("attendance",r[1],1),"原图 "+r[0]+" 序号 "+r[2]+"。仅明确标为空白的汇总项按 0 试算。"))
     ];
     const split=Docs.data("C","review").rows.slice(0,4).map((r,i)=>entry([r[0],r[1],r[2]],position("review",i,2),
       i===3?"工资明细须待单位最终确认。":"费用分行保留。同名不能直接算作多名员工。",i===0||i===1,2));
     const checks=[
       check("核对标准",standard.length-wrong(standard)+" 人与基础表相符",
-        "模拟标准合计 "+cash(p.base)+"。"+noBase.length+" 人缺工资基础表，含 "+p.rows.filter(r=>r.base===0).length+" 人标准暂为零。","salary",4,
-        ["编号","模拟标准","基础表","差额或缺项"],standard,standard.findIndex(r=>r.flag)),
+        "试算采用的基本工资合计 "+cash(p.base)+"。"+noBase.length+" 人缺工资基础表，含 "+p.rows.filter(r=>r.base===0).length+" 人标准暂为零。","salary",4,
+        ["编号","暂用标准","基础表","差额或缺项"],standard,standard.findIndex(r=>r.flag)),
       check("考勤追溯","图 6 疑行与 "+missing[1]+" 缺图分开保留",
         "14 份转录仅 "+(time.length-1)+" 人有归属依据。补漏表不能用于证明原图身份。","attendance",1,
         ["编号","来源","原件","处理"],pictures),
@@ -190,12 +196,12 @@ export const AuditSteps =  (() => {
         ["分表","位置","原始记录"],split)
     ];
     const report=[
-      finding(missing[1]+" 缺原图，模拟标准为零","补漏仅用于考勤模拟，不能据此确认零工资。独立保留图 6 姓名不清的记录。",1,extra,fill?"已模拟补漏":"补漏待核"),
+      finding(missing[1]+" 缺原图，标准暂列为零","补录表仅供考勤试算，不能据此认定工资为零。图 6 姓名不清的记录已单独保留。",1,extra,fill?"已按补录表试算":"补漏待核"),
       finding(noBase.length+" 人缺基础表",noBase.map(r=>r.id).join("、")+" 仍需补齐工资标准依据。",0,source("salary",missing[1],2),"依据不足"),
       finding("费用表按 22 人复核","后勤 6 人、形式外包 16 人。9 月汇总存在同名分行，8 月明细须单位定稿。",2,position("review",0,2),"月份待核")
     ];
-    return {checks,report,amount:p.base,label:"模拟基础工资",summary:p.rows.length+" 人 · 应发尚未确定",
-      caveat:"病假暂按病假天数的 20% 折算，有别于原文写法。缺图、零标准和分表期间未核实前，不能将基础合计当作应发或实发。"};
+    return {checks,report,amount:p.base,label:"基本工资合计",summary:p.rows.length+" 人 · 应发尚未确定",
+      caveat:Office.projects.C?.batchRuleVersion ? "病假条款已修订。缺图、零标准和分表期间未核实前，基础合计不能作为应发或实发。" : "病假暂按病假天数的 20% 折算，有别于原文写法。缺图、零标准和分表期间未核实前，不能将基础合计当作应发或实发。"};
   }
 
   function model(code){
@@ -256,11 +262,11 @@ export const AuditSteps =  (() => {
           PayrollRecords.A.time.length+" 人 × 650 元 × 100%",
           PayrollRecords.A.time.length+" 人 × 600 元",
           PayrollRecords.A.time.length+" 人 × 500 元",
-          PayrollRecords.A.time.reduce((n,t)=>n+t.slice(6).filter(v=>v==="夜").length,0)+" 个夜班 × 15 元",
+          activeA().nights+" 个夜班 · V"+activeA().version+" · 按员工适用单价合计",
           PayrollRecords.A.deductions.map(d=>"第 "+d[0]+" 行 "+d[2]+" 元").join(" ＋ ")
         ];
         if(index===0&&p){
-          label="模拟应发";
+          label="预计应发";
           equation=[p.base,p.assessment,p.night].map(fmt).join(" ＋ ")+" − "+fmt(p.qualityDeduction)+" − "+fmt(p.absence)+" ＋ "+fmt(p.shared)+" ＝ "+fmt(p.gross);
         }
         if(index===1)equation=parts[selected]+" ＝ "+selection.values[2]+" 元";
@@ -271,14 +277,14 @@ export const AuditSteps =  (() => {
         }
         if(index===3){
           label="个人餐费";
-          equation=PayrollRecords.A.meals.filter(r=>r[1]===id).map(r=>"G"+r[0]+"　"+fmt(r[6])).join(" ＋ ")+" ＝ "+fmt(data.mealAmount)+" 元";
+          equation=activeA().data.meals.filter(r=>r[1]===id).map(r=>"G"+r[0]+"　"+fmt(r[6])).join(" ＋ ")+" ＝ "+fmt(data.mealAmount)+" 元";
         }
       } else if(code==="B"&&p){
         if(index===0){label="关联路径";equation=(p.onsite?"月薪基础":"原表")+"第 "+p.attendanceRow+" 行 → "+p.id+" → 费用表 X"+p.referenceRow+"　"+cash(p.reference);}
         if(index===1)equation=fmt(p.base)+" ÷ 21.75 ×（"+p.sick+" × 20% ＋ "+p.personal+" ＋ "+p.absent+"）＝ "+fmt(p.absence)+" 元";
         if(index===2){label="原始延付";equation="原表 CG"+p.attendanceRow+"　"+cash(p.deferred)+"　／　费用表 Y"+p.referenceRow+"　"+fmt(p.referenceDeferred);}
       } else if(code==="C"){
-        if(index===0&&p){label="标准来源";equation="模拟工资基础 C"+p.sourceRow+"　"+cash(p.base)+"　／　"+(p.baseRow?"原表 B"+p.baseRow+"　"+cash(p.sourceBase):"无对应基础行");}
+        if(index===0&&p){label="标准来源";equation="工资基础表 C"+p.sourceRow+"　"+cash(p.base)+"　／　"+(p.baseRow?"原表 B"+p.baseRow+"　"+cash(p.sourceBase):"无对应基础行");}
         if(index===2){label="分表人数";equation="后勤 6 人 ＋ 形式外包 16 人 ＝ 22 人";}
       }
       return equation?'<div class="au-proof"><small>'+label+'</small><p>'+redact(equation)+'</p></div>':"";
@@ -318,9 +324,9 @@ export const AuditSteps =  (() => {
       const progress=data.checks.map((item,i)=>
         '<button type="button" data-au="check:'+i+'" '+(state.active&&i>state.step?'disabled':'')+
         ' aria-current="'+(i===index?"step":"false")+'"><span>'+("0"+(i+1)).slice(-2)+'</span>'+item.title+'</button>').join("");
-      const mode=!state.dispatched?"样例预览":state.waiting?"等你确认":state.done?"已汇报":
+      const mode=!state.dispatched?"复核预览":state.waiting?"待您确认":state.done?"已汇报":
         state.active?(state.paused?"已暂停":dialog.open?"阅读中":"核查中"):"回看";
-      box.innerHTML='<div class="au-top"><span>'+code+' 公司　/　2026 年 8 月</span><span>'+mode+'</span>'+
+      box.innerHTML='<div class="au-top"><span>'+code+' 公司　/　'+(code==='A'?activeA().period:'2026-08')+'</span><span>'+mode+'</span>'+
         button("expand",dialog.open?collapseIcon+"收起":expandIcon+"放大")+'</div>'+
         '<nav aria-label="核查步骤">'+progress+'</nav>'+
         (index===last?report():table())+
@@ -357,17 +363,22 @@ export const AuditSteps =  (() => {
       }
       paint({keep:!advance});
     }
+    const resize=readerZoom(box,"nav,.au-scroll,.au-report",()=>[index,selected,filter].join(":"));
     function expand(){
       if(dialog.open||disposed)return;
+      const animate=resize(true);
       pausedByDialog=ProjectFlow.readWork(code,3,true);
       dialog.append(box);dialog.showModal();paint({keep:true});
+      animate();
       box.querySelector('[data-au="expand"]')?.focus({preventScroll:true});
     }
     function collapse(){
       if(!dialog.open&&!pausedByDialog)return;
+      const animate=resize(false);
       dialog.close();
       if(!disposed){
         el.replaceChildren(box);paint({keep:true});
+        animate();
         box.querySelector('[data-au="expand"]')?.focus({preventScroll:true});
       }
       if(pausedByDialog){pausedByDialog=false;ProjectFlow.readWork(code,3,false);}

@@ -23,7 +23,7 @@ const signedOut = () => current === "out";
 export const useSignedOut = () => useSyncExternalStore(subscribe, signedOut, signedOut);
 
 export function setAccount(id) {
-  if (id !== "out" && !accounts.some(a => a.id === id)) throw new Error("请选择有效的演示账号");
+  if (id !== "out" && !accounts.some(a => a.id === id)) throw new Error("请选择有效的账号");
   current = id;
   try { globalThis.sessionStorage?.setItem(key, id); } catch {}
   listeners.forEach(notify => notify());
@@ -36,16 +36,17 @@ export function setAccount(id) {
 
 // A task disappears when its gate is resolved. A later resubmission of the
 // same company's rules has its own timestamp and therefore its own read state.
-export function noticesFor(account, rows, projects) {
+export function noticesFor(account, rows, projects, periods) {
   const items = [];
   const manager = account.id === "manager";
   for (const row of rows) {
-    function add(type, at, title, detail, destination = "rules") {
-      items.push({id:[row.code, type, at].join(":"), code:row.code, company:row.name, at, title, detail, destination});
+    function add(type, at, title, detail, destination = "rules", period, focus) {
+      items.push({id:[row.code, type, at, period].filter(Boolean).join(":"), code:row.code, company:row.name, at, title, detail, destination, period, focus});
     }
     const draft = row.ruleDraft;
     if (manager && draft?.stage === "review") {
-      add("review", draft.submittedAt || draft.at, "薪资规则待审核",
+      const title = !draft.approvedAt ? "薪资规则待审核" : draft.validation?.ok ? "薪资规则待发布" : "薪资规则待校验";
+      add(draft.approvedAt ? "approved" : "review", draft.approvedAt || draft.submittedAt || draft.at, title,
         [draft.submittedBy, draft.source].filter(Boolean).join(" · "));
     }
     if (!manager && draft?.stage === "returned") {
@@ -54,23 +55,30 @@ export function noticesFor(account, rows, projects) {
     }
     if (!manager) for (const version of row.versions || []) {
       if (version.at && version.submittedAt) add("passed-" + version.version, version.at,
-        "薪资规则已发布", [version.operator, "V" + version.version].filter(Boolean).join(" · "));
+        "薪资规则已发布", [version.operator, "V" + version.version].filter(Boolean).join(" · "), "rules", undefined, {version:version.version});
     }
 
     // Payroll work belongs to the actual saved batch, even when the dashboard
     // is currently showing a different month.
-    const p = projects[row.code];
-    if (!p?.started) continue;
-    const requested = p.journal?.findLast(event => event.type === "请示")?.at;
-    const batch = "2026 年 8 月 · " + p.count + " 人";
-    if (manager && p.done && !p.archived) {
-      add("archive", p.reviewSubmittedAt || p.journal?.findLast(event => event.type === "汇报")?.at,
-        "核算结果待审核", batch, "payroll");
-    } else if (!manager) {
-      if (p.archived) add("archived", p.archivedAt, "核算结果已归档", batch, "payroll");
-      else if (p.awaitingInput) add("input", requested, "资料识别待确认", batch, "payroll");
-      else if (p.waiting) add("exception", requested, "算薪异常待核对",
-        "2026 年 8 月 · " + (p.finding?.heading || p.status), "payroll");
+    const work = row.code === "A" && periods ? periods : [{project:projects[row.code]}];
+    for (const {project:p, batch} of work) {
+      if (!p?.started) continue;
+      const period = p.period || "2026-08";
+      const requested = p.journal?.findLast(event => event.type === "请示")?.at;
+      const label = "2026 年 " + Number(period.slice(5)) + " 月" + (batch ? " · 第 " + batch + " 批" : "");
+      const summary = label + " · " + p.count + " 人";
+      if (manager && p.done && !p.archived) {
+        add("archive", p.reviewSubmittedAt || p.journal?.findLast(event => event.type === "汇报")?.at,
+          "核算结果待审核", summary, "payroll", period);
+      } else if (!manager) {
+        if (p.archived) add("archived", p.archivedAt, "核算结果已归档", summary, "payroll", period);
+        else if (row.batchGate) {
+          if (row.batchGate.owner === account.id && draft?.stage !== "returned")
+            add(row.batchGate.kind, requested, row.batchGate.title, label + " · " + row.batchGate.message, "payroll", period);
+        } else if (p.awaitingInput) add("input", requested, "资料识别待确认", summary, "payroll", period);
+        else if (p.waiting) add("exception", requested, "算薪异常待核对",
+          label + " · " + (p.finding?.heading || p.status), "payroll", period);
+      }
     }
   }
   return items.sort((a,b) => (b.at || 0) - (a.at || 0));
@@ -94,7 +102,7 @@ export function hasDemoCode(id) {
 }
 
 async function derive(code, salt) {
-  if (!globalThis.crypto?.subtle) throw new Error("请在本机或 HTTPS 页面使用演示口令。");
+  if (!globalThis.crypto?.subtle) throw new Error("请在本机或 HTTPS 页面使用口令。");
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt, iterations:600000}, base, 256);
   return Array.from(new Uint8Array(bits));
@@ -104,13 +112,13 @@ export async function verifyDemoCode(id, code) {
   const saved = JSON.parse(localStorage.getItem(pinKey(id)));
   if (!saved) return;
   const current = await derive(code, new Uint8Array(saved.salt));
-  if (!current.every((byte,i) => byte === saved.digest[i])) throw new Error("演示口令不正确。");
+  if (!current.every((byte,i) => byte === saved.digest[i])) throw new Error("口令不正确。");
 }
 
 export async function changeDemoCode(id, previous, code) {
   await verifyDemoCode(id, previous);
   if (code === null) return localStorage.removeItem(pinKey(id));
-  if (!/^[0-9]{4,6}$/.test(code)) throw new Error("请输入 4 至 6 位数字演示口令。");
+  if (!/^[0-9]{4,6}$/.test(code)) throw new Error("请输入 4 至 6 位数字口令。");
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const digest = await derive(code, salt);
   localStorage.setItem(pinKey(id), JSON.stringify({salt:Array.from(salt),digest}));

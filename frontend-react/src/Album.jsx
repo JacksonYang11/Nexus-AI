@@ -13,13 +13,16 @@ export default memo(function Album({ album }) {
   }, [album])
 
   return (
-  <dialog id="badges" aria-labelledby="badgeTitle">
+  <dialog id="badges" aria-label="员工工牌与算薪流程指南">
     <div className="album-shell">
       <header>
         <button id="albumBrand" aria-label="Nexus-AI，关闭工牌" className="brand">
           <img src="Nexus-AI-nav.svg" width="150" height="28" alt="Nexus-AI" draggable="false" />
         </button>
-        <h1 id="badgeTitle">员工工牌</h1>
+        <nav className="album-tabs" aria-label="工牌和指南">
+          <button id="badgeCards" aria-pressed="true" aria-controls="albumStage">员工工牌</button>
+          <button id="badgeGuide" aria-pressed="false" aria-controls="guideSlot">流程指南</button>
+        </nav>
         <button className="ghost" id="exitAlbum" autoFocus>返回工作室</button>
       </header>
       <div id="albumStage">
@@ -88,6 +91,7 @@ export default memo(function Album({ album }) {
           <svg viewBox="0 0 32 20"><path d="m21 2 8 8-8 8M29 10H3" /></svg>
         </button>
       </div>
+      <div id="guideSlot" hidden />
     </div>
   </dialog>
   )

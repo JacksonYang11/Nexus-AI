@@ -1,4 +1,5 @@
-import { getAccount } from "../accounts.js";
+import { animateChat } from "./chat-zoom.js";
+import { accounts, getAccount } from "../accounts.js";
 import { deskActors, reduced } from "./ui.js";
 import { secretaryTexture } from "./portraits.js";
 import { Office } from "./office.js";
@@ -19,7 +20,7 @@ export const Conversation =  (() => {
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden)transfer=null;});
   window.addEventListener("pagehide",()=>{transfer=null;});
-  const topic = b => b.topic || (b.context === "home" ? "home" : b.code);
+  const topic = b => b.topic || ((b.context === "home" ? "home" : b.code) + (b.period === "2026-09" ? ":09" : ""));
   const key = b => "nexus:conversation:v1:" + topic(b);
   const now = () => new Date().toLocaleTimeString("zh-CN", {
     hour: "2-digit", minute: "2-digit", hour12: false,
@@ -36,16 +37,20 @@ export const Conversation =  (() => {
     }
     return data;
   }
-  function add(b, from, text, time = now()) {
+  function add(b, from, text, time = now(), basis) {
     if (!text) return;
-    b.data.turns.push({ from, text, time });
+    b.data.turns.push({ from, text, time, basis });
     b.data.turns = b.data.turns.slice(-120);
     save(b);
     b.view?.render(from === "阿岚");
   }
   function readPanel(b, initial = false) {
     if (!b.panel.isConnected) return;
-    const text = [...b.reply.childNodes].map(n => n.textContent.trim()).filter(Boolean).join("\n");
+    // Keep the link attached to its own turn, without reading its label aloud.
+    const link = b.reply.querySelector(".chat-basis");
+    const basis = link && JSON.parse(link.dataset.basis);
+    const body = [...b.reply.childNodes].map(n => n.textContent.trim()).filter(Boolean).join("\n");
+    const text = link ? body.slice(0,-link.textContent.length).trimEnd() : body;
     if (b.context === "project") {
       const messages = Office.projects[b.code].messages;
       if (messages.length < b.data.seen) {
@@ -54,16 +59,23 @@ export const Conversation =  (() => {
       }
       for (const m of messages.slice(b.data.seen)) {
         b.data.seen++;
-        add(b, m.from, m.text, m.time || (initial ? "" : now()));
+        add(b, m.from, m.text, m.time || (initial ? "" : now()), m.basis || (m.text === text && basis));
       }
       // Inline step explanations are transient. Handoffs, questions and
       // replies arrive via the project messages above and are read once.
       if (!b.reply.hasAttribute("data-progress") && text && text !== b.last && b.data.turns.at(-1)?.text !== text)
-        add(b, "阿岚", text);
+        add(b, "阿岚", text, now(), basis);
     } else if (!b.reply.hasAttribute("data-progress") && text && (b.sent || text !== b.last)) {
-      if (!initial || !b.data.turns.length) add(b, "阿岚", text);
-      else if (b.data.turns.at(-1)?.from === getAccount().name && text !== b.data.turns.at(-2)?.text)
-        add(b, "阿岚", text);
+      const last = b.data.turns.at(-1);
+      if (!initial || !last || (basis && text !== last.text) ||
+          (last.from === getAccount().name && text !== b.data.turns.at(-2)?.text))
+        add(b, "阿岚", text, now(), basis);
+    }
+    // A session saved before inline sources were available can still be open.
+    const last = b.data.turns.at(-1);
+    if (basis && last?.from === "阿岚" && last.text === text && !last.basis) {
+      last.basis = basis;
+      save(b);
     }
     b.sent = false;
     b.last = text;
@@ -71,14 +83,22 @@ export const Conversation =  (() => {
   }
 
   function bind(b) {
+    b.period = Office.projects[b.code]?.period || "2026-08";
     const { panel, input, form, reply, choices } = b;
     b.data = historyFor(b);
     input.value = b.data.draft || input.value;
     const name = panel.querySelector("h1, .task-line > b");
     const node = b.context === "project" ? document.getElementById("secretaryNode") : null;
     const targets = [name, node].filter(Boolean);
+    const mic = form.querySelector(".lan-toggle");
+    mic.innerHTML = micPath;
     const open = event => {
       if (b.view?.isExpanded() || !panel.isConnected) return;
+      if (event.target === input || event.target === form || mic.contains(event.target)) {
+        b.view = expand(b, targets, true);
+        if (mic.contains(event.target)) b.view.startVoice();
+        return;
+      }
       if (event.type==="keydown") {
         if (!["Enter", " "].includes(event.key)) return;
         event.preventDefault();
@@ -86,8 +106,7 @@ export const Conversation =  (() => {
           window.getSelection()?.toString()) return;
       const trigger = targets.find(el=>el.contains(event.target)) || name;
       trigger.focus({preventScroll:true});
-      if (b.view) b.view.show();
-      else b.view = expand(b, targets);
+      b.view = expand(b, targets);
     };
     for (const target of targets) {
       target.tabIndex = 0;
@@ -119,6 +138,21 @@ export const Conversation =  (() => {
         if (panel.isConnected) sync();
       });
     };
+    // Submit a complete suggestion independently of any unfinished draft.
+    b.prompts.sender.current = text => {
+      if (!panel.isConnected) return;
+      const previous = input.value;
+      const started = Office.projects[b.code]?.started;
+      try {
+        input.value = text;
+        form.requestSubmit();
+      } finally {
+        input.value = previous;
+        sync();
+      }
+      if (b.context === "project" && !started && Office.projects[b.code].started)
+        b.view?.close();
+    };
     const watch = new MutationObserver(() => readPanel(b));
     watch.observe(reply, {childList:true,subtree:true,characterData:true});
     watch.observe(choices, {childList:true,subtree:true});
@@ -126,16 +160,17 @@ export const Conversation =  (() => {
     input.addEventListener("input", sync);
     form.addEventListener("submit", send, true);
     readPanel(b, true);
-    if (b.context==="project") b.view=expand(b,targets,true);
     if (transfer && b.context==="project" && b.code===transfer.code) {
       const handoff=transfer;
       transfer=null;
       if(!document.hidden && performance.now()<handoff.expires) {
         panel.style.viewTransitionName="lan-dispatch";
+        b.view=expand(b, targets);
         b.view.startVoice(handoff);
       }
     }
     return () => {
+      b.prompts.sender.current = null;
       watch.disconnect();
       panel.removeEventListener("click", open);
       input.removeEventListener("input", sync);
@@ -159,7 +194,7 @@ export const Conversation =  (() => {
   };
   const glyph = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
   const micPath = glyph("mic"), stopIcon = glyph("stop");
-  function expand(b, targets, compact=false) {
+  function expand(b, targets, fromComposer=false) {
     const dialog = document.createElement("dialog");
     dialog.id = "lanConversation";
     dialog.setAttribute("aria-labelledby","lanName");
@@ -184,6 +219,7 @@ export const Conversation =  (() => {
           <span role="status"></span>
           <button type="button" class="lan-cancel" title="结束语音" aria-label="结束语音">${glyph("cancel")}结束语音</button>
         </div>
+        <div class="lan-prompts"></div>
         <form class="lan-write">
           <button class="lan-mic" type="button" aria-label="语音输入" title="语音输入" aria-describedby="lanPrivacy">${micPath}</button>
           <textarea rows="1" aria-label="给阿岚发消息" placeholder="给阿岚发消息…" maxlength="${b.input.maxLength>0 ? b.input.maxLength : 180}"></textarea>
@@ -192,7 +228,7 @@ export const Conversation =  (() => {
         <div class="lan-hint" role="status" id="lanPrivacy"></div>
       </div></div>`;
     const find = s => dialog.querySelector(s);
-    find(".lan-head span").textContent = b.title || (b.context === "home" ? "事务所" : b.code + " 公司") + "　/　2026.08";
+    find(".lan-head span").textContent = b.title || (b.context === "home" ? "事务所" : b.code + " 公司") + "　/　" + b.period.replace("-",".");
     const log = find(".lan-log"), draft = find("textarea"), send = find(".lan-send");
     const actions = find(".lan-actions"), fold = find(".lan-fold"), mic = find(".lan-mic");
     const auto = find(".lan-auto"), cap = find(".lan-capture"), hint = find(".lan-hint");
@@ -202,14 +238,6 @@ export const Conversation =  (() => {
     let running=false, silence=0, resumeTimer, answerTimer, listenTimer;
     const actor = deskActors.get(4);
     const project=b.context==="project";
-    const bar=document.createElement("div");
-    bar.className="lan-inline";
-    bar.innerHTML=`<button type="button" class="lan-toggle">${micPath}连续语音</button><span role="status"></span>`;
-    const inlineButton=bar.querySelector("button"), inlineStatus=bar.querySelector("span");
-    if (project) {
-      b.form.before(bar);
-      inlineButton.onclick=()=>running ? endVoice() : startVoice();
-    }
     let wasChatting;
     const slot = document.createComment("secretary");
     function movePortrait() {
@@ -237,8 +265,6 @@ export const Conversation =  (() => {
     function status(text = note, error = false) {
       hint.textContent = text;
       hint.classList.toggle("warning",error);
-      if (project && !running) inlineStatus.textContent = error ? text : "也可以打字回复";
-      bar.classList.toggle("error",error);
     }
     function sync() {
       if (b.input.value !== draft.value) draft.value = b.input.value;
@@ -256,12 +282,6 @@ export const Conversation =  (() => {
       dialog.dataset.voice = capture ? "listening" : speech ? "reading" : "quiet";
       find(".lan-mode span").textContent = capture ? "正在聆听" : speech ? "正在朗读" : "与你对话";
       cap.hidden = !running;
-      if(project) {
-        bar.dataset.state = running ? (capture ? "listening" : speech ? "reading" : "busy") : "off";
-        inlineButton.setAttribute("aria-pressed",String(running));
-        inlineButton.innerHTML=(running ? stopIcon : micPath) + (running ? "结束语音" : "连续语音");
-        inlineStatus.textContent=running ? capture ? "正在聆听…" : speech ? "阿岚正在朗读…" : "我在听…" : "也可以打字回复";
-      }
       dialog.dataset.continuous=String(running);
       auto.disabled=running;
       auto.setAttribute("aria-pressed",running || autoRead);
@@ -282,8 +302,8 @@ export const Conversation =  (() => {
       }
     }
     function canContinue() {
-      return running && !disposed && (!leaving || project) && !document.hidden &&
-        (project || dialog.open) && b.panel.isConnected;
+      return running && !disposed && !leaving && !document.hidden &&
+        dialog.open && b.panel.isConnected;
     }
     function stopSpeech() {
       if (!speech) return;
@@ -376,13 +396,26 @@ export const Conversation =  (() => {
       const fragment=document.createDocumentFragment();
       b.data.turns.forEach((turn,i)=>{
         const row=document.createElement("div");
-        row.className="lan-turn"+(turn.from===getAccount().name?" mine":"");
+        const mine=accounts.some(a=>a.name===turn.from) || /^(我|张总|总经理(?: · 我)?)$/.test(turn.from);
+        row.className="lan-turn"+(mine?" mine":"");
         const name=document.createElement("div");
         name.className="lan-author";
         name.textContent=turn.from + (turn.time ? "　"+turn.time : "");
         const message=document.createElement("p");
         message.textContent=turn.text;
-        row.append(name,message);
+        if (!mine) row.append(name);
+        row.append(message);
+        if (!mine && turn.basis) {
+          const link=document.createElement("button");
+          link.type="button";
+          link.className="chat-basis";
+          link.textContent="查看依据";
+          link.onclick=()=>{
+            close();
+            b.reveal(turn.basis);
+          };
+          message.append(link);
+        }
         if(turn.from==="阿岚") {
           const button=document.createElement("button");
           button.type="button";
@@ -423,13 +456,12 @@ export const Conversation =  (() => {
       if(text.length>b.input.maxLength && b.input.maxLength>0)
         return fail("这句话太长，没有发送，请分开说。");
       const previous=b.input.value;
-      const wasStarted=Office.projects[b.code]?.started;
       const before=Object.fromEntries(Object.entries(Office.projects).map(([c,p])=>[c,p.messages.length]));
       transcript.textContent="阿岚正在回复…";
       mode();
       clearTimeout(answerTimer);
       answerTimer=setTimeout(()=>{
-        if(canContinue()) fail("没有收到新回复，请检查当前项目。");
+        if(canContinue()) fail("我还没收到回复，请查看项目进度。");
       },12000);
       if(!project) dialog.style.viewTransitionName="lan-dispatch";
       voiceSubmit={b,before};
@@ -438,7 +470,6 @@ export const Conversation =  (() => {
         // ordinary form sees only this final transcript for the current turn.
         b.input.value=text;
         b.form.requestSubmit();
-        if (project && dialog.open && !wasStarted && Office.projects[b.code]?.started) close();
       } finally {
         voiceSubmit=null;
         b.input.value=previous;
@@ -452,7 +483,7 @@ export const Conversation =  (() => {
       r.stopping=true;
       clearTimeout(listenTimer);
       listenTimer=setTimeout(()=>{
-        if(capture===r) fail("麦克风未正常结束识别。");
+        if(capture===r) fail("这次语音识别未完成，请重新说一遍。");
       },3500);
       try {r.stop();} catch { /* A natural end may already be pending. */ }
     }
@@ -461,7 +492,7 @@ export const Conversation =  (() => {
       if(queued.length) return pump();
       const Recognizer=window.SpeechRecognition || window.webkitSpeechRecognition;
       let r;
-      try{r=new Recognizer();}catch{return fail("无法初始化语音。");}
+      try{r=new Recognizer();}catch{return fail("语音服务暂时无法启动，您可以打字回复。");}
       capture=r;
       r.lang="zh-CN";
       r.continuous=false;
@@ -473,7 +504,7 @@ export const Conversation =  (() => {
       r.onstart=()=>{
         if(!valid()) return;
         r.ready=true;
-        transcript.textContent="我在听，请说话…";
+        transcript.textContent="我在听，请讲…";
         if(queued.length && !r.hasSpeech) drain(r);
       };
       r.onspeechstart=()=>{
@@ -488,7 +519,6 @@ export const Conversation =  (() => {
           else part+=item[0].transcript;
         }
         transcript.textContent=complete+part;
-        if(project) inlineStatus.textContent=complete+part;
         if(complete.trim() && !part) {
           finalText=complete.trim();
           drain(r);
@@ -567,6 +597,7 @@ export const Conversation =  (() => {
     function destroy(routeChange=false){
       if(disposed)return;
       disposed=true;
+      b.prompts.setHost(null);
       animation?.cancel();
       if(routeChange===true && transfer?.source===b) transfer.source=null;
       endVoice();
@@ -576,10 +607,13 @@ export const Conversation =  (() => {
       restorePortrait();
       dialog.close();
       dialog.remove();
-      bar.remove();
       b.view=null;
     }
     function zoom(out){
+      if (fromComposer) {
+        animation = animateChat(dialog, b.form.getBoundingClientRect(), out);
+        return;
+      }
       const from=b.panel.getBoundingClientRect(),to=dialog.getBoundingClientRect();
       const radius = " round 20px";
       const start = {
@@ -592,41 +626,42 @@ export const Conversation =  (() => {
       });
     }
     function collapse() {
-      if(!project) return destroy();
-      targets.forEach(el=>el.setAttribute("aria-expanded","false"));
-      restorePortrait();
-      dialog.close();
-      dialog.remove();
+      destroy();
+      if (fromComposer && b.input.isConnected) {
+        b.input.focus({preventScroll:true});
+        b.input.setSelectionRange(draft.selectionStart, draft.selectionEnd);
+      }
       leaving=false;
     }
     function close(){
       if(leaving||disposed || !dialog.open)return;
       leaving=true;
-      if(!project || !running) endVoice();
+      endVoice();
       if(reduced.matches || !dialog.animate)return collapse();
       animation?.cancel();
       zoom(true);
-      animation.onfinish=collapse;
+      if (animation) animation.onfinish=collapse;
+      else collapse();
     }
     fold.onclick=close;
     dialog.oncancel=e=>{e.preventDefault();close();};
-    dialog.onclose=()=>{if(!disposed && !project)destroy();};
+    dialog.onclose=()=>{if(!disposed)destroy();};
     dialog.onclick=e=>{if(e.target===dialog)close();};
     document.addEventListener("visibilitychange",suspend);
     window.addEventListener("pagehide",destroy);
     function show(){
-      if (disposed || dialog.open) return;
       movePortrait();
       targets.forEach(el=>el.setAttribute("aria-expanded","true"));
       document.body.append(dialog);
       dialog.showModal();
+      b.prompts.setHost(find(".lan-prompts"));
       render();options();status();sync();
       if(!reduced.matches && dialog.animate)zoom(false);
-      if(innerWidth>680)draft.focus({preventScroll:true});
+      if(fromComposer || innerWidth>680)draft.focus({preventScroll:true});
+      if(fromComposer)draft.setSelectionRange(b.input.selectionStart, b.input.selectionEnd);
     }
-    if(compact) {render();options();status();sync();}
-    else show();
-    return {sync,destroy,render,options,startVoice,show,isExpanded:()=>dialog.open,stop:()=>{if(running)endVoice();}};
+    show();
+    return {sync,destroy,render,options,startVoice,close,isExpanded:()=>dialog.open,stop:()=>{if(running)endVoice();}};
   }
   return {bind,navigate};
 })();
