@@ -1,3 +1,4 @@
+import { getAccount } from "../accounts.js";
 import { deskActors, reduced } from "./ui.js";
 import { secretaryTexture } from "./portraits.js";
 import { Office } from "./office.js";
@@ -18,7 +19,7 @@ export const Conversation =  (() => {
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden)transfer=null;});
   window.addEventListener("pagehide",()=>{transfer=null;});
-  const topic = b => b.context === "home" ? "home" : b.code;
+  const topic = b => b.topic || (b.context === "home" ? "home" : b.code);
   const key = b => "nexus:conversation:v1:" + topic(b);
   const now = () => new Date().toLocaleTimeString("zh-CN", {
     hour: "2-digit", minute: "2-digit", hour12: false,
@@ -61,7 +62,7 @@ export const Conversation =  (() => {
         add(b, "阿岚", text);
     } else if (!b.reply.hasAttribute("data-progress") && text && (b.sent || text !== b.last)) {
       if (!initial || !b.data.turns.length) add(b, "阿岚", text);
-      else if (b.data.turns.at(-1)?.from === "我" && text !== b.data.turns.at(-2)?.text)
+      else if (b.data.turns.at(-1)?.from === getAccount().name && text !== b.data.turns.at(-2)?.text)
         add(b, "阿岚", text);
     }
     b.sent = false;
@@ -111,7 +112,7 @@ export const Conversation =  (() => {
       }
       if (b.context === "home") {
         b.sent = true;
-        add(b, "我", q);
+        add(b, getAccount().name, q);
       }
       save(b);
       queueMicrotask(() => {
@@ -172,7 +173,7 @@ export const Conversation =  (() => {
       </div>
       <div class="lan-room">
         <div class="lan-head">
-          <span>${b.context==="home"?"事务所":b.code+" 公司"}　/　2026.08</span>
+          <span></span>
           <button type="button" class="lan-auto" aria-pressed="false" aria-label="自动朗读" title="自动朗读阿岚的回复">${glyph("auto")}自动朗读</button>
 
         </div>
@@ -191,6 +192,7 @@ export const Conversation =  (() => {
         <div class="lan-hint" role="status" id="lanPrivacy"></div>
       </div></div>`;
     const find = s => dialog.querySelector(s);
+    find(".lan-head span").textContent = b.title || (b.context === "home" ? "事务所" : b.code + " 公司") + "　/　2026.08";
     const log = find(".lan-log"), draft = find("textarea"), send = find(".lan-send");
     const actions = find(".lan-actions"), fold = find(".lan-fold"), mic = find(".lan-mic");
     const auto = find(".lan-auto"), cap = find(".lan-capture"), hint = find(".lan-hint");
@@ -374,7 +376,7 @@ export const Conversation =  (() => {
       const fragment=document.createDocumentFragment();
       b.data.turns.forEach((turn,i)=>{
         const row=document.createElement("div");
-        row.className="lan-turn"+(turn.from==="我"?" mine":"");
+        row.className="lan-turn"+(turn.from===getAccount().name?" mine":"");
         const name=document.createElement("div");
         name.className="lan-author";
         name.textContent=turn.from + (turn.time ? "　"+turn.time : "");
@@ -407,7 +409,7 @@ export const Conversation =  (() => {
         button.onclick=()=>{
           if(!source.isConnected) return;
           endVoice();
-          if(b.context==="home") add(b,"我",source.textContent);
+          if(b.context==="home") add(b,getAccount().name,source.textContent);
           source.click();
           if(document.querySelector("dialog[open]:not(#lanConversation)") || /查看|资料|记录/.test(source.textContent)) close();
         };
@@ -421,7 +423,7 @@ export const Conversation =  (() => {
       if(text.length>b.input.maxLength && b.input.maxLength>0)
         return fail("这句话太长，没有发送，请分开说。");
       const previous=b.input.value;
-      const wasStarted=Office.projects[b.code].started;
+      const wasStarted=Office.projects[b.code]?.started;
       const before=Object.fromEntries(Object.entries(Office.projects).map(([c,p])=>[c,p.messages.length]));
       transcript.textContent="阿岚正在回复…";
       mode();
@@ -436,7 +438,7 @@ export const Conversation =  (() => {
         // ordinary form sees only this final transcript for the current turn.
         b.input.value=text;
         b.form.requestSubmit();
-        if (project && dialog.open && !wasStarted && Office.projects[b.code].started) close();
+        if (project && dialog.open && !wasStarted && Office.projects[b.code]?.started) close();
       } finally {
         voiceSubmit=null;
         b.input.value=previous;
@@ -555,9 +557,9 @@ export const Conversation =  (() => {
       e.preventDefault();
       if(!draft.value.trim()||!b.form.isConnected)return;
       endVoice();
-      const wasStarted=Office.projects[b.code].started;
+      const wasStarted=Office.projects[b.code]?.started;
       b.form.requestSubmit();
-      if (project && !wasStarted && Office.projects[b.code].started) return close();
+      if (project && !wasStarted && Office.projects[b.code]?.started) return close();
       sync();
       draft.focus();
     };

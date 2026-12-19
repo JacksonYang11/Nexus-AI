@@ -6,10 +6,12 @@ import { observeHandoffs } from "./flowLayout.js";
 
 function progressLabel(project, intake, rules, work) {
   if (!project.started) return "待安排";
-  if (project.done) return "已向你汇报";
+  if (ProjectFlow.waitingFor(project)) return project.done ? "待经理复核" : "待业务员确认";
+  if (project.done) return project.archived ? "已归档" : "待确认归档";
+  if (project.awaitingInput) return "待确认识别结果";
   if (project.dispatching) return "派单中";
   if (intake.active) return intake.paused ? "整理已暂停" : "整理资料 " + (intake.step + 1) + "/5";
-  if (rules.active) return rules.ready ? "文档已就绪" : "整理规则";
+  if (rules.active) return rules.ready ? "文档已就绪" : "核对规则";
   if (work?.active && work.total) {
     if (work.paused) return "已暂停";
     return (project.role === 2 ? "工资试算 " : "复核 ") + (work.step + 1) + "/" + work.total;
@@ -19,22 +21,24 @@ function progressLabel(project, intake, rules, work) {
 }
 
 function SecretaryNode({ project, busy, label }) {
-  const speaking = project.waiting || project.dispatching;
+  const needsDecision = project.awaitingInput || project.waiting || (project.done && !project.archived);
+  const speaking = needsDecision || project.dispatching;
   const portrait = usePortrait(4, speaking ? "waiting" : busy ? "working" : "idle");
   return <div id="commandLine">
-    <div id="myNode"><Icon name="person" />{ProjectFlow.operatorName}</div>
+    {needsDecision && <div id="myNode"><Icon name="person" />{ProjectFlow.decisionOwner(project).name}</div>}
     <div {...portrait} id="secretaryNode" data-actor="4"><b>阿岚</b><small>总秘书</small></div>
     <small id="briefState">{label}</small>
   </div>;
 }
 
 function Station({ project, index, summary }) {
-  const { code, role, started, done, dispatching } = project;
+  const { code, role, started, dispatching } = project;
   const [, name, job, tone] = roles[index];
   const state = ProjectFlow.actorState(code, index);
   const portrait = usePortrait(index, state);
   const phase = !started || dispatching ? "standby"
-    : index === role && !done ? "current" : index > role ? "idle" : "finished";
+    : index === role && !project.archived ? "current"
+    : index > role || (project.awaitingInput && index !== 0) ? "idle" : "finished";
   return <button {...portrait} data-actor={index} data-phase={phase} data-state={state}
     className="relay-station" style={{ "--tone": tone }} aria-label={name + "，" + job + "，进入工位"}
     onClick={() => Office.desk(code, index, summary[2])}>
@@ -61,7 +65,11 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
   let heading, label, title, action;
   let glyph = "arrow";
   if (!project.started) return <button id="handoffNote" hidden />;
-  if (intake.active) {
+  if (project.awaitingInput) {
+    heading = "小审 · 算前核实";
+    label = title = "查看当期识别结果";
+    action = reveal;
+  } else if (intake.active) {
     heading = "小文 · " + summaries[0][0];
     label = summary;
     title = "查看小文整理过程 · " + summary;
@@ -82,7 +90,7 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
     action = () => evidence.current.revealSteps(role);
   } else {
     const doc = Docs.list(code).find(d => d.key === target.key);
-    heading = last ? ProjectFlow.actorName(last.from) + " → " + ProjectFlow.actorName(last.to) : name;
+    heading = waiting ? (ProjectFlow.waitingFor(project) ? "阿岚 · 待业务员确认" : "阿岚 · 请确认") : last ? ProjectFlow.actorName(last.from) + " → " + ProjectFlow.actorName(last.to) : name;
     label = target.label || (last?.type === "交接" ? last.source : "") || doc?.title || "工作资料";
     title = last?.work || label;
     action = reveal;
@@ -96,7 +104,10 @@ function Briefing({ code, room }) {
   const { project, session, evidence } = room;
   const latest = project.messages.at(-1);
   const note = ProjectFlow.stepNote(code);
-  const text = note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
+  const blocked = ProjectFlow.waitingFor(project);
+  const text = blocked ? (project.done ? project.count + " 人的核算结果已提交，" : "") + blocked + "。" :
+    project.done && !project.archived ? "请核对 " + project.count + " 人的核算报告与交接记录，确认后归档。" :
+    note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
   return <section id="briefing">
     <div className="task-line">
       <b>阿岚 <small>总秘书</small></b>
@@ -117,9 +128,9 @@ export default function Flow({ code }) {
   const { role, started, done } = project;
   const intake = ProjectFlow.intake(code);
   const rules = ProjectFlow.rules(code);
-  const work = role >= 2 ? ProjectFlow.work(code, role) : null;
+  const work = role >= 2 && !project.awaitingInput ? ProjectFlow.work(code, role) : null;
   const busy = project.active && !intake.paused && !work?.paused;
-  const state = !started ? "idle" : done ? "done" : busy ? "busy" : "waiting";
+  const state = !started ? "idle" : project.archived ? "done" : busy ? "busy" : "waiting";
   const summaries = ProjectFlow.reports(code);
   const target = ProjectFlow.evidence(code);
   const focus = rules.active && rules.ready ? "rules" : target.focus || (work ? "work-" + role : null);

@@ -1,0 +1,34 @@
+.dot-number {
+  display:inline-flex;
+  vertical-align:middle;
+  height:1em;
+  min-width:0;
+  max-width:100%;
+  flex:0 1 auto;
+  color:#eff2df;
+  pointer-events:none;
+}
+span.dot-number > svg {
+  display:block;
+  width:100%;
+  height:100%;
+  margin:0;
+  min-width:0;
+  fill:currentColor;
+  overflow:visible;
+}
+.dot-number circle {
+  transition:opacity 24ms ease-out;
+}
+@media (prefers-reduced-motion:reduce) {
+  .dot-number circle {transition:none}
+}
+@keyframes dot-number-light {
+  from {opacity:.32}
+  to {opacity:1}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .dot-number:is([aria-label="0"],[aria-label="1"],[aria-label="—"]) > svg {
+    animation:dot-number-light .25s ease-out both;
+  }
+}

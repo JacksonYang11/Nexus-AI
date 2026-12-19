@@ -1,0 +1,112 @@
+.sd-desk {
+  --nx-glass:linear-gradient(129deg,#ffffff06,transparent 68%),#1c1e1ef0;
+  --work-surface:var(--nx-glass);
+  color:var(--nx-text); font:14px/1.6 var(--nx-font);
+}
+.sd-desk .work-columns { grid-template-columns:minmax(300px,32fr) minmax(0,68fr); align-items:start; gap:clamp(13px,1.5vw,28px) }
+.sd-desk :is(input,textarea,select) { min-width:0; font:inherit }
+.sd-desk svg { width:17px; height:17px; flex:none }
+.sd-toolbar,.sd-toolbar button,.sd-tabs,.sd-composer,.sd-composer button,.sd-drop,.sd-steps,.sd-steps li,.sd-confirm {
+  display:flex; align-items:center; gap:9px;
+}
+.sd-toolbar { gap:16px; padding:8px 0 18px; border-top:1px solid var(--nx-line); margin-top:2px }
+.sd-toolbar button,.sd-tabs { background:var(--nx-control); border-radius:12px; padding:9px 14px; font-size:13px; white-space:nowrap }
+.sd-toolbar strong { font-weight:500; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.sd-tabs { margin-left:auto; padding:3px; gap:2px }
+.sd-tabs button { background:transparent; border-radius:10px; padding:7px 14px }
+.sd-tabs button span { color:var(--nx-muted); font-size:12px }
+.sd-tabs button[aria-pressed=true] { color:var(--nx-lime); background:#c9d99616 }
+.sd-tabs button:disabled { color:inherit; opacity:.5 }
+.sd-side { min-width:0; display:grid; gap:12px }
+.sd-side .work-profile { min-height:clamp(165px,24svh,245px); cursor:default; background:var(--nx-glass); box-shadow:var(--nx-edge) }
+.sd-side .work-profile:before { content:none }
+.sd-side .work-profile .art { width:66% }
+.sd-side .work-profile:hover { box-shadow:var(--nx-edge); background:var(--nx-glass) }
+.sd-chat,.sd-history { padding:clamp(16px,1.6vw,25px); overflow-wrap:anywhere; min-width:0 }
+.sd-chat { display:flex; flex-direction:column; gap:18px; min-height:clamp(212px,28vh,300px) }
+.sd-log { overflow:auto; max-height:235px; padding-right:4px }
+.sd-log b { font-weight:500; color:var(--nx-lime) }
+.sd-log p { line-height:1.85; margin-top:5px }
+.sd-question { width:fit-content; max-width:90%; margin:12px 0 12px auto; background:#c9d99612; padding:7px 13px; border-radius:12px }
+.sd-composer { margin-top:auto; background:#ffffff0a; box-shadow:var(--nx-edge); border-radius:13px; padding:6px 6px 6px 15px }
+.sd-composer input { flex:1; outline:none }
+.sd-composer:focus-within { box-shadow:inset 0 0 0 1px #c9d99666 }
+.sd-composer button { width:33px; height:33px; justify-content:center; background:var(--nx-lime); color:#181d10; border-radius:10px }
+.sd-history { max-height:280px; overflow:auto }
+.sd-history h2 { font-size:15px }
+.sd-history div { display:grid; grid-template-columns:1fr auto; gap:2px 8px; font-size:13px; border-top:1px solid var(--nx-line); padding-top:10px; margin-top:10px }
+.sd-history time,.sd-history p { color:var(--nx-muted); font-size:12px }
+.sd-history p { grid-column:1/-1 }
+.sd-panel .co-panel { padding:clamp(20px,2.35vw,40px); gap:23px; backdrop-filter:blur(28px) }
+.sd-panel .co-panel h2 { font-size:21px }
+.sd-panel .co-panel .sd-alert { color:var(--nx-red) }
+.sd-panel .sd-form { min-height:clamp(470px,54vh,600px); grid-template-rows:auto 1fr }
+.sd-form > .co-actions { justify-content:flex-end; border-top:1px solid var(--nx-line); padding-top:20px }
+.sd-form > .co-actions .co-btn { padding:10px 20px }
+.sd-steps { padding:0 0 22px; list-style:none; border-bottom:1px solid var(--nx-line); color:var(--nx-muted); gap:18px; white-space:nowrap; font-size:13px }
+.sd-steps li:not(:last-child) { flex:1 }
+.sd-steps li:not(:last-child):after { content:""; flex:1; border-top:1px solid #ffffff1c; margin-left:9px }
+.sd-steps li i { display:grid; place-items:center; height:25px; width:25px; border-radius:50%; background:#ffffff0c; font-style:normal }
+.sd-steps li[aria-current] { color:var(--nx-text) }
+.sd-steps li[aria-current] i { color:#181d10; background:var(--nx-lime) }
+.sd-steps li[data-done=true] i { color:var(--nx-lime) }
+.sd-fields,.sd-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; min-width:0; padding:0; border:0; margin:0 }
+.sd-fields,.sd-form .sd-summary { margin-top:22px }
+.sd-fields label { color:#c9ceca; font-size:13px }
+.sd-fields :is(input,select,textarea),.sd-file select {
+  display:block; width:100%; margin-top:7px; padding:11px 13px; border-radius:12px; background:#ffffff0a;
+  border:none; box-shadow:var(--nx-edge); color:var(--nx-text); font-size:14px; line-height:1.6;
+}
+.sd-fields :is(input,select) { height:45px }
+.sd-fields input:read-only { color:var(--nx-muted) }
+.sd-fields textarea { min-height:98px; resize:vertical }
+.sd-fields :is(input,select,textarea):focus { outline:1px solid #c9d996a6; outline-offset:1px }
+.sd-wide { grid-column:1/-1 }
+.sd-import { border:1px dashed #c9d99645; border-radius:15px; background:#c9d99604 }
+.sd-import:is(:hover,[data-drag=true]) { background:#c9d9960b; border-color:#c9d99694 }
+.sd-import input[hidden] { display:none }
+.sd-drop,.sd-progress { min-height:105px; width:100%; justify-content:center; gap:16px; text-align:left }
+.sd-drop svg { width:32px; height:32px; color:var(--nx-lime); stroke-width:1.2 }
+.sd-drop small { display:block; margin-top:4px; color:var(--nx-muted) }
+.sd-progress { display:grid; align-content:center; color:var(--nx-lime) }
+.sd-progress:after { content:""; height:2px; background:linear-gradient(90deg,transparent,var(--nx-lime),transparent) 0 / 50% no-repeat; animation:sd-read .95s linear infinite }
+@keyframes sd-read { from {background-position:-100%} to {background-position:200%} }
+.sd-file { display:grid; gap:8px; padding:16px }
+.sd-file strong { font-weight:500 }
+.sd-summary { gap:13px 20px }
+.sd-summary div { padding:8px 0 }
+.sd-summary dd { margin-top:3px; font-size:15px }
+.sd-confirm { font-size:13px; color:#d9dfcd }
+.sd-confirm input { accent-color:var(--nx-lime) }
+@media(max-width:880px) {
+  .sd-desk .work-columns { grid-template-columns:minmax(0,1fr) }
+  .sd-side { grid-template-columns:minmax(0,36%) minmax(0,1fr) }
+  .sd-side .work-profile { min-height:140px; padding:14px }
+  .sd-side .work-profile .art { right:-7%; width:75% }
+  .sd-chat { min-height:160px }
+  .sd-history { grid-column:1/-1; max-height:124px }
+}
+@media(max-width:580px) {
+  .sd-toolbar { gap:9px; padding-bottom:12px; flex-wrap:wrap }
+  .sd-toolbar strong { font-size:14px; flex:1 1 45px }
+  .sd-toolbar button { padding:7px 9px; gap:4px }
+  .sd-tabs button span { display:none }
+  .sd-side { display:flex; flex-direction:column; gap:9px }
+  .sd-side .work-profile { min-height:112px; padding-left:18px }
+  .sd-side .work-profile h1 { font-size:28px }
+  .sd-side .work-profile .art { right:0; width:55%; height:130% }
+  .sd-chat { min-height:auto; padding:13px 15px; gap:10px; font-size:13px }
+  .sd-log { max-height:95px }
+  .sd-log > b { display:none }
+  .sd-history { max-height:100px; padding:13px 15px }
+  .sd-steps { font-size:12px; gap:6px; padding-bottom:16px }
+  .sd-steps li { gap:4px }
+  .sd-steps li i { height:20px; width:20px }
+  .sd-steps li:not(:last-child):after { margin-left:0 }
+  .sd-fields { grid-template-columns:minmax(0,1fr); gap:12px }
+  .sd-panel .co-panel { padding:16px; gap:15px }
+  .sd-form > .co-actions .co-btn { padding:9px 11px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .sd-progress:after { animation:none }
+}

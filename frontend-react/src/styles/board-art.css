@@ -1,0 +1,55 @@
+/* Three soft reflections share a single wall, as in 班间. Only transforms
+   animate, so the gradients need no canvas or frame-by-frame drawing. */
+#root > .ambient {
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  background:linear-gradient(117deg,#0c1010,#0a0c0b 52%,#11130f);
+}
+#root > .ambient::before,
+#root > .ambient i,
+#root > .ambient::after {
+  content:"";
+  position:absolute;
+  inset:-24%;
+  animation-timing-function:ease-in-out;
+  animation-iteration-count:infinite;
+  animation-direction:alternate;
+}
+#root > .ambient::before {
+  background:radial-gradient(ellipse 39% 48% at 18% 60%,#77938278,#526e633d 51%,transparent 90%);
+  animation-name:office-sage;
+  animation-duration:19s;
+  animation-delay:-3s;
+}
+#root > .ambient i {
+  background:radial-gradient(ellipse 40% 29% at 53% 66%,#969f7166,#69774c39 55%,transparent 97%);
+  animation-name:office-olive;
+  animation-duration:23s;
+  animation-delay:-5s;
+}
+#root > .ambient::after {
+  background:radial-gradient(ellipse 29% 34% at 79% 42%,#c4d6896b,#859a5b42 43%,transparent 93%);
+  animation-name:office-pear;
+  animation-duration:17s;
+  animation-delay:-2s;
+}
+@keyframes office-sage {
+  0% {transform:translate(-8%,7%) rotate(-12deg) scale(1.08,.88)}
+  43% {transform:translate(10%,-6%) rotate(8deg) scale(.95,1.1)}
+  100% {transform:translate(17%,6%) rotate(-4deg) scale(1.24,.93)}
+}
+@keyframes office-olive {
+  0% {transform:translate(-12%,-11%) rotate(15deg) scale(1.09,.83)}
+  58% {transform:translate(12%,1%) rotate(-11deg) scale(.9,1.23)}
+  100% {transform:translate(-2%,10%) rotate(4deg) scale(1.17,1)}
+}
+@keyframes office-pear {
+  0% {transform:translate(8%,-11%) rotate(-9deg) scale(.95,1.2)}
+  49% {transform:translate(-14%,9%) rotate(13deg) scale(1.2,.83)}
+  100% {transform:translate(0,16%) rotate(-4deg) scale(.93,1.1)}
+}
+@media (prefers-reduced-motion:reduce) {
+  #root > .ambient::before,#root > .ambient i,#root > .ambient::after { animation:none }
+}

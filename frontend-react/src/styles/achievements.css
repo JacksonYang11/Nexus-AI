@@ -1,0 +1,72 @@
+.wb-dashboard .ac-panel.glass {
+  min-width:0;
+  display:grid;
+  grid-template-rows:auto 1fr;
+  gap:8px;
+  background:linear-gradient(116deg,#e2eeff07,transparent 70%),#1a1d20a8;
+  backdrop-filter:blur(26px) saturate(.9);
+  padding:clamp(16px,1.5vw,24px);
+  container:achievements / inline-size;
+}
+.wb-dashboard .ac-panel > h2,.wb-dashboard .ac-log h2 { font:500 16px/1.4 var(--nx-font) }
+.wb-dashboard .ac-team { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); margin-inline:-7px }
+.wb-dashboard .ac-team button {
+  position:relative; display:grid; gap:2px; justify-items:center; align-content:center;
+  border-radius:13px; padding:2px 0;
+}
+.wb-dashboard .ac-team button:hover,.wb-dashboard .ac-team button:focus-visible { background:#c9d9960b }
+.wb-dashboard .ac-team button+button:before {
+  content:""; position:absolute; height:76%; top:12%; left:0; border-left:1px solid var(--nx-line);
+}
+.wb-dashboard .ac-name { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:400 }
+.wb-dashboard .ac-avatar {
+  flex:none; display:block; width:34px; aspect-ratio:1; border-radius:50%; overflow:hidden;
+  background:radial-gradient(at 65% 20%,#535957,#171a1b); box-shadow:var(--nx-edge);
+}
+.wb-dashboard .ac-avatar img {
+  width:100%; height:100%; object-fit:cover; object-position:center 15%;
+  transform:scale(2.04); transform-origin:52% 3%; filter:brightness(3.35);
+}
+.wb-dashboard .ac-avatar[data-role="4"] img { transform:scale(1.1); transform-origin:center top; filter:brightness(1.65) }
+.wb-dashboard .ac-avatar:not([data-role="4"]) { isolation:isolate; background:#1e2424 }
+.wb-dashboard .ac-avatar:not([data-role="4"]) img { mix-blend-mode:screen }
+.wb-dashboard .ac-metric,.wb-dashboard .ac-count { font-size:12px; color:var(--nx-muted); line-height:1.4 }
+.wb-dashboard .ac-metric { margin-top:4px }
+.wb-dashboard .ac-count { display:flex; align-items:baseline; gap:7px }
+.wb-dashboard .ac-count strong {
+  font:300 clamp(24px,1.85vw,29px)/1.1 var(--wb-numeric,var(--nx-font));
+  letter-spacing:.035em; -webkit-text-stroke:.4px; transform:scaleX(1.05); color:#f0f1ede6;
+}
+.wb-dashboard .ac-team button:hover strong { color:var(--nx-lime) }
+@container achievements (width < 410px) {
+  .wb-dashboard .ac-name { flex-direction:column; gap:3px; font-size:13px }
+  .wb-dashboard .ac-avatar { width:30px }
+  .wb-dashboard .ac-metric { margin-top:0; font-size:11px }
+  .wb-dashboard .ac-count { gap:4px; font-size:11px }
+  .wb-dashboard .ac-count strong { font-size:21px }
+}
+@container achievements (width < 300px) {
+  .wb-dashboard .ac-count strong { font-size:18px; letter-spacing:.01em }
+}
+.wb-dashboard .ac-log {
+  padding:0; width:min(94vw,600px); max-height:84svh; overflow:auto; overscroll-behavior:contain;
+  border:0; border-radius:22px; background:var(--nx-panel); color:var(--nx-text);
+  box-shadow:var(--nx-edge),0 24px 80px #0007;
+}
+.wb-dashboard .ac-log::backdrop { background:#0008; backdrop-filter:blur(10px) }
+.wb-dashboard .ac-log>div { padding:clamp(16px,3vw,28px) }
+.wb-dashboard .ac-log header,.wb-dashboard .ac-log button { display:flex; align-items:center; gap:10px }
+.wb-dashboard .ac-log header { flex-wrap:wrap }
+.wb-dashboard .ac-log header .ac-avatar { width:44px }
+.wb-dashboard .ac-log p { margin:4px 0 0; color:var(--nx-muted); line-height:1.65; overflow-wrap:anywhere }
+.wb-dashboard .ac-log button { margin-left:auto; gap:5px; padding:8px; border-radius:10px; background:var(--nx-control) }
+.wb-dashboard .ac-log h3 { font-size:15px }
+.wb-dashboard .ac-task { margin-top:20px; padding-top:16px; border-top:1px solid var(--nx-line) }
+.wb-dashboard .ac-task header span,.wb-dashboard .ac-task summary { font-size:13px; color:var(--nx-lime) }
+.wb-dashboard .ac-task button { font-size:13px }
+.wb-dashboard .ac-task summary { cursor:pointer; margin-top:12px }
+.wb-dashboard .ac-task ol { list-style:none; padding:0 0 0 14px; border-left:1px solid var(--nx-line) }
+.wb-dashboard .ac-task li { margin:14px 0 }
+.wb-dashboard .ac-task b,.wb-dashboard .ac-task time { display:block; font-size:13px; font-weight:500 }
+.wb-dashboard .ac-task time { color:var(--nx-muted); font-size:12px }
+.wb-dashboard .ac-log .ac-empty { padding:42px 0; text-align:center }

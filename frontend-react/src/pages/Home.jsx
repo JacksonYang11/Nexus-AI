@@ -1,25 +1,29 @@
-import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
+import "../styles/home-digits.css";
+import { reviewCompany, useBoard } from "../board.js";
+import { showClients } from "./Workbench.jsx";
 import {
   Conversation, Docs, EmployeeDesk, Office, ProjectFlow, deskActors,
   reduced, roles, secretary, secretaryTexture, traceWordmark,
 } from "../runtime.js";
 
-const stepTitles = ["资料核对", "规则整理", "薪酬核算", "结果复核"];
+const stepTitles = ["资料核对", "规则核对", "薪酬核算", "结果复核"];
 const scope = {
   A: "11 人考勤、12 笔用餐、3 笔扣款",
   B: "252 名员工，另有 7 名驻场人员",
   C: "14 份考勤转录、22 人工资标准",
 };
-const pending = p => p.started && p.waiting && !p.done;
-const paused = p => p.intakePaused || p.workPaused;
+const approval = p => p.awaitingInput || (p.done && !p.archived);
+const pending = p => p.started && (p.waiting || approval(p));
+const paused = p => p.intakePaused || p.workPaused || p.held;
 
 function overview(projects) {
   for (const [test, title] of [
     [pending, "待确认"],
     [p => p.active && !paused(p), "处理中"],
     [paused, "已暂停"],
-    [p => p.done, "已完成"],
+    [p => p.archived, "已完成"],
   ]) {
     const count = projects.filter(test).length;
     if (count) return count + " 项" + title;
@@ -28,9 +32,10 @@ function overview(projects) {
 }
 
 function state(p) {
-  if (p.done) return "模拟完成";
+  if (p.archived) return "已归档";
+  if (ProjectFlow.waitingFor(p)) return p.done ? "待经理复核" : "待业务员确认";
+  if (approval(p)) return "待确认";
   if (paused(p)) return "已暂停";
-  if (p.held) return "暂缓";
   if (p.waiting) return "待确认";
   if (p.dispatching) return "派单中";
   if (p.role === 1 && p.rulesReady) return "文档就绪";
@@ -39,21 +44,35 @@ function state(p) {
 
 function phaseOf(p) {
   if (!p?.started) return "idle";
-  if (p.done) return "done";
-  return p.waiting || paused(p) ? "waiting" : "working";
+  if (p.archived) return "done";
+  return pending(p) || paused(p) ? "waiting" : "working";
 }
 
 function assignment(projects, role, active) {
-  const jobs = projects.filter(p => p.started && !p.dispatching && p.role === role && !p.done);
+  const jobs = projects.filter(p => p.started && !p.dispatching && p.role === role && !p.archived);
   const job = jobs.find(p => p.code === active) || jobs.find(p => p.active) || jobs[0];
-  if (!job) return { work: roles[role][4], label: "摸鱼中", phase: "idle", code: active };
+  if (!job) return { label: "摸鱼中", phase: "idle", code: active };
   return {
-    work: job.active ? job.status : job.held ? "已暂停，待核实" : ProjectFlow.title(job.code),
     code: job.code,
     phase: phaseOf(job),
     label: (jobs.length > 1 ? jobs.length + " 家" : job.name) + " · " + state(job),
   };
 }
+
+// Two counter-moving layers per portrait. Repeating the same run twice
+// makes each loop seamless without scheduling any React or canvas updates.
+const NumberTrails = memo(function NumberTrails({ index }) {
+  const sequence = "018 0371 946 25 6187 926 39 52 8";
+  function column(offset) {
+    const start = (index * 7 + offset * 11) % sequence.length;
+    const text = sequence.slice(start) + sequence.slice(0, start);
+    return <span key={offset} data-run={[...text.repeat(index === 4 ? 4 : 2)].join("\n")} />;
+  }
+  return <span className="portrait-numbers" aria-hidden="true" style={{ "--delay": -index * 5.7 + "s" }}>
+    <span>{[0, 2, 4, 6].map(column)}</span>
+    <span>{[1, 3, 5].map(column)}</span>
+  </span>;
+});
 
 // Keep each WebGL canvas alive across progress events and hover changes.
 function Portrait({ index, working }) {
@@ -75,9 +94,23 @@ function Portrait({ index, working }) {
   useLayoutEffect(() => {
     deskActors.get(index).person.state = pose;
   }, [index, pose]);
-  return isHost
-    ? <div ref={host} className="host-portrait" data-actor="4" />
-    : <span ref={host} className="staff-face" />;
+  if (!isHost) return <span ref={host} className="staff-face"><NumberTrails index={index} /></span>;
+
+  // Closing the chat restores focus to the heading. Only a pointer over
+  // the portrait should start a greeting, independent of panel focus.
+  function greet(event) {
+    const actor = deskActors.get(index);
+    if (actor) actor.hover = event.pointerType !== "touch" && !actor.chat;
+  }
+  function resumeWork() {
+    const actor = deskActors.get(index);
+    if (actor) actor.hover = false;
+  }
+  return <div ref={host} className="host-portrait" data-actor="4"
+    onPointerEnter={greet} onPointerMove={greet}
+    onPointerLeave={resumeWork} onPointerCancel={resumeWork}>
+    <NumberTrails index={index} />
+  </div>;
 }
 
 function hover(index, onHighlight, reset) {
@@ -93,23 +126,25 @@ function hover(index, onHighlight, reset) {
       }
     },
     onPointerLeave() { apply(false); reset?.(); },
-    onFocus: onHighlight,
-    onBlur: reset,
+    onFocus() { apply(true); onHighlight?.(); },
+    onBlur() { apply(false); reset?.(); },
   };
 }
 
-function Station({ index, task, connected, highlight, reset }) {
+function Station({ index, task, connected, highlight, reset, client }) {
   const [, name, title, tone] = roles[index];
+  const setup = client && index < 2;
+  const phase = setup ? (index === 1 && client.ruleDraft?.stage === "review" ? "waiting" : "idle") : task.phase;
+  const label = setup ? (index === 0 ? "资料已登记" : setupStage(client)) : task.label;
   return (
     <button className={"station glass" + (connected ? " connected" : "")}
-      data-state={task.phase} data-actor={index} style={{ "--tone": tone }}
-      aria-label={name + "，" + title + "，进入工位"}
+      data-state={phase} data-actor={index} style={{ "--tone": tone }}
+      aria-label={name + "，" + title + "，" + (setup ? client.name + "，" : "") + "进入工位"}
       {...hover(index, () => highlight(task.code), reset)}
-      onClick={() => Office.desk(task.code, index)}>
-      <span className="assignment">{task.label}</span>
-      <Portrait index={index} working={task.phase === "working"} />
-      <span className="staff-name">{name}<small>{title}</small></span>
-      <span className="staff-action" title={task.work}>{task.work}</span>
+      onClick={() => setup ? Office.setup(client.code, index) : Office.desk(task.code, index)}>
+      <span className="assignment">{label}</span>
+      <Portrait index={index} working={phase === "working"} />
+      <span className="staff-name">{name}</span>
     </button>
   );
 }
@@ -167,7 +202,9 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
   const file = p.started ? projectSource(p, docs) : docs[0];
   const title = p.started ? file.title : docs.length + " 份资料";
   const summary = p.started ? file.summary : docs.slice(0, 3).map(d => d.title).join("、");
-  const stage = stepTitles[p.role];
+  const stage = p.awaitingInput ? "算前核实" : p.archived ? "归档" : p.done ? "复核完成" : stepTitles[p.role];
+  // 算前由小审检查输入，仅资料环节已完成，尚未开始后续核算。
+  const progress = p.dispatching ? -1 : p.awaitingInput ? 1 : p.role;
   const className = ["project glass", !p.started && "idle-project", current && "current", connected && "connected"];
   return (
     <article className={className.filter(Boolean).join(" ")} data-code={p.code} data-state={phaseOf(p)}
@@ -179,7 +216,7 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
         onClick={() => Office.flow(p.code)}>
         <span className="project-id"><strong>{p.name}</strong><small>{p.count} 人</small>
           {p.started
-            ? <span className="stage-owner">{p.dispatching ? "阿岚" : roles[p.role][1]}<i />{p.dispatching ? "安排核算" : stage}</span>
+            ? <span className="stage-owner">{p.dispatching || p.archived ? "阿岚" : roles[p.role][1]}<i />{p.dispatching ? "安排核算" : stage}</span>
             : <span className="idle-state">待安排</span>}
           <Icon name="arrow" />
         </span>
@@ -187,7 +224,7 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
           {p.started ? <><span className="stage-status">{state(p)}</span><span>{p.summary}</span></> : scope[p.code]}
         </span>
         {p.started && <span className="project-meter" aria-label={"当前进度 " + stage}>
-          {roles.map(([, name], i) => <i key={name} className={p.done || i < p.role ? "past" : i === p.role ? "now" : ""} />)}
+          {roles.map(([, name], i) => <i key={name} className={p.done || i < progress ? "past" : !p.awaitingInput && i === progress ? "now" : ""} />)}
         </span>}
       </button>
       <button className="source" data-key={file.key} title={p.started ? summary : "查看" + p.name + "资料"}
@@ -201,11 +238,13 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
 function AssignmentWire({ project }) {
   const wire = useRef(null);
   const [link, setLink] = useState(null);
-  const { code, role, waiting } = project;
+  const { code, role } = project;
+  const waiting = phaseOf(project) === "waiting";
   useLayoutEffect(() => {
     const home = wire.current.parentElement;
     const card = home.querySelector(".project.current");
     const stations = home.querySelectorAll(".station");
+    const secretary = home.querySelector(".secretary");
     function measure() {
       const frame = home.getBoundingClientRect();
       const a = card.getBoundingClientRect();
@@ -214,16 +253,17 @@ function AssignmentWire({ project }) {
       const tx = b.left + b.width / 2 - frame.left;
       const wide = x > 2;
       const ty = (wide ? b.top : b.bottom) - frame.top;
-      const rail = ty + (wide ? -21 : 10);
+      const rail = wide ? (b.top + secretary.getBoundingClientRect().bottom) / 2 - frame.top : ty + 10;
       const mid = (x + stations[3].getBoundingClientRect().right - frame.left) / 2;
+      const left = -Math.min(18, frame.left - 3);
       const d = wide
         ? `M${x} ${y} C${mid - 5} ${y},${mid + 5} ${rail},${mid - 9} ${rail} H${tx + 24} Q${tx} ${rail},${tx} ${ty}`
-        : `M${x} ${y} C-16 ${y},-20 ${rail},2 ${rail} H${tx-10} Q${tx} ${rail},${tx} ${ty}`;
+        : `M${x} ${y} C${left} ${y},${left} ${rail},2 ${rail} H${tx-10} Q${tx} ${rail},${tx} ${ty}`;
       setLink({ x, y, tx, ty, d });
     }
     measure();
     const observer = new ResizeObserver(measure);
-    for (const node of [home, card, stations[role]]) observer.observe(node);
+    for (const node of [home, card, secretary, stations[role]]) observer.observe(node);
     return () => observer.disconnect();
   }, [code, role]);
   return <svg ref={wire} id="assignmentWire" aria-hidden="true" style={{ color: waiting ? "var(--nx-red)" : "var(--nx-lime)" }}>
@@ -235,13 +275,14 @@ function AssignmentWire({ project }) {
 }
 
 function briefFor(p) {
-  if (!p.started) return ["先算哪家公司的工资？", "我会先让小文整理资料。有疑问，我再找你确认。"];
-  const stage = p.done ? "本期模拟已完成" : p.dispatching ? "阿岚正在派单" : stepTitles[p.role];
+  if (!p.started) return ["先算哪家公司的工资？"];
+  if (ProjectFlow.waitingFor(p)) return [p.name, ProjectFlow.waitingFor(p)];
+  const stage = p.archived || approval(p) ? p.status : p.dispatching ? "阿岚正在派单" : stepTitles[p.role];
   return [p.name + " · " + stage, paused(p) ? "进度已保留，回到项目后可以继续。" : ProjectFlow.prompt(p.code)];
 }
 
 // Text input and the voice transcript share one explicit dispatch boundary.
-function respond(q, active, previous) {
+function respond(q, active, previous, client) {
   const choice = q.normalize("NFKC").toUpperCase().replace(/[。！、,.!\s]/g, "")
     .match(/^(?:先算|先选|选择|就选|选|就)?([ABC])(?:公司|单位)?(?:吧|这家)?$/);
   if (choice && previous?.companies?.includes(choice[1])) {
@@ -252,9 +293,26 @@ function respond(q, active, previous) {
   const matches = codes.map(code => Office.projects[code]);
   const code = codes[0] || active;
   const project = Office.projects[code];
+  if (/只看|筛选|列出|排前面|优先显示/.test(q) && !matches.length && /客户|公司|待办/.test(q)) {
+    const filter = /未完成|没算完|未算完|未结束/.test(q) ? "unfinished" :
+      /待办|待确认|有问题/.test(q) ? "waiting" : /核算中|计算中/.test(q) ? "running" : "all";
+    return showClients(filter, /排前面|优先|排在前/.test(q));
+  }
+  if (client && (!codes.length || q.includes(client.name))) {
+    if (denied) return { text: "好的，保留当前建档进度。" };
+    if (/小文|登记|公司资料/.test(q)) return Office.setup(client.code, 0);
+    if (/小规|规则/.test(q)) return Office.setup(client.code, 1);
+    return {
+      text: client.name + " · " + setupStage(client) + (payroll ? "。还没有可核算的月度批次。" : ""),
+      options: [["小文 · 资料", () => Office.setup(client.code, 0)], ["小规 · 规则", () => Office.setup(client.code, 1)]],
+    };
+  }
   const role = roles.findIndex(([, name]) => q.includes(name));
   const options = matches.length ? matches : projects;
   if (dateMismatch) return { text: "目前只备好了 2026 年 8 月的资料。" };
+  if (approval(project) && matches.length <= 1 && /^(?:确认识别结果|确认归档|核对识别结果|核对核算结果)$/.test(q.trim())) {
+    return reviewCompany(code);
+  }
   if (project.waiting && matches.length <= 1 && (matches.length || !previous?.options?.length)) {
     const reply = q.replace(/[，。！、,.!\s]/g, "").replace(/^[ABC](公司|单位)?/i, "");
     const item = ProjectFlow.question(code);
@@ -278,14 +336,14 @@ function respond(q, active, previous) {
     };
   }
   if (/待办|待确认|待决策|请示/.test(q) && !matches.length) {
-    const waiting = projects.filter(pending);
+    const waiting = projects.filter(p => pending(p) && !ProjectFlow.waitingFor(p));
     return {
       text: waiting.length ? "这些项目在等你确认。" : "暂时没有需要你确认的事项。",
-      options: waiting.map(p => [p.name, () => Office.flow(p.code)]),
+      options: waiting.map(p => [p.name, () => approval(p) ? reviewCompany(p.code) : Office.flow(p.code)]),
     };
   }
   if (role >= 0) {
-    const first = projects.find(p => p.started && !p.dispatching && p.role === role && !p.done);
+    const first = projects.find(p => p.started && !p.dispatching && p.role === role && !p.archived);
     return Office.desk(matches.length ? code : first?.code || active, role);
   }
   if (/文件柜|原件|文件|资料|表格|原图|导出|查看.*表/.test(q)) {
@@ -306,18 +364,43 @@ function respond(q, active, previous) {
   return { text: "请告诉我公司和要办的事，例如“帮我算一下 A 公司的工资”。" };
 }
 
-function Secretary({ project }) {
+// A static field of fine dotted paths. The canvas above it keeps its own
+// animation and pointer handling when the conversation moves to a dialog.
+const portraitField = (
+  <svg className="portrait-field" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="portraitLight" x1="0" x2="1" y1="0" y2="0">
+        <stop stopColor="#bfd9e0" stopOpacity=".16" />
+        <stop offset=".38" stopColor="#b4d5cc" />
+        <stop offset=".72" stopColor="#d5e5a4" />
+        <stop offset="1" stopColor="#e5c3a8" stopOpacity=".46" />
+      </linearGradient>
+    </defs>
+    <g stroke="url(#portraitLight)" fill="none" strokeLinecap="round">
+      {Array.from({ length:26 }, (_, i) =>
+        <path key={i} strokeWidth={i % 4 === 0 ? 2.4 : 1.7}
+          strokeDasharray={`.1 ${6 + i * .1}`} strokeDashoffset={i * .65}
+          opacity={.18 + .38 * Math.sin(i / 25 * Math.PI)}
+          d={`M-30 ${335 + i * 9} C220 ${632 - i * 11} 408 ${333 + i * 9} 577 ${298 + i * 6}
+              S870 ${378 - i * 11} 1040 ${46 + i * 12}`} />)}
+    </g>
+  </svg>
+);
+
+function Secretary({ project, client }) {
   const panel = useRef(null);
   const form = useRef(null);
   const input = useRef(null);
   const reply = useRef(null);
   const choices = useRef(null);
-  const [answer, setAnswer] = useState(null);
-  const { code } = project;
+  const [response, setAnswer] = useState(null);
+  const { code, name } = client || project;
+  const answer = response?.code === code ? response : null;
   useLayoutEffect(() => {
     const unbind = Conversation.bind({
       panel: panel.current, input: input.current, form: form.current,
       reply: reply.current, choices: choices.current, code, context: "home",
+      ...(!Office.projects[code] && { topic: "setup:" + code, title: name + "　/　客户建档" }),
     });
     function progress({ detail }) {
       if (detail.code === code && !project.dispatching) {
@@ -327,38 +410,47 @@ function Secretary({ project }) {
     window.addEventListener("office:progress", progress);
     return () => {
       unbind();
+      if (input.current) input.current.value = "";
       window.removeEventListener("office:progress", progress);
     };
-  }, [code, project]);
+  }, [code, name, project]);
 
   function submit(e) {
     e.preventDefault();
     const q = input.current.value.trim();
     input.current.value = "";
     if (!q) return;
-    const result = respond(q, code, answer);
+    const result = respond(q, project.code, answer, client);
     // A repeated prompt still constitutes a separate turn for the speech reader.
-    if (result) setAnswer({ ...result, turn: (answer?.turn || 0) + 1 });
+    if (result) setAnswer({ ...result, code, turn: (answer?.turn || 0) + 1 });
   }
-  const [title, detail] = briefFor(project);
-  const step = !answer && ProjectFlow.stepNote(code);
+  const [title, detail] = client ? [client.name, "小文已登记 " + client.count + " 人 · " + setupStage(client)] : briefFor(project);
+  const step = !client && !answer && ProjectFlow.stepNote(code);
   return (
-    <section ref={panel} className="glass secretary" aria-label="与总秘书阿岚对话" {...hover(4)}>
+    <section ref={panel} className="glass secretary" aria-label="与总秘书阿岚对话">
+      {portraitField}
       <Portrait index={4} />
       <Wordmark />
-      <h1>阿岚<small>总秘书</small></h1>
+      <h1 aria-label="阿岚，总秘书，进入对话">阿岚</h1>
       <div id="officeBrief" ref={reply} aria-live="polite" data-progress={step ? "" : undefined}>
-        {answer ? <span key={answer.turn}>{answer.text}</span> : <>{title}<p>{detail}</p></>}
+        {answer ? <span key={answer.turn}>{answer.text}</span> : <>
+          {client ? <strong className="setup-name" title={title}>{title}</strong> : title}
+          {detail && <p>{detail}</p>}
+        </>}
       </div>
       <div id="officeChoices" ref={choices}>
+        {!client && !answer && approval(project) && !ProjectFlow.waitingFor(project) && <button onClick={() => reviewCompany(code)}>
+          {project.awaitingInput ? "核对识别结果" : "复核与归档"}
+        </button>}
         {answer?.options?.map(([label, action]) => <button key={label} onClick={action}>{label}</button>)}
       </div>
       <form id="consult" ref={form} onSubmit={submit}>
-        <button type="button" id="browse" aria-label="查看该公司的文件" onClick={() => Office.files(code)}>
+        <button type="button" id="browse" aria-label={client ? "查看公司资料" : "查看该公司的文件"}
+          onClick={() => client ? Office.setup(code, 0) : Office.files(code)}>
           <Icon name="folder" />
         </button>
         <input id="request" ref={input} aria-label="询问总秘书"
-          placeholder={project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资"}
+          placeholder={client ? "查看公司资料或制定规则" : project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资"}
           autoComplete="off" maxLength={180} />
         <button aria-label="发送给阿岚" type="submit"><Icon name="send" /></button>
       </form>
@@ -366,31 +458,59 @@ function Secretary({ project }) {
   );
 }
 
-export default function Home({ code }) {
+function setupStage(row) {
+  return row.rule === "已发布" ? "规则已发布" : row.rule;
+}
+
+function SetupPicker({ clients, client, select }) {
+  const pending = clients.filter(row => !row.configured || row.ruleDraft);
+  return <div className="setup-picker glass" aria-label="客户建档">
+    <select aria-label="切换建档公司" value={client?.code || ""} title={client?.name}
+      onChange={event => select(event.target.value)}>
+      <option value="">{client ? "返回当期算薪" : "客户建档 · " + clients.length + " 家"}</option>
+      {clients.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
+    </select>
+    {client ? <>
+      <span>{setupStage(client)}</span>
+      <button onClick={() => Office.setup(client.code, 0)}>小文 · 资料</button>
+      <button onClick={() => Office.setup(client.code, 1)}>小规 · 规则</button>
+    </> : <>
+      <span>{pending.length ? pending.length + " 家待处理" : "规则已发布"}</span>
+      <button onClick={() => select((pending[0] || clients[0]).code)}>{pending.length ? "继续建档" : "查看档案"}</button>
+    </>}
+  </div>;
+}
+
+export default function Home({ code, sourceCode }) {
   const [highlighted, highlight] = useState(code);
-  const [, refresh] = useReducer(n => n + 1, 0);
-  useLayoutEffect(() => {
-    window.addEventListener("office:progress", refresh);
-    return () => window.removeEventListener("office:progress", refresh);
-  }, []);
+  const { rows } = useBoard();
+  const clients = rows.filter(row => row.setup);
+  const [profile, setProfile] = useState(() => history.state?.setupClient ?? sourceCode);
+  const client = clients.find(row => row.code === profile);
+  function select(next) {
+    // Remember the selection only for this history entry when a desk opens.
+    history.replaceState({ ...history.state, setupClient: next }, "");
+    setProfile(next);
+  }
 
   const projects = Object.values(Office.projects);
   const selected = Office.projects[highlighted];
-  const connected = selected.started && !selected.dispatching && !selected.done && !paused(selected);
+  const connected = !(client && selected.role < 2) && selected.started && !selected.dispatching && !selected.archived && !paused(selected);
   const preview = { highlight, reset: () => highlight(code) };
   return (
     <div id="officeHome">
       <div className="office-team">
-        <Secretary project={Office.projects[code]} />
+        <Secretary project={Office.projects[code]} client={client} />
         <section className="office-staff" aria-label="专员工位">
           {roles.map(([, name], i) =>
-            <Station key={name} index={i} task={assignment(projects, i, code)}
+            <Station key={name} index={i} client={client} task={assignment(projects, i, highlighted)}
               connected={connected && selected.role === i} {...preview} />)}
         </section>
       </div>
       <section className="office-projects" aria-label="本月项目" data-project={code}>
         <div className="projects-title"><h2>项目进度</h2><span>2026 年 8 月</span>
           <small>{overview(projects)}</small>
+          {clients.length > 0 && <SetupPicker clients={clients} client={client} select={select} />}
         </div>
         {projects.map(p => <ProjectCard key={p.code} project={p} current={p === selected}
           connected={connected && p === selected} {...preview} />)}

@@ -24,14 +24,15 @@
   background: radial-gradient(#ffffff2b 0.75px, transparent 1px) 0 0/17px 17px;
   mask-image: radial-gradient(ellipse at center, black, transparent 79%);
 }
-#commandLine,
 #myNode,
 #secretaryNode {
   display: flex;
   align-items: center;
 }
 #commandLine {
-  gap: clamp(30px, 5vw, 78px);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   padding-top: 4px;
 }
 #myNode,
@@ -44,6 +45,8 @@
   white-space: nowrap;
 }
 #myNode {
+  grid-column: 1;
+  justify-self: start;
   padding: 12px 16px;
 }
 #myNode svg {
@@ -52,6 +55,7 @@
   color: var(--work-cream);
 }
 #secretaryNode {
+  grid-column: 2;
   padding: 3px 15px 3px 5px;
 }
 #secretaryNode .art {
@@ -69,8 +73,13 @@
   color: var(--work-muted);
 }
 #briefState {
-  margin-left: auto;
+  grid-column: 3;
+  justify-self: end;
   color: var(--work-cream);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #myNode { animation: show-decision 250ms ease-out; }
+  @keyframes show-decision { from { opacity: 0; } }
 }
 #delivery[data-state="waiting"] #myNode {
   box-shadow:
@@ -253,9 +262,6 @@
   .relay-station-body strong {
     font-size: 15px;
   }
-  #commandLine {
-    gap: 30px;
-  }
 }
 @media (max-width: 900px) {
   #delivery .work-columns {
@@ -275,9 +281,6 @@
   }
 }
 @media (max-width: 540px) {
-  #commandLine {
-    gap: 24px;
-  }
   #myNode {
     padding: 9px 8px;
     font-size: 12px;
@@ -295,6 +298,12 @@
   #briefState,
   #secretaryNode small {
     font-size: 10px;
+  }
+  #signals text {
+    font-size: 9px;
+    paint-order: stroke;
+    stroke: #121516;
+    stroke-width: 2px;
   }
   #stations {
     gap: 7px;
@@ -339,8 +348,8 @@
   }
 }
 @media (max-width: 360px) {
-  #commandLine {
-    gap: 17px;
+  #myNode {
+    padding-inline: 6px;
   }
   #myNode svg {
     width: 16px;

@@ -1,24 +1,45 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Office, Conversation, ProjectFlow, bindMain, deskActors } from './runtime.js'
+import { Office, Conversation, ProjectFlow, bindMain, deskActors, secretaryGreeting } from './runtime.js'
+import Workbench from './pages/Workbench.jsx'
 import Home from './pages/Home.jsx'
+import AccountMenu from './pages/AccountMenu.jsx'
+import SideNav from './pages/SideNav.jsx'
+import BoardArt from './pages/BoardArt.jsx'
 import Cabinet from './pages/Cabinet.jsx'
+import SetupDesk from './pages/SetupDesk.jsx'
 import Desk from './pages/Desk.jsx'
 import Flow from './pages/Flow.jsx'
 import Album from './Album.jsx'
 import Icon from './Icon.jsx'
+import './styles/transitions.css'
 
-const pages = { home: Home, files: Cabinet, desk: Desk, flow: Flow }
+const pages = { board: Workbench, clients: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
 
 function Header({ screen, album }) {
+  const [accountHost, setAccountHost] = useState(null)
+  const business = pages[screen.page] === Workbench || screen.page === 'files'
+  const openAlbum = () => album.current?.(screen.role ?? 4)
+  const parent = screen.page === 'home' && screen.zoomParent
+  const label = { board: '返回工作台', clients: '返回我的客户', payroll: '返回薪资核算', company: '返回公司详情', files: '返回文件柜', todos: '返回待办' }[parent]
   return (
     <header>
+      {business && <SideNav screen={screen} openAlbum={openAlbum} accountRef={setAccountHost} />}
       <button className="brand" aria-label="Nexus-AI，查看员工工牌" aria-haspopup="dialog"
-        onClick={() => album.current?.(screen.role ?? 4)}>
+        onClick={openAlbum}>
         <img src="./Nexus-AI-nav.svg" width="150" height="28" alt="Nexus-AI" draggable={false} />
       </button>
-      <button id="openFiles" aria-pressed={screen.page === 'files'} onClick={() => Office.files()}>
-        <Icon name="folder" /> 文件柜
-      </button>
+      {pages[screen.page] === Workbench ? <div id="workbenchTools" /> : !business && <nav className="line">
+        <button id="openBoard" title={label || "打开工作台"} onClick={Office.switchBoard}>
+          <Icon name={label ? 'back' : 'work'} />工作台
+        </button>
+        {screen.page !== 'setup' && <button id="openFiles" onClick={() => Office.files()}>
+          <Icon name="folder" /> 文件柜
+        </button>}
+      </nav>}
+      {screen.page === 'files' && <button className="wb-secretary am-files-home" aria-label="阿岚，进入数字员工办公室" onClick={Office.switchHome}>
+        <img src={secretaryGreeting} alt=""/><span>阿岚</span><Icon name="arrow"/>
+      </button>}
+      <AccountMenu accountHost={business ? accountHost : null} />
     </header>
   )
 }
@@ -50,7 +71,7 @@ export default function App() {
 
   return (
     <>
-      <div className="ambient"><i /></div>
+      <BoardArt />
       <Header screen={screen} album={album} />
       <main tabIndex={-1} ref={container}>
         {ready && <Page key={screen.serial} {...screen} />}

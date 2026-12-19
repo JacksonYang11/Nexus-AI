@@ -129,7 +129,7 @@ function DeskDiscussion({ code, role, room }) {
     const documents = Docs.list(code).filter(d => d.role === role).map(d => d.title).join("、");
     Office.save(code, { messages: [
       ...project.messages,
-      { from: "我", text },
+      { from: ProjectFlow.operatorName, text },
       { from: name, text: preview ? "我的工作资料包括" + documents + "。" : info },
     ] });
     evidence.current.reveal(preview ? ProjectFlow.reports(code)[role][2] : source);
@@ -184,7 +184,7 @@ function DeskDiscussion({ code, role, room }) {
         </div>
         <div id="dialogue" ref={log} role="log">
           {messages.map(({ from, text }, i) =>
-            <div key={i} className={from === "我" ? "outgoing" : ""}><b>{from}</b><p>{text}</p></div>
+            <div key={i} className={from === ProjectFlow.operatorName ? "outgoing" : ""}><b>{ProjectFlow.actorName(from)}</b><p>{text}</p></div>
           )}
         </div>
         <button className="desk-ask" onClick={() => answer(question)}><Icon name="chat" />{question}</button>

@@ -1,0 +1,38 @@
+/* The complete viewport moves as one surface, including WebGL portraits. */
+:root[data-page-zoom] #root * { view-transition-name:none !important }
+:root[data-page-zoom]::view-transition-group(root) {
+  animation:none;
+  width:100%;
+  height:100%;
+  transform:none;
+}
+:root[data-page-zoom]::view-transition-image-pair(root) { isolation:isolate }
+:root[data-page-zoom]::view-transition-old(root),
+:root[data-page-zoom]::view-transition-new(root) {
+  mix-blend-mode:normal;
+  transform-origin:center;
+  animation:none;
+}
+:root[data-page-zoom="open"]::view-transition-new(root) {
+  z-index:1;
+  animation:page-expand .55s cubic-bezier(.21,.8,.18,1) both;
+}
+:root[data-page-zoom="close"]::view-transition-old(root) {
+  z-index:1;
+  animation:page-expand .44s cubic-bezier(.56,0,.8,.35) reverse both;
+}
+@keyframes page-expand {
+  from { transform:var(--page-frame); clip-path:var(--page-clip); }
+  25% { clip-path:inset(0 round 28px); }
+  to { transform:translate(0,0) scale(1,1); clip-path:inset(0 round 0); }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :root[data-page-zoom]::view-transition-old(root),
+  :root[data-page-zoom]::view-transition-new(root) { animation:none }
+}
+@media (max-width:410px) {
+  #root > header:not(:has(#workbenchTools)) .brand img { width:clamp(100px,33vw,135px) }
+  #root > header :is(#openBoard,#openFiles) { gap:4px; padding-inline:8px }
+  #root > header :is(#openBoard,#openFiles) svg { width:16px }
+}

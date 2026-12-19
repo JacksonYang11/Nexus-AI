@@ -140,7 +140,7 @@ export const RuleDocument =  (() => {
     el.replaceChildren(reader);
     const context=()=>JSON.stringify(Office?.projects?.[code]?.decisions||{});
     let version=context(), current, paused=false, closed=false;
-    reader.innerHTML='<header class="rd-toolbar"><span class="rd-label">小规整理</span>'+
+    reader.innerHTML='<header class="rd-toolbar"><span class="rd-label">小规核对</span>'+
       '<label class="rd-choose"><select aria-label="跳转规则章节"></select>'+glyph("m7 10 5 5 5-5")+'</label>'+
       '<button type="button" data-rd-expand></button></header>'+
       '<div class="rd-page"><nav aria-label="规则目录"></nav><article tabindex="0" aria-label="规则正文"></article></div>';

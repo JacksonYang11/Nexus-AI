@@ -1,0 +1,140 @@
+#root > header > .line,#root > header > .am-files-home { margin-left:auto }
+#root > header > .am-files-home svg { height:16px }
+.am-tools,.am-bell,.am-account,.am-option,.am-heading,.am-avatar,.am-close { display:flex; align-items:center }
+.am-tools { flex:none; gap:10px; font:400 14px/1.35 var(--nx-font) }
+.am-bell,.am-account,.am-close {
+  position:relative; justify-content:center; width:38px; height:38px;
+  border-radius:13px; background:#ffffff0a; box-shadow:var(--nx-edge); color:var(--nx-text);
+}
+.am-bell b {
+  position:absolute; right:-4px; top:-4px; border-radius:12px; padding:0 4px;
+  min-width:17px; font:600 11px/17px var(--nx-font); color:#1e2514; background:var(--nx-lime);
+}
+.am-account { gap:9px; padding:0 7px 0 4px; width:auto; border-radius:21px }
+.am-account > svg { margin:0 3px; color:var(--nx-muted) }
+.am-avatar {
+  width:30px; height:30px; flex:none; border-radius:50%; justify-content:center;
+  font:500 14px/1 var(--nx-font); background:#3a402e; color:#dbe8ab;
+}
+.am-avatar[data-id=manager] { background:#41443e; color:#f3eedb }
+.am-id { text-align:left; font-weight:500; font-size:13px; line-height:1.24; white-space:nowrap }
+.am-id small { display:block; color:var(--nx-muted); font-size:11px; font-weight:400 }
+.am-dialog {
+  position:fixed; inset:calc(var(--bar-height) - 3px) max(3vw, calc((100vw - 1480px)/2)) auto auto;
+  margin:0; padding:0; width:min(315px,94vw); max-width:none; max-height:calc(100dvh - var(--bar-height) - 16px);
+  color:var(--nx-text); background:linear-gradient(115deg,#fff1,transparent 45%),#191b1af5;
+  border:none; box-shadow:var(--nx-edge),0 20px 68px #05060588; border-radius:20px;
+  backdrop-filter:blur(32px); -webkit-backdrop-filter:blur(32px);
+}
+.am-dialog::backdrop { background:#05070544 }
+.am-dialog[data-pane=login] { margin:auto; inset:0; width:min(390px,94vw) }
+.am-dialog[data-pane=login]::backdrop { background:#101211ee; backdrop-filter:blur(30px) }
+.am-dialog[data-pane=notices] { width:min(376px,94vw) }
+.am-inner { padding:20px }
+.am-dialog[data-pane=login] .am-inner { padding:32px }
+.am-inner img { display:block; margin-bottom:34px }
+.am-heading { gap:8px; margin-bottom:16px }
+.am-heading h2 { margin-right:auto; font:500 17px/1.45 var(--nx-font) }
+.am-close { width:30px; height:30px; border-radius:10px }
+.am-close svg,.am-item svg,.am-option svg { width:17px; height:17px }
+.am-option {
+  gap:12px; width:100%; min-height:62px; margin-top:7px; padding:10px 13px;
+  border-radius:14px; color:var(--nx-text); background:#ffffff08;
+}
+.am-option .am-avatar { width:36px; height:36px }
+.am-option .am-id { font-size:15px; line-height:1.45 }
+.am-option .am-id small { font-size:12px }
+.am-option svg { margin-left:auto }
+.am-option:is(:disabled,:hover) { color:var(--nx-lime); background:#c9d9960d }
+.am-context,.am-item small,.am-item time,.am-all { font-size:12px; color:var(--nx-muted) }
+.am-all { color:var(--nx-lime); margin-right:4px }
+.am-context { margin:-8px 0 14px }
+.am-empty { display:grid; justify-items:center; gap:10px; color:var(--nx-muted); padding:38px 0 }
+.am-item {
+  display:grid; position:relative; text-align:left; width:100%; border-top:1px solid var(--nx-line);
+  padding:14px 0 14px 16px; grid-template-columns:minmax(0,1fr) auto; gap:5px 10px;
+  color:#b9bdb9; line-height:1.5; overflow-wrap:anywhere;
+}
+.am-item:last-child { padding-bottom:0 }
+.am-item svg,.am-item time { justify-self:end; align-self:center }
+.am-item small { grid-column:1/-1 }
+.am-item span { font-size:13px }
+.am-item strong { font-weight:500; font-size:15px }
+.am-item[data-unread=true] { color:var(--nx-text) }
+.am-item[data-unread=true]:before { content:""; position:absolute; left:0; top:20px; width:6px; height:6px; border-radius:50%; background:var(--nx-lime) }
+.am-item:hover { color:var(--nx-lime) }
+@media(max-width:840px) {
+  #root > header:has(.am-tools) { gap:7px }
+  .am-tools { gap:7px }
+  .am-account { width:38px; padding:0 }
+  .am-account .am-id,.am-account > svg { display:none }
+}
+@media(max-width:560px) {
+  #root > header:has(.am-tools) > .brand img { width:clamp(86px,22vw,112px) }
+  #root > header:has(.am-tools) > .line { gap:6px }
+  #root > header:has(.am-tools) > .line button { gap:5px; padding:7px 9px }
+  .am-bell,.am-account { width:33px; height:33px }
+  .am-account .am-avatar { width:29px; height:29px }
+  .am-bell svg { width:18px }
+}
+@media(max-width:452px) {
+  #root > header:has(.am-tools) { gap:5px }
+  #root > header:has(.am-tools) > .brand { flex:none }
+  #root > header:has(.am-tools) > .brand img { width:clamp(58px,calc(35vw - 50px),94px) }
+  #root > header:has(.am-tools) > .line { gap:5px }
+  #root > header:has(.am-tools) .wb-month label svg { display:none }
+  #root > header:has(.am-tools) .wb-month { height:34px }
+  #root > header:has(.am-tools) .wb-secretary { height:34px; padding:2px }
+  .am-tools { gap:5px }
+}
+@media(max-width:354px) {
+  #root > header:has(.am-tools) .wb-month { font-size:12px; gap:1px }
+  #root > header:has(.am-tools) .sn-trigger { width:29px }
+  #root > header:has(.am-tools) > .line button { gap:3px; padding:7px }
+}
+#sideAccount .am-account {
+  background:transparent; border-radius:13px; box-shadow:none; width:100%; height:50px;
+  padding:0 7px; justify-content:flex-start; gap:12px; overflow:hidden;
+}
+#sideAccount .am-account:hover,#sideAccount .am-account[aria-expanded=true] { background:#ffffff0a }
+#sideAccount .am-avatar { width:32px; height:32px; font-size:14px }
+#sideAccount .am-id { display:block; font-size:14px; line-height:1.45 }
+#sideAccount .am-account > svg { display:block; margin-left:auto; transform:rotate(180deg); flex:none }
+.sn-nav[data-open=false] #sideAccount :is(.am-id,svg) { visibility:hidden }
+.am-dialog[data-side=true][data-pane=accounts] {
+  inset:auto auto max(70px,calc(env(safe-area-inset-bottom) + 60px)) 10px;
+  width:min(284px,94vw); max-height:calc(100dvh - 90px);
+}
+.am-dialog[data-pane=accounts]::backdrop { background:transparent }
+.am-dialog:is([data-pane=settings],[data-pane=verify]) { margin:auto; inset:0; width:min(420px,94vw) }
+.am-dialog:is([data-pane=settings],[data-pane=verify])::backdrop { background:#080b0980; backdrop-filter:blur(7px) }
+.am-actions,.am-owner,.am-setting,.am-return { display:flex; gap:9px; align-items:center; width:100% }
+.am-actions { justify-content:space-between; padding-top:13px; margin-top:18px; border-top:1px solid var(--nx-line) }
+.am-actions button { padding:9px 14px; border-radius:11px; color:#dce0da }
+.am-actions button:hover { color:var(--nx-lime); background:#ffffff0c }
+.am-actions button.am-primary { margin-left:auto; background:var(--nx-lime); color:#171c0f }
+.am-owner { padding:14px; background:#ffffff08; border-radius:13px }
+.am-owner > small,.am-setting span { color:var(--nx-muted); margin-left:auto; font-size:12px }
+.am-setting { min-height:52px; text-align:left; border-bottom:1px solid var(--nx-line); cursor:pointer }
+.am-setting input { margin-left:auto; width:35px; height:20px; appearance:none; background:#414540; border-radius:20px; cursor:pointer; flex:none }
+.am-setting input:before { display:block; content:""; height:14px; width:14px; border-radius:100%; background:#f5f5ed; margin:3px }
+.am-setting input:checked { background:var(--nx-lime) }
+.am-setting input:checked:before { transform:translateX(15px); background:#2a3022 }
+.am-dialog h3 { font:500 14px var(--nx-font); margin:24px 0 6px; color:var(--nx-muted) }
+.am-setting svg,.am-return svg { width:16px; height:16px }
+.am-return { color:var(--nx-lime) }
+.am-form p { margin:12px 0; color:var(--nx-muted); font-size:13px }
+.am-form label { display:block; margin-top:15px; font-size:13px }
+.am-form input { display:block; width:100%; border-radius:11px; background:#ffffff0b; padding:12px; margin-top:6px; font-size:14px }
+.am-form input:focus-visible { outline:1px solid var(--nx-lime) }
+.am-dialog [role=alert] { color:var(--nx-red) }
+.am-dialog [role=status] { color:var(--nx-lime) }
+#root > header > .line button { white-space:nowrap }
+@media(max-width:455px) {
+  #root > header:has(.am-tools):not(:has(#workbenchTools)) > .brand img { width:clamp(60px,calc(40vw - 68px),112px) }
+  #root > header:has(.am-tools) > .line button { font-size:12px; padding:7px 6px }
+  #root > header:has(.sn-trigger) .wb-month label { font-size:12px }
+}
+@media(max-width:345px) {
+  #root > header:has(#workbenchTools):has(.sn-trigger) > .brand img { width:64px }
+}

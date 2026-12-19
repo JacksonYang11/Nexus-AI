@@ -1,11 +1,16 @@
 import { icon } from "./ui.js";
 import { Office } from "./office.js";
 import { PayrollRecords } from "./records.js";
+import { IntakeData } from "./intake-data.js";
 
 // Read-only, de-identified source views. Row and column references refer to
 // the source files, not the page or sort order of the current view.
 export const Docs =  (() => {
   const { A, B, C } = PayrollRecords;
+  // The browser supplies its own reader. Server-side document checks can
+  // still load the sheet definitions without mounting React or a dialog.
+  let preview;
+  const setPreview = reader => { preview = reader; };
   const days = Array.from({ length: 31 }, (_, i) => (i + 1) + "日");
   const alias = "脱敏编号";
   const catalogs = { A: [], B: [], C: [] };
@@ -314,6 +319,27 @@ export const Docs =  (() => {
       </div>`;
     el.replaceChildren(panel);
     const $=s=>panel.querySelector(".pd-"+s);
+    if (preview) {
+      const sample = IntakeData.sample(code);
+      const index = sample.sheets.findIndex(sheet => sheet.key === d.key);
+      if (index !== -1) {
+        const sheet = sample.sheets[index];
+        const source = $("origin").querySelector("strong");
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "pd-preview";
+        const name = sheet.photocopy ? "预览脱敏转录" : sheet.source;
+        link.textContent = name;
+        link.insertAdjacentHTML("beforeend",icon("arrow"));
+        link.title = "预览 · " + sheet.name;
+        link.onclick = () => preview(code,sample,index);
+        // If this document has several sources, link only the input that
+        // exists in the sample. Images in C are available as a transcript.
+        const pos = d.source.indexOf(name);
+        if (pos >= 0) source.replaceChildren(d.source.slice(0,pos), link, d.source.slice(pos+name.length));
+        else source.append("　", link);
+      }
+    }
     const [prev,next]=$("footer").querySelectorAll("button");
     const file=$("file"),filter=$("filter"),scale=$("scale"),box=$("scroll");
     const jumps=$("jumps"),location=$("location");
@@ -496,5 +522,5 @@ export const Docs =  (() => {
     render();
     return !ref;
   }
-  return {list,mount,data,evidence,focus,export:(code,key)=>download(data(code,key))};
+  return {list,mount,data,evidence,focus,setPreview,export:(code,key)=>download(data(code,key))};
 })();

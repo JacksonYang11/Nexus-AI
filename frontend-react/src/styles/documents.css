@@ -158,3 +158,11 @@ body:has(:is(.au-dialog,.rd-dialog,.salary-check,#cabViewer)[open]){overflow:hid
   .pay-doc .pd-footer button{width:25px}
 }
 @media(max-width:520px){.pay-doc{padding-inline:9px}}
+
+.pay-doc .pd-origin button.pd-preview {
+  display:inline;font:inherit;color:var(--doc-accent);line-height:inherit;
+  max-width:100%;padding:0;white-space:normal;text-align:left;
+  overflow-wrap:anywhere;vertical-align:baseline;background:transparent;
+}
+.pay-doc .pd-origin button.pd-preview:hover {text-decoration:underline;text-underline-offset:3px}
+.pay-doc .pd-origin button.pd-preview svg {width:13px;height:13px;margin-left:4px;vertical-align:-2px}

@@ -3,7 +3,7 @@ import { PayrollRecords } from "./records.js";
 // Local-only intake. Never write user files to Office, PayrollRecords or browser storage.
 // Each worksheet owns a projection of the source, so changing headers is reversible.
 export const IntakeData =  (() => {
-  const accept = ".xlsx,.csv,.tsv,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.pdf";
+  const accept = ".xlsx,.xls,.csv,.tsv,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif,.pdf";
   const origins = new WeakMap();
   const urls = new WeakMap();
   const fail = message => { const error=new Error(message);error.name="IntakeError";throw error; };
@@ -396,15 +396,53 @@ export const IntakeData =  (() => {
     const note="仅读取可见工作表中的值与公式缓存，不重算公式。"+(uncached?uncached+" 格公式无缓存，已标注。":"");
     return {sheets,note};
   }
+  // Legacy Excel uses binary BIFF records. Keep this decoder off the startup
+  // path and run the same size limits, field masking and header detection.
+  async function legacyWorkbook(file) {
+    const data=new Uint8Array(await file.arrayBuffer());
+    const ole=[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1].every((n,i)=>n===data[i]);
+    const biff=data[0]===9 && [0,2,4,8].includes(data[1]);
+    if(!ole && !biff) fail("请选择 Excel 97–2003 格式的 XLS 工作簿。");
+    const { read, utils }=await import("xlsx");
+    const book=read(data,{type:"array",cellHTML:false,cellFormula:false,bookVBA:false,cellNF:true});
+    const sheets=[];
+    let cells=0;
+    for(const [i,name] of book.SheetNames.entries()) {
+      if(book.Workbook?.Sheets?.[i]?.Hidden) continue;
+      const tab=book.Sheets[name];
+      if(!tab?.["!ref"] || (tab["!type"] && tab["!type"]!=="sheet")) continue;
+      const {e}=utils.decode_range(tab["!ref"]);
+      cells+=(e.c+1)*(e.r+1);
+      if(!Number.isSafeInteger(cells)||cells>LIMIT) fail("工作簿超过 50 万格，请按工作表拆分。");
+      const rows=utils.sheet_to_json(tab,{header:1,blankrows:true,defval:null,raw:true,range:{s:{r:0,c:0},e}});
+      // Preserve display dates and leading zeros on identifiers, while
+      // leaving ordinary numeric amounts numeric for the existing analyzer.
+      for(const address of Object.keys(tab)){
+        if(address.startsWith("!")) continue;
+        const cell=tab[address];
+        if(cell.t!=="n"||!cell.w||!cell.z) continue;
+        const format=cell.z.replace(/"[^"]*"|\[[^\]]*\]|\\./g,"");
+        if(!/^0{2,}$|[yd]/i.test(format)) continue;
+        const {r,c}=utils.decode_cell(address);
+        if(rows[r] && c<=e.c) rows[r][c]=cell.w;
+      }
+      const item=sheet(file.name,"sheet"+(sheets.length+1),name,rows);
+      if(item) sheets.push(item);
+    }
+    return {sheets,note:"仅读取可见工作表的值及公式缓存，不执行宏或重新计算公式。"};
+  }
   async function read(file) {
     if(!file?.size) fail("文件为空，请重新选择。");
     if(file.size>25*1024*1024) fail("文件超过 25 MB，请拆分后再试。");
     const name=file.name, ext=name.split(".").pop().toLowerCase();
-    if(!accept.split(",").includes("."+ext)) fail("请选择 XLSX、CSV、TSV、常见图片或 PDF 文件。");
+    if(!accept.split(",").includes("."+ext)) fail("请选择 XLSX、XLS、CSV、TSV、常见图片或 PDF 文件。");
     let sheets, note;
     if(ext==="xlsx"){
       try { ({sheets,note}=await workbook(file)); }
       catch(error){ if(error?.name==="IntakeError") throw error; fail("无法读取该工作簿，请确认是未加密的 XLSX 文件。"); }
+    } else if(ext==="xls") {
+      try { ({sheets,note}=await legacyWorkbook(file)); }
+      catch(error){ if(error?.name==="IntakeError") throw error; fail("无法读取该工作簿，请确认是未加密的 XLS 文件。"); }
     } else if(ext==="csv" || ext==="tsv"){
       const text=decode(new Uint8Array(await file.arrayBuffer()));
       if(text.includes("\0")) fail("该文件并非有效的文本表格。");
@@ -432,5 +470,34 @@ export const IntakeData =  (() => {
   function release(doc){
     if(urls.has(doc)){URL.revokeObjectURL(urls.get(doc));urls.delete(doc);}
   }
-  return {accept,sample,read,reheader,release};
+  // Read body paragraphs in document order, keeping table cells together.
+  async function readDocx(file){
+    try {
+      const xml=await xmlReader(file);
+      const doc=await xml("word/document.xml");
+      const body=nodes(doc,"body")[0];
+      if(!body) fail("未读到正文。");
+      return Array.from(body.children).flatMap(element=>{
+        if(element.localName==="tbl") {
+          return nodes(element,"tr").map(row=>nodes(row,"tc").map(textOf).join("　"));
+        }
+        return element.localName==="p" ? [textOf(element)] : nodes(element,"p").map(textOf);
+      }).join("\n");
+    } catch {
+      fail("无法读取规则文档，请确认是未加密的 DOCX 文件。");
+    }
+  }
+  // Rule files can have clauses above a detected table header.
+  async function readRuleText(file){
+    if (/\.(txt|md)$/i.test(file.name)) return decode(new Uint8Array(await file.arrayBuffer()));
+    if (/\.docx$/i.test(file.name)) return readDocx(file);
+    if (!/\.(csv|tsv|xlsx)$/i.test(file.name)) fail("请选择 DOCX、TXT、MD、CSV、TSV 或 XLSX 格式的规则文件。");
+    const doc=await read(file);
+    return doc.sheets.flatMap(sheet=>origins.get(sheet).matrix
+      .map(row=>row.filter(value=>!blank(value)).join("　"))).join("\n");
+  }
+  // Originals stay in this tab. Samples have no original matrix and are
+  // previewed from their de-identified headings and rows instead.
+  const previewRows = item => origins.get(item)?.matrix ?? null;
+  return {accept,sample,read,reheader,release,readRuleText,previewRows};
 })();

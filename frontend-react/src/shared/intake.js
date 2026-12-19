@@ -3,11 +3,25 @@ import { Office } from "./office.js";
 import { IntakeData } from "./intake-data.js";
 import { RawRecognition } from "./raw-recognition.js";
 import { ProjectFlow } from "./flow.js";
+import { Docs } from "./documents.js";
+import { openPreview } from "./file-preview.jsx";
 
 // Files remain in the current tab, separate from the payroll simulation and
 // from the persisted project. A desk and its flow share the same selection.
 export const Intake =  (() => {
   const rooms = new Map();
+  // Reading is not an approval. Hold the active step until its top-layer
+  // preview is closed, without moving the original worksheet or dialog.
+  function viewSource(code, doc, index, onClose) {
+    const release = ProjectFlow.holdPreview(code);
+    function restore() {
+      release();
+      onClose?.();
+    }
+    try { openPreview(doc, index, restore); }
+    catch (error) { restore(); throw error; }
+  }
+  Docs.setPreview(viewSource);
   const pageSize = 40;
   const stages = ["读取原表", "匹配字段", "清理行列", "核对编号", "整理结果"];
   const letter = (n) =>
@@ -120,6 +134,12 @@ export const Intake =  (() => {
     }
     return rooms.get(code);
   }
+  function files(code) {
+    return Object.hasOwn(Office.projects,code) ? [...roomFor(code).files] : [];
+  }
+  function changed(code) {
+    window.dispatchEvent(new CustomEvent("intake:files", { detail:{code} }));
+  }
   function mount(code, { flow, pane, manual, current, open }) {
     const room = roomFor(code);
     const project = ProjectFlow.project(code);
@@ -154,7 +174,7 @@ export const Intake =  (() => {
       previousWaiting = false,
       pinned = false,
       closed = false;
-    let clock;
+    let clock, previewing = false;
     const activeSample = () => live().active && file()?.sample;
     if (code === "A") {
       const entry = originalEntry(flow ? "flow" : "desk", () => {
@@ -491,7 +511,7 @@ export const Intake =  (() => {
         ${folderArtwork()}
         <b class="drop-idle">将文件拖到这里，或<span>选择文件</span></b>
         <b class="drop-active">松开即可添加</b>
-        <span class="drop-accept"><span>XLSX、CSV、TSV 可多选</span> <span>图片和 PDF 仅预览</span></span>
+        <span class="drop-accept"><span>XLSX、XLS、CSV、TSV 可多选</span> <span>图片和 PDF 仅预览</span></span>
       </button>
       <div class="pick-example">${stackGlyph}<div><b>${code === "A" ? "8 月优化版 · 脱敏样例" : text(room.files[0].name)}</b><span>${room.files[0].sheets.map((s) => text(s.name)).join(" · ")}</span></div>
         <button data-wizard="example">整理 ${room.files[0].sheets.length} 份资料 ${branchGlyph}</button>
@@ -642,6 +662,7 @@ export const Intake =  (() => {
         }
       }
       room.files.push(...docs);
+      changed(code);
       const batch = docs.filter((doc) => doc.sheets.length);
       if (batch.length) startGroup(batch, 0, false);
       room.manualSheet = false;
@@ -692,7 +713,7 @@ export const Intake =  (() => {
     }
     function schedule(s) {
       clearTimeout(clock);
-      if (activeSample() || s.paused || s.step < 0 || s.step >= 4) return;
+      if (previewing || activeSample() || s.paused || s.step < 0 || s.step >= 4) return;
       clock = setTimeout(() => {
         if (closed || root.hidden || !sheet() || s !== playback()) return;
         s.step++;
@@ -889,10 +910,18 @@ export const Intake =  (() => {
           .join("");
       const local = !doc.sample;
       const source = local
-        ? "本地文件 · 不计入模拟工资" + (s?.source ? "　" + s.source : "")
+        ? "本地文件 · 不计入模拟工资" + (s?.source?.includes("已遮挡") ? " · 个人字段已遮挡" : "")
         : s?.source || doc.note;
-      const filesBar = `<div class="intake-files"><select aria-label="选择资料文件" class="intake-file">${options(room.files, room.file)}</select>
-        ${s && doc.sheets.length > 1 && !doc.sample ? `<select aria-label="选择工作表" class="intake-sheet">${options(doc.sheets, room.sheet)}</select>` : ""}
+      const filename = doc.sample ? s?.name || doc.name : doc.name;
+      const filesBar = `<div class="intake-files">
+        <label class="intake-chooser" title="切换文件">
+          <span>文件 · ${room.files.length}</span>${glyph("M6 9l6 6 6-6")}
+          <select aria-label="选择资料文件" class="intake-file">${options(room.files,room.file)}</select>
+        </label>
+        <button data-intake="preview" title="${text(doc.sample ? source : doc.name)}" ${doc.kind === "error" ? "disabled" : ""}>
+          ${stackGlyph}<span>${text(filename)}</span>${doc.kind === "error" ? "" : "<b>预览</b>" + branchGlyph}
+        </button>
+        ${s && doc.sheets.length > 1 && !doc.sample ? `<select aria-label="选择工作表" class="intake-sheet">${options(doc.sheets,room.sheet)}</select>` : ""}
         ${flow ? `<button data-intake="desk">进入小文工位 ${branchGlyph}</button>` : local ? '<button data-intake="remove">移除</button>' : ""}
         </div>`;
       let html =
@@ -917,15 +946,11 @@ export const Intake =  (() => {
         root.dataset.phase = reading ? "read" : step < 0 ? "ready" : "result";
         if (!reading) html += batchHTML(state, step, !!joined);
         if (reading) {
-          html =
-            controls(s, state, step) +
-            `<div class="intake-processing"><span>${text(s.source || doc.name)}　/　${text(s.name)}</span>${flow ? `<button data-intake="desk">进入小文工位 ${branchGlyph}</button>` : ""}</div>`;
+          html = controls(s, state, step) + filesBar;
         } else if (step < 0) {
           html += `<div class="intake-ready"><span>${doc.sample && code === "A" ? "4 份原表 · 已配置 12 项模拟规则" : `${doc.sheets.length} 份原表`}</span><button data-intake="start">${doc.sample && code === "A" ? "整理 4 份资料" : "开始整理"}</button></div>`;
         } else if (joined && joined.includes("intake-joined") && !flow) {
-          html =
-            (room.files.length > 1 && !doc.sample ? filesBar : "") +
-            batchHTML(state, step, true);
+          html = filesBar + batchHTML(state, step, true);
         }
 
         if (joined && joined.includes("intake-joined")) html += joined;
@@ -951,9 +976,9 @@ export const Intake =  (() => {
         if (wizard.open) page(doc.kind === "error" ? "error" : "view");
         html += `<div class="intake-note" role="status">${doc.kind === "error" ? glyph("M12 8v5m0 3v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z") : stackGlyph}<span>${text(doc.note)}</span></div>`;
         if (doc.kind === "image")
-          html += `<img alt="本地图片预览" src="${text(doc.url)}">`;
+          html += `<button class="intake-attachment" data-intake="preview" aria-label="放大图片"><img alt="本地图片预览" src="${text(doc.url)}"></button>`;
         if (doc.kind === "pdf")
-          html += `<object data="${text(doc.url)}" type="application/pdf"><a href="${text(doc.url)}" target="_blank" rel="noopener">查看 PDF</a></object>`;
+          html += `<button class="intake-attachment" data-intake="preview">${stackGlyph}<span>打开 PDF 预览</span></button>`;
       }
       if (live().paused && !activeSample() && !wizard.open)
         html =
@@ -1021,6 +1046,16 @@ export const Intake =  (() => {
       }
       if (b.hasAttribute("data-step")) return chooseStep(+b.dataset.step);
       switch (b.dataset.intake) {
+        case "preview": {
+          if (previewing || file().kind === "error") return;
+          clearTimeout(clock);
+          previewing = true;
+          viewSource(code, file(), room.sheet, () => {
+            previewing = false;
+            if (!closed && !root.hidden && sheet()) schedule(playback());
+          });
+          return;
+        }
         case "start":
           if (!wizard.open) launch();
           restorePickerPause();
@@ -1041,6 +1076,7 @@ export const Intake =  (() => {
             playback().docs = playback().docs.filter((doc) => doc !== file());
           IntakeData.release?.(file());
           room.files.splice(room.file, 1);
+          changed(code);
           return selectFile(Math.max(0, room.file - 1));
         case "prev":
           room.page--;
@@ -1096,5 +1132,5 @@ export const Intake =  (() => {
       },
     };
   }
-  return { mount, originalEntry };
+  return { mount, originalEntry, files };
 })();

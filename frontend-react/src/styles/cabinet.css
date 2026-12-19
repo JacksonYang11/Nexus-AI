@@ -126,3 +126,48 @@
   #cabViewer {width:100vw;height:100dvh;border-radius:0}
   #cabViewer .cab-document {border-radius:0}
 }
+
+.cab-files {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:8px 18px;
+  align-items:baseline;
+  margin:0 0 14px;
+  padding:12px 18px;
+}
+.cab-files h2 {font-size:14px;color:var(--doc-muted);min-width:3em}
+.cab-preview-items {
+  display:flex;
+  flex-wrap:wrap;
+  gap:7px;
+  max-height:124px;
+  overflow:auto;
+  padding:3px;
+  margin:-3px;
+  scrollbar-width:thin;
+}
+.cab-preview-items button {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:7px 12px;
+  border-radius:10px;
+  background:#ffffff08;
+  max-width:min(100%,300px);
+  font-size:13px;
+  text-align:left;
+}
+.cab-preview-items button:is(:hover,:focus-visible) {background:#c9d99614;color:var(--doc-accent)}
+.cab-preview-items button svg {width:16px;height:16px;color:var(--doc-accent)}
+.cab-preview-items button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(min-width:951px){
+  .cab-files + .cab-body #cabContents:not(:has(.pd-short)) {
+    height:clamp(360px,calc(100svh - 320px),980px);
+  }
+}
+@media(max-width:590px){
+  .cab-files {padding:11px 12px;gap:9px;margin-bottom:12px}
+  .cab-files h2 {font-size:13px}
+  .cab-preview-items {gap:6px}
+  .cab-preview-items button {font-size:12px;padding:8px;gap:5px}
+}

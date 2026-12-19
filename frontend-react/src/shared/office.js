@@ -1,7 +1,63 @@
 import { flushSync } from 'react-dom'
 import { byId, main, reduced } from './ui.js'
+import { readProfiles, rememberMonth, DEMO_MONTH } from '../boardState.js'
 import { intent } from '../intent.js'
 import { parseRoute, routeURL } from '../routes.js'
+
+// Keep the zoom anchor in the browser history entry, never in the payroll
+// project. A nested desk can return to its card, then Home to its own opener.
+function anchorFor(target, next) {
+  if (!target?.closest) return
+  if (next.page === 'board' && target.closest('#openBoard')) return '#openBoard'
+  if (next.page === 'home') {
+    if (target.closest('.wb-secretary')) return '.wb-secretary'
+    if (target.closest('.sn-home')) return '.sn-home'
+  }
+  if (next.page === 'setup' && target.closest('.wb-new')) return '.wb-new'
+  if (next.page === 'setup' && target.closest('.wb-heading .wb-primary')) return '.wb-heading .wb-primary'
+  if (next.page === 'desk') {
+    for (const cls of ['station', 'relay-station']) {
+      if (target.closest('.' + cls)) return `.${cls}[data-actor="${next.role}"]`
+    }
+  }
+  if (next.page === 'flow' || next.page === 'company') {
+    for (const cls of ['project', 'wb-client', 'wb-todo', 'wb-decision']) {
+      if (target.closest('.' + cls)) return `.${cls}[data-code="${CSS.escape(next.code)}"]`
+    }
+  }
+}
+
+// Scale each axis to the actual visible bounds. All four edges then travel
+// directly from the button or card to the corresponding viewport edges.
+function measure(selector) {
+  if (!selector) return
+  const node = document.querySelector(selector)
+  if (!node) return
+  const rect = node.getBoundingClientRect()
+  const left = Math.max(0, rect.left), top = Math.max(0, rect.top)
+  const w = Math.min(innerWidth, rect.right) - left, h = Math.min(innerHeight, rect.bottom) - top
+  if (w <= 0 || h <= 0) return
+  const sx = w / innerWidth, sy = h / innerHeight
+  const x = left + (w - innerWidth) / 2, y = top + (h - innerHeight) / 2
+  const radius = parseFloat(getComputedStyle(node).borderTopLeftRadius) || 12
+  return {
+    transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})`,
+    clip: `inset(0 round ${radius / sx}px / ${radius / sy}px)`,
+  }
+}
+
+function setZoom(direction, frame) {
+  const root = document.documentElement
+  if (!frame) {
+    delete root.dataset.pageZoom
+    root.style.removeProperty('--page-frame')
+    root.style.removeProperty('--page-clip')
+    return
+  }
+  root.dataset.pageZoom = direction
+  root.style.setProperty('--page-frame', frame.transform)
+  root.style.setProperty('--page-clip', frame.clip)
+}
 
 export const Office = (() => {
   const storage = "nexus:office:2026-08:dispatch-v2";
@@ -29,6 +85,7 @@ export const Office = (() => {
     if (!valid(code)) return;
     Object.assign(projects[code], patch);
     persist();
+    window.dispatchEvent(new Event('office:board'));
     return projects[code];
   }
 
@@ -39,12 +96,19 @@ export const Office = (() => {
     return services.ProjectFlow.start(code, request.trim())
   }
 
-  const fromURL = () => parseRoute(location.hash, projects)
+  const fromURL = () => parseRoute(location.hash, projects, readProfiles())
   const listeners = new Set()
   let route = fromURL()
-  active = route.code ?? active
+  if (route.section === 'payroll') rememberMonth(DEMO_MONTH)
+  if (valid(route.code)) active = route.code
   let serial = 0
-  const screen = (request, y) => ({ ...route, code: active, request, y, serial: ++serial })
+  let opener = window.history?.state?.opener
+  let click, goingBack = false
+  const screen = (request, y, returningFrom) => ({
+    ...route, code: route.code ?? active, request, y, serial: ++serial,
+    zoomParent: opener?.page, returningFrom, sourceCode: window.history?.state?.sourceCode,
+    editRules: !!window.history?.state?.editRules,
+  })
   let snapshot = screen('', 0)
 
   function subscribe(listener) {
@@ -53,44 +117,103 @@ export const Office = (() => {
   }
 
   function navigate(next, request = '', mode = 'push') {
+    const target = routeURL(next)
+    const current = routeURL(route)
+    if (mode !== 'pop' && (goingBack || (transition && location.hash === target))) return
     services.Conversation.navigate(next)
-    scrolls.set(routeURL(route), scrollY)
+    scrolls.set(current, scrollY)
     if (byId('badges')?.open) byId('exitAlbum').click()
     if (next.page === 'home' && route.page === 'home' && !transition) {
       byId('request')?.focus()
       return
     }
-    const target = routeURL(next)
-    if (mode === 'push' && location.hash === target) mode = 'replace'
-    if (mode !== 'pop') history[mode + 'State']({office: true}, '', target)
-    const y = next.page === 'home' || mode === 'pop' ? scrolls.get(target) || 0 : 0
-    active = next.code ?? active
+    if (mode === 'push' && location.hash === target && current === target) {
+      if (['board', 'todos', 'clients', 'payroll'].includes(route.page)) return
+      mode = 'replace'
+    }
+    const selector = mode === 'push' && anchorFor(click?.eventPhase ? click.target : null, next)
+    // A client created from a dialog has no underlying company card yet.
+    const fromDirectory = next.page === 'company' && ['clients', 'payroll'].includes(route.page)
+    const incoming = mode === 'pop' ? history.state?.opener : (selector || fromDirectory) ? {
+      selector, from: current, page: route.page, y: scrollY, frame: measure(selector),
+      listX: document.querySelector('.wb-list')?.scrollLeft,
+    } : undefined
+    const closing = mode === 'pop' && opener?.from === target ? opener : null
+    const opening = incoming?.from === current ? incoming : null
+    if (mode !== 'pop') {
+      const directory = route.page === 'setup' ? history.state?.directory :
+        route.page === 'company' ? opener?.page : route.page
+      const state = {office: true, opener: incoming, sourceCode: route.code}
+      if (next.page === 'setup' || next.page === 'company') state.directory = directory
+      if (next.editRules) state.editRules = true
+      history[mode + 'State'](state, '', target)
+    }
+    const y = closing?.y ?? (next.page === 'home' || mode === 'pop' ? scrolls.get(target) || 0 : 0)
+    if (valid(next.code)) active = next.code
     persist()
 
-    // Commit React's new tree inside the browser snapshot callback, preserving
-    // the portrait's shared transition name even when a route changes rapidly.
     transition?.skipTransition()
     transition = undefined
+    setZoom()
     const enter = () => {
+      const previous = route.page
       route = next
-      snapshot = screen(request, y)
+      if (route.section === 'payroll') rememberMonth(DEMO_MONTH)
+      opener = incoming
+      snapshot = screen(request, y, closing ? previous : undefined)
       flushSync(() => listeners.forEach(listener => listener()))
+      if (closing?.listX) document.querySelector('.wb-list')?.scrollTo(closing.listX, 0)
     }
     if (reduced.matches || !document.startViewTransition) return enter()
+    // Suppress detached portrait snapshots on these routes only. All other
+    // transitions, including voice handoff and the album, retain their names.
+    if (closing) setZoom('close', closing.frame)
+    else if (opening) setZoom('open', mode === 'pop' ? measure(opening.selector) : opening.frame)
     const pending = document.startViewTransition(() => {
-      if (transition === pending) enter()
+      if (transition !== pending) return
+      enter()
+      if (closing) setZoom('close', measure(closing.selector) || closing.frame)
     })
     transition = pending
-    // skipTransition rejects ready if another navigation wins before the
-    // snapshot. The finished promise still reports failures in enter().
     pending.ready.catch(error => {
       if (error.name !== 'AbortError') console.warn('View transition unavailable', error)
     })
     pending.finished.finally(() => {
-      if (transition === pending) transition = undefined
+      if (transition !== pending) return
+      transition = undefined
+      setZoom()
     })
   }
 
+  function board() {
+    if (route.page === 'company' && opener?.page === 'board') return back()
+    navigate({page: 'board'})
+  }
+  function switchBoard() {
+    if (route.page === 'home' && ['.wb-secretary', '.sn-home'].includes(opener?.selector)) return back()
+    board()
+  }
+  function switchHome() {
+    if (opener?.page === 'home' && opener.selector === '#openBoard') return back()
+    home()
+  }
+  function clients() { navigate({page: 'clients'}) }
+  function payroll() { navigate({page: 'payroll'}) }
+  function customerList() {
+    if (route.page === 'company' && ['clients', 'payroll'].includes(opener?.page)) return back()
+    if (history.state?.directory === 'clients') return clients()
+    if (history.state?.directory === 'payroll') return payroll()
+    board()
+  }
+  function setup(code = 'new', role = 0, mode) {
+    const next = {page: 'setup', code, role, editRules:role === 1 && mode === 'edit'}
+    if (parseRoute(routeURL(next), projects, readProfiles()).page === 'setup') navigate(next)
+  }
+  function todos() { navigate({page: 'todos'}) }
+  function company(code, section) {
+    const next = {page: 'company', code, section}
+    if (parseRoute(routeURL(next), projects, readProfiles()).page === 'company') navigate(next)
+  }
   function home() { navigate({page: 'home'}) }
   function flow(code = active, request = '') { navigate({page: 'flow', code}, request) }
   function desk(code = active, role, docKey) { navigate({page: 'desk', code, role, docKey}) }
@@ -100,24 +223,33 @@ export const Office = (() => {
     navigate({page: 'files', code, docKey})
   }
   function back() {
-    if (history.state?.office && route.page !== 'home') history.back()
-    else home()
+    if (goingBack) return
+    if (!history.state?.office) return board()
+    goingBack = true
+    history.back()
   }
   function start(dependencies) {
     services = dependencies
     const handlers = new AbortController()
     const options = { signal: handlers.signal }
     history.scrollRestoration = 'manual'
-    addEventListener('popstate', () => navigate(fromURL(), '', 'pop'), options)
+    // The click is only valid in its own dispatch. A spoken command or an
+    // album selection must never inherit an earlier card's geometry.
+    addEventListener('click', event => { click = event }, { ...options, capture: true })
+    addEventListener('click', () => { click = undefined }, options)
+    addEventListener('popstate', () => {
+      goingBack = false
+      navigate(fromURL(), '', 'pop')
+    }, options)
     addEventListener('keydown', event => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return
-      if (route.page !== 'home') back()
+      if (!event.repeat && (history.state?.opener || (route.page !== 'home' && route.page !== 'board'))) back()
     }, options)
     return () => handlers.abort()
   }
   return {
     start, subscribe, getSnapshot: () => snapshot,
-    home, flow, desk, files, back, projects, save, intent, dispatch,
+    board, switchBoard, switchHome, clients, payroll, customerList, setup, todos, company, home, flow, desk, files, back, projects, save, intent, dispatch,
     get active() { return active },
     get page() { return route.page },
     get role() { return route.role },

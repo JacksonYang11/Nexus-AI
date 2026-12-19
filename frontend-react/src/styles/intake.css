@@ -1161,3 +1161,40 @@ button[data-raw-a] em {
     font-size: 10px;
   }
 }
+
+/* Direct file previews stay available during recognition and after handoff. */
+.intake .intake-files {flex-wrap:wrap}
+.intake .intake-chooser {
+  display:flex;align-items:center;gap:4px;position:relative;cursor:pointer;
+  background:var(--iw-control);box-shadow:inset 0 0 0 1px var(--iw-line);
+  min-height:36px;padding-inline:11px;border-radius:11px;font-size:12px;
+}
+.intake .intake-chooser:focus-within {outline:2px solid var(--iw-accent);outline-offset:2px}
+.intake .intake-chooser .intake-file {position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.intake .intake-files button[data-intake="preview"] {
+  display:flex;align-items:center;gap:7px;
+  flex:1 1 130px;max-width:100%;text-align:left;
+  color:var(--iw-text);background:#c9d99609;border-color:#c9d99620;
+}
+.intake .intake-files button[data-intake="preview"]:hover:enabled {
+  background:#c9d99615;border-color:#c9d99650;
+}
+.intake .intake-files button[data-intake="preview"] span {
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+}
+.intake .intake-files button[data-intake="preview"] b {
+  font-weight:500;font-size:12px;color:var(--iw-accent);
+}
+.intake .intake-files button[data-intake="preview"] svg,.intake .intake-chooser svg {
+  width:16px;height:16px;flex:none;color:var(--iw-accent)
+}
+.intake button.intake-attachment {
+  display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;
+  min-height:180px;gap:12px;background:var(--iw-surface);cursor:zoom-in;
+}
+.intake button.intake-attachment img {min-height:0;max-height:55vh;object-fit:contain}
+.intake button.intake-attachment svg {width:48px;height:48px;color:var(--iw-accent)}
+@container (max-width:490px) {
+  .intake .intake-files button[data-intake="preview"] {flex-basis:55%;padding-inline:8px;gap:5px}
+  .intake .intake-files .intake-sheet {max-width:100%;flex:1 1 45%}
+}

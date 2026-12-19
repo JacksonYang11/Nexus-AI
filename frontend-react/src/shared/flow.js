@@ -1,3 +1,4 @@
+import { accounts, getAccount } from "../accounts.js";
 import { roles, money } from "./ui.js";
 import { Office } from "./office.js";
 import { PayrollRecords } from "./records.js";
@@ -10,8 +11,21 @@ import { AuditSteps } from "./audit-steps.js";
 // One local project state is shared by the team view and every employee desk.
 // The documents are read-only. A decision changes the simulated workflow only.
 export const ProjectFlow =  (() => {
-  const operatorName = "张总";
-  const actorName = name => /^(我|总经理(?: · 我)?)$/.test(name) ? operatorName : name;
+  // Keep legacy journal labels stable. New entries capture the actual writer
+  // and the assigned recipient, even when a timer fires after a role switch.
+  const actorName = name => /^(我|总经理(?: · 我)?)$/.test(name) ? "张总" : name;
+  const sales = accounts.find(a => a.id === "sales");
+  const manager = accounts.find(a => a.id === "manager");
+  function decisionOwner(p) {
+    if (p.done && !p.archived) return manager;
+    return p.awaitingInput || p.waiting ? sales : null;
+  }
+  function waitingFor(p) {
+    const owner = decisionOwner(p);
+    if (!owner || owner.id === getAccount().id) return "";
+    const action = p.done ? "复核归档" : p.awaitingInput ? "确认识别结果" : "核对差异";
+    return "等待" + owner.role + owner.name + action;
+  }
   const cases = {
     A: {
       tasks: [
@@ -28,13 +42,13 @@ export const ProjectFlow =  (() => {
         [
           2,
           "核对工资表",
-          "小审把跨期补扣交给小财，核对应发工资，餐费单独列示。",
+          "我已请小财按你确认的口径单列跨期补扣，核对应发工资，餐费单独列示。",
           "salary",
         ],
         [
           3,
           "复核餐费",
-          "小财核对应发合计 ¥50,105，已交小审比对用餐表第 13 行。",
+          "小财向我核报应发合计 ¥50,105。我请小审再比对用餐表第 13 行。",
           "review",
         ],
       ],
@@ -60,7 +74,7 @@ export const ProjectFlow =  (() => {
         [
           3,
           "复核 259 个工号",
-          "小财已将 252 名员工和 7 名驻场的明细交给小审，按工号核对延付。",
+          "我把小财提交的 252 名员工和 7 名驻场的明细转给小审，按工号核对延付。",
           "review",
         ],
       ],
@@ -86,19 +100,19 @@ export const ProjectFlow =  (() => {
         [
           1,
           "核对假别口径",
-          "小文已把补漏表交给小规。仅该条记录按法定加班、病假、事假均为 0 天模拟。",
+          "我请小规核对小文提交的补漏表。仅该条记录按法定加班、病假、事假均为 0 天模拟。",
           "rules",
         ],
         [
           2,
           "汇总基础工资",
-          "小规已把核对口径交给小财。22 人中有 1 条零标准，我会在结果中保留提示。",
+          "我已请小财按小规核对的口径试算。22 人中有 1 条零标准，我会在结果中保留提示。",
           "salary",
         ],
         [
           3,
           "复核分表",
-          "小财已交出基础工资明细。小审正在比对分表，保留未归属记录及模拟说明。",
+          "我收到小财的基础工资明细，已请小审比对分表，保留未归属记录及模拟说明。",
           "review",
         ],
       ],
@@ -170,7 +184,7 @@ export const ProjectFlow =  (() => {
   const prompt = (code) => {
     const p = project(code);
     if (!p.started) return "资料已备好。告诉我什么时候开始算薪。";
-    return stepNote(code) || p.summary;
+    return waitingFor(p) || stepNote(code) || p.summary;
   };
   function stepNote(code) {
     const p=project(code);
@@ -180,7 +194,7 @@ export const ProjectFlow =  (() => {
   const title = (code) => {
     const p = project(code);
     if (!p.started) return p.name + " · 8 月工资";
-    if (p.done) return "本月试算完成";
+    if (p.done) return p.archived ? "本月试算已归档" : waitingFor(p) ? "小审已完成复核" : "复核完成 · 待确认归档";
     return p.waiting ? question(code).heading : p.status;
   };
   // Early stages precede the existing post-decision phase indices.
@@ -206,7 +220,7 @@ export const ProjectFlow =  (() => {
   const rulesPreviewMs = 10000;
   function rulesReady(code) {
     const p = project(code);
-    return !!(p.started && (p.rulesReady || p.role > 1 || p.done));
+    return !!(p.started && (p.rulesReady || (p.role > 1 && !p.awaitingInput) || p.done));
   }
   function rules(code) {
     const p = project(code);
@@ -238,17 +252,17 @@ export const ProjectFlow =  (() => {
     return true;
   }
   const ruleTitle = code => RuleDocument?.title(code) || code + " 公司 · 8 月薪资规则";
-  function publishRules(code) {
+  function verifyRules(code) {
     const title = ruleTitle(code);
     const details = {
-      A: "已整理 12 项模拟口径，含岗位底薪、年休考核、夜餐补助和餐费单列。",
-      B: "已按 7 个城市整理驻场月薪标准，实际出勤和延付仍须核实。",
+      A: "已核对 12 项模拟口径，含岗位底薪、年休考核、夜餐补助和餐费单列。",
+      B: "已匹配 7 个城市的驻场月薪标准，实际出勤和延付仍须核实。",
       C: "已列明 21.75 天折算与模拟补漏口径，未归属记录仍单独保留。",
     };
-    const summary = "小规整理好了计薪规则。" + details[code];
-    record(code, {rulesReady:true, status:"小规 · 规则文档已就绪", summary},
+    const summary = "小规已核对生效规则。" + details[code];
+    record(code, {rulesReady:true, status:"小规 · 生效规则已核对", summary},
       [message("阿岚",summary)], ["小规 · " + title], [
-        entry(code,"规则","小规","","整理《" + title + "》","rules",{
+        entry(code,"规则","小规","","核对《" + title + "》","rules",{
           document:"rules", source:title, result:details[code],
         }),
       ]);
@@ -311,7 +325,7 @@ export const ProjectFlow =  (() => {
     const p = project(code);
     const active = !!(p.started && p.active && p.role === role && !p.waiting && !p.done);
     const waiting = !!(p.waiting && p.role === role);
-    const ready = !!(p.started && (p.done || p.role > role || (role === 3 && waiting)));
+    const ready = !!(p.started && !p.awaitingInput && (p.done || p.role > role || (role === 3 && waiting)));
     const stage = p.workProgress?.[role];
     return {
       active, waiting, ready, done:p.done, dispatched:p.started,
@@ -385,10 +399,12 @@ export const ProjectFlow =  (() => {
   const reports = (code) =>
     cases[code].tasks.map(([metric, detail, key], i) => {
       const p = project(code);
+      if (p.awaitingInput && i === 3) return ["算前核实", "待确认识别结果", "attendance"];
+      if (p.awaitingInput && i > 0) return [...idleCards[i], roleFiles[i]];
       if (!p.started || (!p.done && i > p.role && !p.decisions?.meals))
         return [...idleCards[i], roleFiles[i]];
       if (i === 1 && rules(code).active)
-        return [rulesReady(code) ? "文档就绪" : "整理中", "薪资规则", "rules"];
+        return [rulesReady(code) ? "文档就绪" : "核对中", "薪资规则", "rules"];
       if (i >= 2 && p.role===i && p.active) {
         const stage=work(code,i);
         if (stage.total) return [i===2?"工资试算":"逐项复核","第 "+(stage.step+1)+" / "+stage.total+" 步",p.stageDoc];
@@ -429,18 +445,21 @@ export const ProjectFlow =  (() => {
     const p = project(code);
     if (!p.started) return "摸鱼中";
     if (p.dispatching) return "待接手";
+    if ((p.awaitingInput || (p.done && !p.archived)) && i === 3) return "待确认";
+    if (p.awaitingInput && i > 0) return "待接手";
     if (p.done || p.role > i) return "已核对";
     if (p.role < i) return "待接手";
-    if (i === 1 && rulesReady(code)) return "已整理";
+    if (i === 1 && rulesReady(code)) return "已核对";
     if (intake(code).paused || p.workPaused) return "已暂停";
     return p.active ? "工作中" : p.held ? "已暂停" : "待确认";
   };
   function actorState(code, i) {
     const p = project(code);
+    if ((p.awaitingInput || (p.done && !p.archived)) && i === 3) return "waiting";
     if (!p.started || p.done || p.dispatching || i !== p.role) return "idle";
     return p.waiting || intake(code).paused || p.workPaused ? "waiting" : p.active ? "working" : "idle";
   }
-  const message = (from, text) => ({ from, text });
+  const message = (from, text) => ({ from: from === "我" ? getAccount().name : from, text });
   function evidence(code) {
     const p = project(code);
     if (p.waiting) return Docs.evidence?.(issue(code)) || {key: question(code).doc,focus:issue(code)};
@@ -456,7 +475,7 @@ export const ProjectFlow =  (() => {
   function entry(code,type,from,to,work,key,extras={}) {
     const doc = Docs.list(code).find(d=>d.key===key);
     const ref = extras.issueId ? Docs.evidence?.(extras.issueId) : null;
-    return { at:Date.now(),type,from,to,work,
+    return { at:Date.now(), type, from:from === "我" ? getAccount().name : from, to, work,
       source:ref?.label || doc?.title || "", key:ref?.key || key, focus:extras.issueId || "",
       issue:"", issueId:"", decision:"", result:"", unresolved:"", ...extras,
       outstanding:extras.unresolved || "" };
@@ -464,7 +483,7 @@ export const ProjectFlow =  (() => {
   function history(code) {
     const p=project(code);
     const older = p.events.slice(0,p.legacyEventCount ?? p.events.length).map(work=>({
-      at:null, type:"历史", from:"", to:"", work:work.replace(/^(?:我|总经理)(?=\s*[·→])/,operatorName), issue:"", result:"", source:"",
+      at:null, type:"历史", from:"", to:"", work:work.replace(/^(?:我|总经理)(?=\s*[·→])/,actorName), issue:"", result:"", source:"",
       decision:"", unresolved:"", outstanding:"", focus:"", issueId:"", key:"",
     }));
     return [...older,...(p.journal || [])];
@@ -512,12 +531,69 @@ export const ProjectFlow =  (() => {
         summary,
       },
       [message("我", request), message("阿岚", summary)],
-      [operatorName + " · " + request, "阿岚 → 小文　核对 " + p.name + " 8 月资料"],
+      [getAccount().name + " · " + request, "阿岚 → 小文　核对 " + p.name + " 8 月资料"],
       [entry(code,"委托","我","阿岚","核算 "+p.name+" 8 月工资，共 "+p.count+" 人。","attendance",{result:"已接单"}),
        entry(code,"交接","阿岚","小文","请按人员编号核对 "+p.count+" 人的当期资料。","attendance",{result:"已派单"})],
     );
     notify(code, 1450);
     return true;
+  }
+  // The two human approvals are distinct from individual evidence questions.
+  // Neither has an active timer, and both persist across routes and reloads.
+  function requestInput(code) {
+    const p = project(code);
+    const summary = "我已将小文整理的 " + p.count + " 人的资料转给小审，算前核实已完成。请核对识别结果，确认后再继续。";
+    record(code, {
+      role: 3, active: false, awaitingInput: true, status: "待确认识别结果", summary,
+      docKey: "attendance", stageDoc: "attendance",
+    }, [message("阿岚", summary)], ["小文 → 阿岚　提交识别结果", "阿岚 → 小审　算前核实", "阿岚 · 请确认识别结果"], [
+      entry(code, "交接", "小文", "阿岚", "提交 " + p.count + " 人的识别结果。", "attendance"),
+      entry(code, "交接", "阿岚", "小审", "核对当月人数与识别结果。", "attendance"),
+      entry(code, "核对", "小审", "阿岚", "已核对识别结果。", "attendance"),
+      entry(code, "请示", "阿岚", sales.name, "请确认本期输入。", "attendance", { result: "等待人工确认" }),
+    ]);
+    notify(code, 0);
+  }
+  function confirmInput(code) {
+    const p = project(code);
+    if (!p?.awaitingInput || getAccount().id !== sales.id || p.active || p.waiting || p.done || p.held) return false;
+    const decision = "确认识别结果";
+    record(code, { role: 0, awaitingInput: false, inputConfirmed: true },
+      [message("我", decision)], [getAccount().name + " · " + decision], [
+        entry(code, "决策", "我", "阿岚", decision, "attendance", { decision, result: "按确认的资料继续" }),
+      ]);
+    run(code, p.phase + 1);
+    return true;
+  }
+  function archive(code) {
+    const p = project(code);
+    if (!p?.done || getAccount().id !== manager.id || p.archived || p.active || p.waiting || p.held || p.awaitingInput) return false;
+    const required = { A: ["meals"], B: ["onsite", "deferred"], C: ["unassigned", "missing"] };
+    if (!required[code]?.every(key => p.decisions[key])) return false;
+    const decision = "确认归档";
+    const summary = p.name + " 8 月试算结果及核对记录已归档。";
+    record(code, { archived: true, archivedAt: Date.now(), status: "已归档", summary },
+      [message("我", decision), message("阿岚", summary)], [getAccount().name + " · " + decision], [
+        entry(code, "归档", "我", "阿岚", "复核确认并归档", "review", { decision, result: summary }),
+      ]);
+    notify(code, 0);
+    return true;
+  }
+  // Specialists report to the secretary. Only she assigns the next task.
+  function handoff(code, from, role, status, summary, docKey) {
+    const recipient = roles[role][1];
+    const sender = from == null ? null : roles[from][1];
+    if (sender === recipient) return {
+      events: [recipient + "　" + status],
+      entries: [entry(code, "核对", recipient, "", summary, docKey, { result: status })],
+    };
+    const events = ["阿岚 → " + recipient + "　" + status];
+    const entries = [entry(code, "交接", "阿岚", recipient, summary, docKey, { result: status })];
+    if (sender) {
+      events.unshift(sender + " → 阿岚　提交核对结果");
+      entries.unshift(entry(code, "交接", sender, "阿岚", "提交核对结果。", project(code).stageDoc));
+    }
+    return { events, entries };
   }
   function prepare(code, phase) {
     const p = project(code);
@@ -530,32 +606,25 @@ export const ProjectFlow =  (() => {
         : roleFiles[role];
     const status = recheck
       ? "小文正在核对缺勤依据"
-      : roles[role][1] + ["核对资料", "正在整理薪资规则", "核算工资", "复核明细"][role];
+      : roles[role][1] + ["核对资料", "正在核对生效规则", "核算工资", "复核明细"][role];
     const exchanges = {
       A: [
         "小文正在核对 11 人的考勤、用餐明细和人员编号。",
-        "小文已核对 11 人考勤、12 笔用餐、3 笔扣款和 797 间散客房。四份资料都能用，小规正在核对 12 项模拟口径。",
-        "小规核对了岗位底薪、年休按分折算和夜餐补助。61 个夜班按每次 15 元算，质量扣款共 60 元，已交小财试算。",
-        "小财核出 11 人模拟应发 50,105 元，餐费另列。小审正在核对工资表和用餐明细。",
+        "小文已核对 11 人考勤、12 笔用餐、3 笔扣款和 797 间散客房。我已请小规核对 12 项生效口径。",
+        "小规核对了岗位底薪、年休按分折算和夜餐补助。61 个夜班按每次 15 元算，质量扣款共 60 元。我已请小财试算。",
+        "小财核出 11 人模拟应发 50,105 元，餐费另列。我请小审核对工资表和用餐明细。",
       ],
       B: [
         "小文正在核对原薪资表的 252 个工号及驻场名册。",
-        "小文把 252 名员工和 7 名驻场的名册交给小规，按城市匹配驻场月薪。",
-        "小规把 7 个城市的月薪标准交给小财。小财正在核对驻场出勤与延付依据。",
+        "我已把 252 名员工和 7 名驻场的名册转给小规，按城市匹配驻场月薪。",
+        "我已将小规核过的 7 个城市月薪标准转给小财，请他核对驻场出勤与延付依据。",
       ],
       C: ["小文正在逐张比对 14 张考勤转录和 22 人名册。"],
     };
     const summary = recheck
       ? "原图疑行已单独保留。我请小文再核对 22 人名册与考勤转录，检查有无缺项。"
       : exchanges[code][role];
-    const event =
-      role === 0
-        ? status
-        : roles[role - 1][1] +
-          " → " +
-          roles[role][1] +
-          "　" +
-          paperwork[code][role];
+    const { events, entries } = handoff(code, role <= 1 ? null : p.role, role, status, summary, docKey);
     record(
       code,
       {
@@ -571,10 +640,7 @@ export const ProjectFlow =  (() => {
         finding: null,
       },
       [message("阿岚", summary)],
-      [event],
-      [entry(code,role===0?"核对":"交接", role===0?"小文":roles[role-1][1],
-        role===0?"":roles[role][1], summary, docKey,
-        {result:recheck?"原图疑行已保留，独立检查补漏表。":status})],
+      events, entries,
     );
   }
   // Inspect the de-identified document rows only after the responsible
@@ -649,7 +715,7 @@ export const ProjectFlow =  (() => {
         },
         [message("阿岚", summary)],
         ["阿岚 · " + summary],
-        [entry(code,"暂停","阿岚","我",summary,primary(code),{issue:"资料未通过校验",result:"暂停计算",unresolved:summary})],
+        [entry(code,"暂停","阿岚",sales.name,summary,primary(code),{issue:"资料未通过校验",result:"暂停计算",unresolved:summary})],
       );
       return;
     }
@@ -673,7 +739,7 @@ export const ProjectFlow =  (() => {
       ],
       [entry(code,"核对",roles[p.role][1],"阿岚",finding.heading,docKey,
           {issueId,issue:finding.heading,result:"发现差异，暂停当前步骤"}),
-       entry(code,"请示","阿岚","我",finding.message,docKey,
+       entry(code,"请示","阿岚",sales.name,finding.message,docKey,
           {issueId,issue:finding.heading,result:"等待确认",unresolved:remaining[issueId]})],
     );
   }
@@ -681,16 +747,17 @@ export const ProjectFlow =  (() => {
     const p = project(code);
     const work = cases[code].steps[phase];
     if (!work) {
-      const result = cases[code].finish;
+      const result = cases[code].finish + "已提交审核经理" + manager.name + "复核。";
       record(
         code,
         {
           active: false,
           waiting: false,
           done: true,
+          reviewSubmittedAt: Date.now(),
           finding: null,
           role: 3,
-          status: "模拟已完成",
+          status: "待确认归档",
           summary: result,
           docKey: code === "A" ? "review" : "salary",
         },
@@ -698,18 +765,13 @@ export const ProjectFlow =  (() => {
         ["小审 → 阿岚　复核完成", "阿岚汇报 · " + result],
         [entry(code,"交接","小审","阿岚","复核 "+p.count+" 人的本期模拟结果。","review",
           {result}),
-         entry(code,"汇报","阿岚","我",p.name+" 8 月工资核算模拟结束。","salary",
+         entry(code,"汇报","阿岚",manager.name,p.name+" 8 月工资核算模拟结束。","salary",
           {result})],
       );
       return;
     }
     const [role, status, summary, docKey] = work;
-    const event =
-      (role === p.role
-        ? roles[role][1]
-        : roles[p.role][1] + " → " + roles[role][1]) +
-      "　" +
-      status;
+    const { events, entries } = handoff(code, p.role, role, status, summary, docKey);
     record(
       code,
       {
@@ -720,14 +782,12 @@ export const ProjectFlow =  (() => {
         waiting: false,
         done: false,
         role,
-        status: role === 1 ? "小规正在整理薪资规则" : status,
+        status: role === 1 ? "小规正在核对生效规则" : status,
         summary,
         docKey,
       },
       [message("阿岚", first ? "收到，" + summary : summary)],
-      [event],
-      [entry(code,role===p.role?"核对":"交接",roles[p.role][1],role===p.role?"":roles[role][1],
-          summary,docKey,{result:status})],
+      events, entries,
     );
   }
   function answer(code, raw) {
@@ -785,6 +845,12 @@ export const ProjectFlow =  (() => {
       if (/^(?:请|先)?暂停(?:一下|计算|核算|试算|复核)?$/.test(q) && pauseWork(code,p.role,true,text)) return;
       if (/^(?:请)?(?:继续|恢复)(?:计算|核算|试算|复核)?$/.test(q) && pauseWork(code,p.role,false,text)) return;
     }
+    // Text, voice and quick replies all reach the same role check. Looking
+    // at underlying evidence remains available to both accounts.
+    const blocked = waitingFor(p);
+    if (blocked && !(p.waiting && isEvidence)) return reply(blocked + "。");
+    if (p.awaitingInput && q === "确认识别结果") return confirmInput(code);
+    if (p.done && q === "确认归档" && archive(code)) return true;
     if (!p.waiting) return reply(prompt(code));
     if (isEvidence) {
       reply(item.message, { docKey: primary(code) });
@@ -799,7 +865,7 @@ export const ProjectFlow =  (() => {
       return reply(
         "已暂停。等你确认后，我会从这里继续。",
         { held: true, status: "已暂停 · " + item.heading },
-        [operatorName + " · " + text, "阿岚 · 暂停处理"],
+        [getAccount().name + " · " + text, "阿岚 · 暂停处理"],
       );
     const accepted =
       q === item.confirm.replace(/[，。！、,.!\s]/g, "") ||
@@ -810,7 +876,7 @@ export const ProjectFlow =  (() => {
       code,
       { held: false, decisions: { ...p.decisions, [key]: text } },
       [mine],
-      [operatorName + " · " + text, "阿岚 → " + roles[p.role][1] + "　" + item.transfer],
+      [getAccount().name + " · " + text, "阿岚 → " + roles[p.role][1] + "　" + item.transfer],
       [entry(code,"决策","我","阿岚",item.transfer,item.doc,
           {issueId:key,issue:item.heading,decision:text,result:item.transfer,unresolved:remaining[key]}),
        entry(code,"交接","阿岚",roles[p.role][1],item.transfer,item.doc,
@@ -867,7 +933,8 @@ export const ProjectFlow =  (() => {
         const state = intake(code);
         if (!p.active || p.waiting || p.done || state.paused || p.phase !== phase || readingRules.has(code) || p.workPaused || workReaders.has(code)) return;
         if (state.active && state.step < 4) return arrange(code, state.step + 1);
-        if (rules(code).active && !rulesReady(code)) return publishRules(code);
+        if (state.active && !p.inputConfirmed) return requestInput(code);
+        if (rules(code).active && !rulesReady(code)) return verifyRules(code);
         if (p.role>=2 && showStep(code,(p.workProgress?.[p.role]?.step ?? -1) + 1)) return;
         run(code, phase + 1);
       }, delay),
@@ -920,9 +987,13 @@ export const ProjectFlow =  (() => {
   }
   return {
     project,
-    operatorName,
+    get operatorName() { return getAccount().name; },
     actorName,
+    decisionOwner,
+    waitingFor,
     holdPreview,
+    confirmInput,
+    archive,
     answer,
     prompt,
     stepNote,

@@ -87,7 +87,7 @@ function drawHandoffs(code, stations) {
   };
   const desk = stations.map(position);
   const coordinator = position(byId("secretaryNode"));
-  const manager = position(byId("myNode"));
+  const managerNode = byId("myNode");
   const lines = [];
   function documentPacket(path,duration=1.8) {
     if(reduced.matches) return "";
@@ -95,7 +95,7 @@ function drawHandoffs(code, stations) {
       <animateMotion path="${path}" dur="${duration}s" repeatCount="indefinite" /></g>`;
   }
   function link(start, end, vertical, moving, lit, label = "") {
-    moving = moving && !p.workPaused;
+    moving = moving && !p.workPaused && !p.intakePaused && !p.held;
     const [a, b] = start,
       [x, y] = end,
       mx = (a + x) / 2,
@@ -111,26 +111,29 @@ function drawHandoffs(code, stations) {
       ? `<text x="${mx}" y="${my - 9}" text-anchor="middle">${label}</text>`
       : "";
     lines.push(
-      `<g class="${moving ? "moving" : lit ? "lit" : ""}"><path class="wire" d="${d}"/><circle cx="${x}" cy="${y}" r="2"/>${moving && !p.waiting ? documentPacket(d,1.52) : dot}${text}</g>`,
+      `<g class="${moving ? "moving" : lit ? "lit" : ""}"><path class="wire" d="${d}"/><circle cx="${x}" cy="${y}" r="2"/>${moving && p.active ? documentPacket(d,1.52) : dot}${text}</g>`,
     );
   }
-  const up = !p.active;
-  const report = (a, b, vert) =>
-    link(up ? b : a, up ? a : b, vert, !p.done && !p.held && !p.intakePaused && (p.waiting || p.dispatching || p.role===0), true);
+  // The top link represents the secretary's instructions and requests for
+  // approval. Horizontal links carry the source documents between desks.
   const centre = (r) => r.x + r.w / 2;
-  report(
-    [manager.x + manager.w, manager.y + manager.h / 2],
-    [coordinator.x, coordinator.y + coordinator.h / 2],
-    false,
-  );
   const active = desk[p.role];
-  report(
-    [centre(coordinator), coordinator.y + coordinator.h],
-    [centre(active), active.y + 4],
-    true,
-  );
-  const backwards = code === "A" && p.active && p.phase === 0;
-  const mobile = matchMedia("(max-width: 540px)").matches;
+  if (managerNode) {
+    const manager = position(managerNode);
+    link(
+      [coordinator.x, coordinator.y + coordinator.h / 2],
+      [manager.x + manager.w, manager.y + manager.h / 2],
+      false, true, true,
+    );
+  }
+  const secretary = [centre(coordinator), coordinator.y + coordinator.h];
+  const employee = [centre(active), active.y + 4];
+  link(p.active ? secretary : employee, p.active ? employee : secretary, true,
+    !!managerNode || (p.active && p.role === 0), true);
+
+  // A pre-payroll inspection also uses the auditor's desk. At that point
+  // no roster, rule or salary handoff has yet been approved.
+  const backwards = code === "A" && p.active && p.phase === 0 && p.role === 2;
   for (let i = 1; i < 4; i++) {
     const previous = desk[i - 1],
       next = desk[i];
@@ -143,8 +146,8 @@ function drawHandoffs(code, stations) {
       back ? a : b,
       false,
       p.active && (back || (!backwards && i === p.role)),
-      i <= p.role,
-      mobile ? "" : label,
+      !p.awaitingInput && i <= p.role,
+      label,
     );
   }
   // Route the evidence line underneath the desks without crossing their content.

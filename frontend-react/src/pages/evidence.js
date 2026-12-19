@@ -299,7 +299,7 @@ export function workEvidence(code, role, initialKey) {
       return;
     }
     const n=flow ? project.role : role;
-    if(n>=2 && (!flow || project.started))showSteps(n);
+    if(n>=2 && !project.awaitingInput && (!flow || project.started))showSteps(n);
     else clearSteps();
   }
   backStep.onclick=()=>{

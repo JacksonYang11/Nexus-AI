@@ -7,6 +7,7 @@ import { RawAData } from '../src/shared/raw-a-data.js'
 
 test('hash links preserve company, role zero and the active document', () => {
   for (const route of [
+    {page: 'board'}, {page: 'todos'}, {page: 'company', code: 'A'},
     {page: 'home'}, {page: 'flow', code: 'C'},
     {page: 'desk', code: 'A', role: 0, docKey: 'attendance'},
     {page: 'desk', code: 'B', role: 3, docKey: undefined},
@@ -17,9 +18,18 @@ test('hash links preserve company, role zero and the active document', () => {
   }
 })
 
-test('invalid or malformed links safely return to the office', () => {
+test('customer directory and payroll queue refresh independently of project ids', () => {
+  for (const page of ['clients', 'payroll']) {
+    const hash = '#' + page
+    assert.equal(routeURL({page}), hash)
+    assert.deepEqual(parseRoute(hash, PayrollRecords), {page})
+    assert.deepEqual(parseRoute(hash + '/A', PayrollRecords), {page:'board'})
+  }
+})
+
+test('invalid or malformed links safely return to the customer board', () => {
   for (const hash of ['', '#files/D', '#desk/A/-1', '#desk/B/4', '#desk/%E0/0', '#flow/toString', '#unknown/A']) {
-    assert.deepEqual(parseRoute(hash, PayrollRecords), {page: 'home'})
+    assert.deepEqual(parseRoute(hash, PayrollRecords), {page: 'board'})
   }
 })
 

@@ -2,6 +2,8 @@ import { memo, useLayoutEffect, useReducer, useRef, useState } from "react";
 import {
   Office, ProjectFlow, Docs, RawRecognition, EmployeeDesk, deskActors, roles, secretary,
 } from "../runtime.js";
+import { useAccount } from "../accounts.js";
+import { reviewCompany } from "../board.js";
 import Icon from "../Icon.jsx";
 import { workEvidence, deskCache } from "./evidence.js";
 import { deskOperations } from "./deskOperations.js";
@@ -9,6 +11,7 @@ import { deskOperations } from "./deskOperations.js";
 // ProjectFlow is the single owner of timers, answers and pay data. Subscribe
 // once per keyed route; react to its notifications without starting a job.
 export function useWorkroom(code, role, initialSheet) {
+  useAccount();
   const evidence = useRef(null);
   const session = useRef(null);
   const [revision, refresh] = useReducer(n => n + 1, 0);
@@ -112,7 +115,7 @@ function Timeline({ entries, source }) {
       <div className="moment"><time>{displayMoment(e.at)}</time><small>{e.type}</small></div>
       <b>{actors(e)}</b><div>{e.work}</div>
       <Detail label="问题">{e.issue !== e.work && e.issue}</Detail>
-      <Detail label={ProjectFlow.operatorName + "的决定"}>{e.decision !== e.work && e.decision}</Detail>
+      <Detail label={ProjectFlow.actorName(e.from) + "的决定"}>{e.decision !== e.work && e.decision}</Detail>
       <Detail label="处理结果">{e.result !== e.work && e.result}</Detail>
       <Detail label="仍待核实">{e.unresolved}</Detail>
       {source(e, index)}
@@ -141,7 +144,7 @@ function Review({ entries, source }) {
       return <article key={id}>
         <div className="moment"><time>{displayMoment(issue.at)}</time><small>{actors(issue)}</small></div>
         <b>{issue.issue || issue.work}</b>
-        <Detail label={ProjectFlow.operatorName + "的决定"}>{decision?.decision}</Detail>
+        <Detail label={ProjectFlow.actorName(decision?.from) + "的决定"}>{decision?.decision}</Detail>
         {decision && <time>{displayMoment(decision.at)}</time>}
         <Detail label="处理结果">{result}</Detail>
         <Detail label="仍待核实">{group.findLast(e => e.unresolved)?.unresolved}</Detail>
@@ -197,12 +200,24 @@ export function WorkBar({ code, evidence, desk = false }) {
   </>;
 }
 
-function Choices({ code, answer, evidence }) {
+function Choices({ code, answer, evidence, desk }) {
   const p = ProjectFlow.project(code);
   if (!p.started) return p.chooseProject ? <>
     <button onClick={() => answer("帮我算一下" + p.name + "的工资")}>核算{p.name}工资</button>
     <button onClick={() => answer("暂不安排")}>暂不安排</button>
   </> : null;
+  const blocked = ProjectFlow.waitingFor(p);
+  if (p.awaitingInput || (p.done && !p.archived)) return <>
+    {blocked ? desk && <small>{blocked}</small> : <>
+      <button onClick={() => answer(p.awaitingInput ? "确认识别结果" : "确认归档")}>
+        {p.awaitingInput ? "确认资料并计算" : "确认结果并归档"}
+      </button>
+      <button onClick={() => reviewCompany(code)}>{p.awaitingInput ? "核对识别结果" : "复核与归档"}</button>
+    </>}
+    <button onClick={() => p.awaitingInput ? evidence.current.reveal("attendance") : evidence.current.revealSteps(3)}>
+      {p.awaitingInput ? "查看考勤表" : "核算报告"}
+    </button>
+  </>;
   if (p.waiting) {
     const q = ProjectFlow.question(code);
     const basis = () => {
@@ -210,11 +225,11 @@ function Choices({ code, answer, evidence }) {
       evidence.current.reveal(target?.key || q.doc, target?.focus, "decision");
     };
     return <>
-      <button onClick={() => answer(q.confirm)}>{q.confirm}</button>
+      {blocked ? desk && <small>{blocked}</small> : <button onClick={() => answer(q.confirm)}>{q.confirm}</button>}
       <button onClick={basis}>查看依据</button>
       {code === "A" && q.doc === "meals" && !p.decisions?.meals &&
         <button onClick={() => RawRecognition.open({ results: true, issueCell: "G13" })}>核对凭证</button>}
-      {!p.held && <button onClick={() => answer("先暂停")}>先暂停</button>}
+      {!blocked && !p.held && <button onClick={() => answer("先暂停")}>先暂停</button>}
     </>;
   }
   return <>
@@ -239,7 +254,7 @@ export function WorkReply({ code, role, answer, evidence }) {
     answer(text);
   }
   return <>
-    <div className="work-choices"><Choices code={code} answer={answer} evidence={evidence} /></div>
+    <div className="work-choices"><Choices code={code} desk={role != null} answer={answer} evidence={evidence} /></div>
     <form id="workInput" onSubmit={submit}>
       <input type="text" aria-label="回复阿岚" autoComplete="off" maxLength={150}
         defaultValue={draft} onInput={e => saveDraft(e.currentTarget.value)}

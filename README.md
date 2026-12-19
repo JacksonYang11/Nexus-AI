@@ -57,11 +57,16 @@ flowchart TD
 
 ## 项目进度
 
-现有静态原型从数字员工办公室进入，用脱敏样本演示协作与试算。登录工作台、跨公司待办、批量算薪和真实 Agent 联动是下一阶段的开发目标。
+React 版默认从工作台进入，已可在浏览器中演示客户建档、规则提交与退回、跨公司待办、批量算薪和双账号审核。原版静态原型从数字员工办公室进入。两版都使用脱敏样本，真实账号认证、后端算薪及 Agent 联动仍待接入。
+
+React 版首次打开显示 32 家客户。其中 A、B、C 公司提供 2026 年 8 月的模拟算薪项目，其余 29 家用于客户目录和配置演示。新建客户可走完资料交接与规则审核，独立于内置试算。
 
 后续计划扩展薪资结果邮件发送、客户规则快速复用，以及财务、采购、销售和运营等更多数字员工岗位。
 
 ## 前端开发
+
+- [React 单页面应用](frontend-react/README.md) 位于 `frontend-react/`。进入该目录依次执行 `npm ci`、`npm run dev`，访问 [本地 React 版](http://127.0.0.1:18837/)。[演示与验收](frontend-react/README.md#演示与验收) 包含业务员与审核经理的交接步骤。
+- [原版静态页面](frontend/index.html) 位于 `frontend/`，仍可直接打开。两个版本可以并行预览。不同端口的浏览器存档相互独立。
 
 新增页面和组件请遵循 [Nexus-payroll 前端视觉规范](frontend/前端视觉规范.md)，按文末清单核对主题、工位流转、表单和移动端表现。
 
@@ -89,6 +94,21 @@ Nexus-AI/
 │   ├── 企业薪酬规则通用模板.md、payroll-rules.template.json  # 规则整理模板
 │   └── 黑客松选题.md        # 项目选题资料链接
 ├── backend/                 # 后端服务目录（占位，待开发）
+├── frontend-react/          # 独立 React + Vite 单页面应用
+│   ├── README.md            # 启动、深链接、构建与验收说明
+│   ├── index.html           # 单页面入口与描字矢量模板
+│   ├── package.json、package-lock.json、vite.config.js
+│   ├── public/              # 品牌与站点图标
+│   ├── src/
+│   │   ├── main.jsx、App.jsx、Album.jsx、Icon.jsx  # React 入口、导航与工牌
+│   │   ├── routes.js、intent.js、runtime.js  # 路由、委托识别与共享接口
+│   │   ├── board.js、boardState.js、insights.js  # 客户档案、看板与项目进度
+│   │   ├── accounts.js      # 本地演示账号、偏好与审核通知
+│   │   ├── pages/           # 客户看板、公司详情、建档与算薪工位、协作流转和文件柜
+│   │   ├── shared/          # 项目状态、业务组件与脱敏演示样本
+│   │   ├── portraits/       # 人物纹理
+│   │   └── styles/          # 主题、页面和组件样式
+│   └── tests/               # Node 单元与样本测试
 ├── frontend/                # 本地静态原型，直接打开 index.html 预览
 │   ├── index.html           # 事务所首页和全局导航
 │   ├── theme.css            # 全局颜色、字体、交互控件及工位外观

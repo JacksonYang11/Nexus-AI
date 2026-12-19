@@ -1,0 +1,91 @@
+/* Keep the number trails in the negative space around each portrait. */
+#officeHome .portrait-numbers {
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  user-select:none;
+  font:400 clamp(8px,.6vw,10px)/1.4 ui-monospace,Menlo,monospace;
+  color:#d4e7ae;
+  mask-image:linear-gradient(transparent,#000 19%,#000b 40%,transparent 70%);
+}
+#officeHome .portrait-numbers > span {
+  display:grid;
+  grid-template-columns:repeat(var(--tracks,12),1fr);
+  position:absolute;
+  inset:0 0 auto;
+  text-align:center;
+  white-space:pre;
+  animation:portrait-rise 39s linear var(--delay) infinite;
+}
+#officeHome .portrait-numbers > span + span {
+  color:#becabb;
+  animation-direction:reverse;
+  animation-duration:61s;
+  margin-left:calc(100% / var(--tracks,12));
+  margin-right:calc(-100% / var(--tracks,12));
+}
+#officeHome .portrait-numbers span span::before {content:attr(data-run)}
+#officeHome .portrait-numbers span span:nth-child(1) {grid-column:1;opacity:.34}
+#officeHome .portrait-numbers span span:nth-child(2) {grid-column:3;opacity:.48}
+#officeHome .portrait-numbers span span:nth-child(3) {grid-column:-4;opacity:.23}
+#officeHome .portrait-numbers span span:nth-child(4) {grid-column:-2;opacity:.41}
+#officeHome .portrait-numbers > span + span span:nth-child(2) {opacity:.27}
+#officeHome .host-portrait .portrait-numbers {
+  inset:12% 8% 0 4%;
+  font-size:clamp(9px,.74vw,12px);
+  mask-image:linear-gradient(transparent,#000 24%,#000c 50%,transparent 87%);
+}
+#officeHome .host-portrait .portrait-numbers > span {animation-duration:73s}
+#officeHome .host-portrait .portrait-numbers > span + span {animation-duration:107s}
+#officeHome .station .staff-face .art {
+  mask-image:linear-gradient(90deg,transparent 11%,black 23%,black 77%,transparent 89%);
+}
+#officeHome .station:has(.portrait-numbers)::before,
+#officeHome .secretary:has(.portrait-numbers)::before {opacity:.25}
+
+@keyframes portrait-rise {to {transform:translateY(-50%)}}
+@media (min-width:1200px) {
+  #officeHome .station .portrait-numbers {--tracks:14}
+}
+@media (max-width:590px) {
+  #officeHome .station .portrait-numbers {font-size:7px}
+  #officeHome .station .portrait-numbers span span:nth-child(3),
+  #officeHome .station .portrait-numbers > span + span span:nth-child(2) {display:none}
+  #officeHome .station .staff-face .art {
+    mask-image:linear-gradient(90deg,transparent 15%,black 26%,black 74%,transparent 85%);
+  }
+  #officeHome .host-portrait .portrait-numbers {inset:24% 15% 0 0}
+}
+@media (prefers-reduced-motion:reduce) {
+  #officeHome .portrait-numbers > span {animation:none}
+}
+
+/* Keep customer onboarding in the title row. The three batches keep their slots. */
+#officeHome .projects-title:has(.setup-picker) {min-width:0;flex-wrap:wrap}
+#officeHome .setup-picker {
+  display:flex;align-items:center;gap:clamp(6px,.7vw,12px);
+  flex:0 0 100%;min-width:0;padding:9px 10px 9px 14px;
+  background:#b5d49810;border-radius:16px;box-shadow:var(--nx-edge);
+}
+#officeHome .setup-picker select {
+  flex:1;min-width:0;max-width:100%;text-overflow:ellipsis;
+  font:500 14px var(--nx-font);color:var(--nx-text);
+  color-scheme:dark;background:transparent;border:none;cursor:pointer;
+}
+#officeHome .setup-picker span {color:var(--nx-muted);font-size:12px}
+#officeHome .setup-picker button {
+  border-radius:10px;background:var(--nx-control);font-size:12px;
+  padding:8px 10px;white-space:nowrap;
+}
+#officeHome .setup-picker button:last-child {background:#c9d99620;color:var(--nx-lime)}
+#officeHome .setup-picker button:hover {background:#c9d99633}
+#officeHome .setup-name {
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;
+}
+@media(max-width:480px),(min-width:901px) and (max-width:1100px) {
+  #officeHome .setup-picker {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px 7px}
+  #officeHome .setup-picker select {grid-column:1;grid-row:1;width:100%}
+  #officeHome .setup-picker span {grid-column:1;grid-row:2}
+  #officeHome .setup-picker button {grid-row:1/3;padding:10px 8px}
+}

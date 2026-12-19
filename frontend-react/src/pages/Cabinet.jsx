@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon.jsx";
+import { openPreview } from "../shared/file-preview.jsx";
 import { Docs, Intake, Office, RawRecognition, money, roles } from "../runtime.js";
 
 const store = "nexus:cabinet:v1";
@@ -155,6 +156,31 @@ function CompanyPicker({ code, onChoose }) {
   </>;
 }
 
+function SourceFiles({ code }) {
+  const [original, ...uploads] = Intake.files(code).filter(doc => doc.kind !== "error");
+  if (!original) return null;
+  return <section className="cab-files glass" aria-label="客户资料">
+    <h2>原表</h2>
+    <div className="cab-preview-items">
+      {original.sheets.map((sheet, index) =>
+        <button key={sheet.key} type="button" aria-haspopup="dialog"
+          title={sheet.source} onClick={() => openPreview(original, index)}>
+          <Icon name="list"/><span>{sheet.name}</span>
+        </button>)}
+    </div>
+    {uploads.length > 0 && <>
+      <h2>已上传</h2>
+      <div className="cab-preview-items">
+        {uploads.map((doc, index) =>
+          <button key={index} type="button" aria-haspopup="dialog"
+            title={doc.name} onClick={() => openPreview(doc)}>
+            <Icon name={doc.kind === "sheet" ? "list" : "folder"}/><span>{doc.name}</span>
+          </button>)}
+      </div>
+    </>}
+  </section>;
+}
+
 function OriginalEntry() {
   const slot = useRef(null);
   useLayoutEffect(() => {
@@ -278,7 +304,11 @@ export default function Cabinet({ code: initialCode, docKey }) {
   useLayoutEffect(() => {
     function update({ detail }) { if (detail.code === code) refresh(); }
     window.addEventListener("office:progress", update);
-    return () => window.removeEventListener("office:progress", update);
+    window.addEventListener("intake:files", update);
+    return () => {
+      window.removeEventListener("office:progress", update);
+      window.removeEventListener("intake:files", update);
+    };
   }, [code]);
 
   function chooseCompany(next) {
@@ -291,6 +321,7 @@ export default function Cabinet({ code: initialCode, docKey }) {
         <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> 返回</button>
         <h1>文件柜</h1><span>2026 年 8 月</span>
       </div>
+      <SourceFiles key={code} code={code}/>
       <div className="cab-body" ref={body}>
         <aside className="glass">
           <CompanyPicker code={code} onChoose={chooseCompany} />

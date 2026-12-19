@@ -1,0 +1,51 @@
+.wb-decisions {
+  padding:clamp(16px,1.5vw,24px);
+  padding-bottom:8px;
+  font:14px/1.5 var(--nx-font);
+  font-variant-numeric:tabular-nums;
+  color:var(--nx-text);
+  container:decisions / inline-size;
+}
+.wb-decisions .wd-head,.wb-decisions .wd-head button,.wb-decisions .wd-action {
+  display:flex;align-items:center;gap:8px;
+}
+.wb-decisions .wd-head {justify-content:space-between;margin-bottom:12px}
+.wb-decisions .wd-head h2 {font-size:16px;font-weight:500;margin:0}
+.wb-decisions .wd-head h2 span {color:var(--nx-red);margin-left:6px}
+.wb-decisions .wd-head button {font-size:13px;color:var(--nx-muted)}
+.wb-decisions .wd-head button:hover {color:var(--nx-lime)}
+.wb-decisions svg {width:15px;height:15px}
+.wb-decisions .wd-labels,.wb-decisions .wb-decision {
+  display:grid;grid-template-columns:minmax(0,1fr) .65fr 2fr 1.2fr 104px;
+  gap:14px;align-items:center;
+}
+.wb-decisions .wd-labels {font-size:12px;color:var(--nx-muted);padding:0 0 9px}
+.wb-decisions .wb-decision {
+  width:100%;padding:11px 0;text-align:left;
+  border-top:1px solid var(--nx-line);overflow-wrap:anywhere;
+  transition:background .18s,color .18s;
+}
+.wb-decisions .wb-decision strong {font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wb-decisions .wb-decision:hover {color:var(--nx-text);background:#ffffff04}
+.wb-decisions .wd-owner,.wb-decisions .wd-scope {color:var(--nx-muted);font-size:13px}
+.wb-decisions .wd-scope[data-issue=true] {color:var(--nx-red)}
+.wb-decisions .wd-action {
+  justify-self:end;padding:7px 12px;border-radius:11px;font-size:13px;
+  background:#c9d99612;color:var(--nx-lime);
+}
+.wb-decisions .wb-decision:hover .wd-action,.wb-decisions .wb-decision:focus-visible .wd-action {
+  background:var(--nx-lime);color:#171e12;
+}
+@container decisions (max-width:660px) {
+  .wb-decisions .wd-labels {display:none}
+  .wb-decisions .wb-decision {grid-template-columns:minmax(0,1fr) auto auto;gap:5px 9px;padding-block:14px}
+  .wb-decisions .wd-matter {grid-area:2/1/3/3;font-size:13px}
+  .wb-decisions .wd-action {grid-area:1/3/3/4;padding:8px}
+  .wb-decisions .wd-scope {grid-area:3/1/4/4}
+  .wb-decisions .wd-owner:before {content:"经办 · "}
+}
+@container decisions (max-width:305px) {
+  .wb-decisions .wb-decision {grid-template-columns:1fr auto}
+  .wb-decisions .wd-scope {grid-area:3/1}
+  .wb-decisions .wd-action {grid-area:3/2}
+}
