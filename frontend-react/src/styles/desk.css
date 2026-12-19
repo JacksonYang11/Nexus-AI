@@ -1,0 +1,408 @@
+#desk .work-columns {
+  grid-template-columns: minmax(338px, 32fr) minmax(0, 68fr);
+  gap: clamp(14px, 1.5vw, 28px);
+  height: clamp(620px, calc(100svh - var(--bar-height) - 88px), 960px);
+}
+.desk-side {
+  display: grid;
+  grid-template-rows: clamp(148px, 23svh, 265px) auto minmax(0, 1fr);
+  gap: 10px;
+  min-height: 0;
+}
+.work-profile {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  padding: 20px clamp(18px, 2vw, 34px);
+  overflow: hidden;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      ellipse at 70% 75%,
+      color-mix(in srgb, var(--tone) 15%, transparent),
+      transparent 62%
+    ),
+    var(--work-surface);
+  box-shadow: var(--work-stroke);
+}
+.work-profile:before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(#ffffff30 0.74px, transparent 1px) 0 0/16px 16px;
+  mask-image: radial-gradient(ellipse 48% 68% at 62% 52%, black, transparent);
+}
+.work-profile > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+.work-profile h1 {
+  font: 500 clamp(35px, 3.7vw, 58px)/1.45 var(--work-serif);
+  letter-spacing: 0.05em;
+}
+.work-profile small {
+  font-size: 13px;
+  color: var(--tone);
+}
+.work-profile span {
+  font-size: 14px;
+  color: #cbc9cf;
+}
+.work-profile .art {
+  position: absolute;
+  width: 69%;
+  height: 108%;
+  bottom: -6%;
+  right: 1%;
+  mask-image: linear-gradient(black 77%, transparent);
+}
+#workPeers {
+  display: flex;
+  gap: 6px;
+}
+#workPeers button {
+  padding: 9px 0;
+  flex: 1;
+  background: #ffffff07;
+  border-radius: 14px;
+  color: #dfdce2;
+  font-size: 14px;
+}
+#workPeers button:hover,
+#workPeers [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #edbc9255;
+  background: #eec89c14;
+  color: var(--work-cream);
+}
+#workPeers small {
+  color: #a5a3ae;
+  margin-left: 5px;
+  font-size: 11px;
+}
+#desk .work-discussion {
+  min-height: 0;
+  padding: clamp(13px, 1.35vw, 22px);
+  gap: 11px;
+}
+#desk .task-line b {
+  font: 500 clamp(17px, 1.3vw, 22px)/1.4 var(--work-serif);
+}
+#desk .work-discussion .work-choices button {
+  padding-inline: 10px;
+  font-size: 13px;
+}
+#desk .task-line button {
+  font-size: 12px;
+  padding-left: 4px;
+  gap: 4px;
+}
+#dialogue {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+#dialogue > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#dialogue > div + div {
+  margin-top: 10px;
+}
+#dialogue > div.outgoing {
+  align-items: flex-end;
+}
+#dialogue b {
+  font-size: 12px;
+  font-weight: 400;
+  color: #e4bb94;
+  margin-bottom: 3px;
+}
+#dialogue p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #e9e6e6;
+  border-radius: 4px 15px 15px;
+  background: #ffffff0c;
+  max-width: 95%;
+  overflow-wrap: anywhere;
+  padding: 9px 13px;
+}
+#dialogue .outgoing p {
+  background: #ffe4c524;
+  border-radius: 15px 4px 15px 15px;
+}
+#desk .desk-ask {
+  font-size: 12px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--work-cream);
+  padding: 3px 0;
+}
+#desk .desk-ask svg {
+  width: 15px;
+  height: 15px;
+}
+#desk .desk-ask:hover {
+  color: #ffeed8;
+}
+@media (max-width: 900px) {
+  #desk .work-columns {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .desk-side {
+    grid-template-rows: clamp(145px, 30vw, 210px) auto clamp(
+        356px,
+        49svh,
+        450px
+      );
+  }
+  #desk .work-discussion {
+    gap: 8px;
+  }
+}
+@media (max-width: 390px) {
+  #workPeers small {
+    display: none;
+  }
+  #desk .work-discussion .work-choices button {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  #desk .task-line b {
+    font-size: 16px;
+  }
+  #desk .work-discussion .task-line {
+    gap: 4px;
+  }
+}
+
+#roleActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  grid-row: 2;
+  padding: 12px 16px 3px;
+}
+#roleActions > span {
+  margin-left: auto;
+  font-size: 12px;
+  color: #777;
+}
+#evidence
+  #roleActions
+  :is(button:first-child:not([aria-pressed]), button[aria-pressed="true"]),
+#evidence #roleActions select {
+  color: white;
+  background: #323b40;
+}
+#evidence
+  #roleActions
+  :is(
+    button:first-child:not([aria-pressed]),
+    button[aria-pressed="true"]
+  ):hover {
+  color: white;
+  background: #59554e;
+}
+#evidence #roleActions select {
+  padding-right: 12px;
+  max-width: 100%;
+}
+#evidenceDetail {
+  grid-row: 4;
+  max-height: clamp(146px, 26svh, 260px);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 13px 18px 15px;
+  background: #ebe7df;
+  border-top: 1px solid var(--rule);
+}
+.trace-title,
+.trace-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trace-title {
+  justify-content: space-between;
+}
+.trace-title b {
+  font: 500 17px/1.45 var(--work-serif);
+  overflow-wrap: anywhere;
+}
+#evidenceDetail .trace-title button {
+  background: #00000008;
+  padding: 6px;
+  border-radius: 50%;
+  min-height: 0;
+}
+.trace-title svg {
+  width: 16px;
+  height: 16px;
+}
+.trace-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.75;
+  margin-top: 4px;
+  color: #4c4a47;
+  font-variant-numeric: tabular-nums;
+}
+.trace-links:empty {
+  display: none;
+}
+.trace-links {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+#evidenceDetail .trace-links button {
+  background: #ffffff9c;
+  color: #564128;
+  min-height: 28px;
+  padding: 4px 11px;
+  font-size: 12px;
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  #desk .task-line b {
+    font-size: 15px;
+  }
+  #desk .work-discussion .work-choices button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #desk .work-discussion .work-choices {
+    gap: 5px;
+  }
+  #workPeers small {
+    font-size: 10px;
+    margin-left: 3px;
+  }
+}
+@media (max-width: 900px) {
+  #desk .work-columns > #evidence {
+    height: max(590px, 82svh);
+  }
+  #roleActions {
+    padding: 10px 9px 3px;
+    gap: 5px;
+  }
+  #evidence #roleActions :is(button, select) {
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  #evidenceDetail {
+    padding: 9px 12px 12px;
+  }
+}
+
+.work-profile {
+  cursor: zoom-in;
+}
+.work-profile:is(:hover, :focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  outline-offset: -1px;
+}
+.work-profile[aria-expanded="true"] {
+  cursor: zoom-out;
+}
+#deskChat {
+  width: min(720px, 96vw);
+  height: min(880px, 94dvh);
+  max-width: none;
+  max-height: none;
+  overflow: auto;
+  margin: auto;
+  padding: 14px;
+  border: 1px solid #ffffff10;
+  border-radius: 26px;
+  background: #15171d;
+  color: white;
+  box-shadow: 0 20px 80px #0008;
+}
+#deskChat .desk-side {
+  height: 100%;
+  min-height: 465px;
+  grid-template-rows: clamp(105px, 20dvh, 180px) auto minmax(0, 1fr);
+}
+#deskChat .work-profile {
+  padding-left: clamp(16px, 5vw, 36px);
+}
+#deskChat .art {
+  left: 30%;
+  right: auto;
+  width: 46%;
+}
+#deskChat .work-profile h1 {
+  font-size: clamp(30px, 4.7dvh, 45px);
+}
+#deskChat #dialogue p {
+  font-size: 16px;
+  line-height: 1.7;
+}
+#foldDeskChat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  right: 26px;
+  top: 26px;
+  z-index: 2;
+  background: #ffffff10;
+  padding: 8px 12px;
+  border-radius: 22px;
+  font-size: 13px;
+  color: #f4d4b0;
+}
+#foldDeskChat svg {
+  width: 16px;
+  height: 16px;
+}
+#desk:has(#deskChat[open]) .work-columns > #evidence {
+  grid-column: -2/-1;
+}
+#desk #workLog {
+  margin-left: 0;
+}
+#desk .work-bar > #returnWork + span {
+  margin-right: auto;
+  white-space: nowrap;
+}
+@media (max-width: 550px) {
+  #desk .work-period {
+    display: none;
+  }
+  #desk .work-bar {
+    gap: 6px;
+  }
+  #desk .work-bar button {
+    padding-inline: 8px;
+  }
+  #deskChat {
+    padding: 8px;
+  }
+  #foldDeskChat {
+    top: 18px;
+    right: 16px;
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  #deskChat .art {
+    width: 52%;
+    left: 26%;
+  }
+}
+@media (max-width: 365px) {
+  #desk > .work-bar button svg {
+    display: none;
+  }
+}

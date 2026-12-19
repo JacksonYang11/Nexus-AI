@@ -1,0 +1,170 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { byId, Conversation, Docs, Office, ProjectFlow, reduced, roles } from "../runtime.js";
+import Icon from "../Icon.jsx";
+import { WorkBar, WorkReply, EvidencePane, usePortrait, useWorkroom } from "./Workspace.jsx";
+import { observeHandoffs } from "./flowLayout.js";
+
+function progressLabel(project, intake, rules, work) {
+  if (!project.started) return "待安排";
+  if (project.done) return "已向你汇报";
+  if (project.dispatching) return "派单中";
+  if (intake.active) return intake.paused ? "整理已暂停" : "整理资料 " + (intake.step + 1) + "/5";
+  if (rules.active) return rules.ready ? "文档已就绪" : "整理规则";
+  if (work?.active && work.total) {
+    if (work.paused) return "已暂停";
+    return (project.role === 2 ? "工资试算 " : "复核 ") + (work.step + 1) + "/" + work.total;
+  }
+  if (project.active) return "转交" + roles[project.role][1];
+  return project.held ? "暂缓办理" : "待你确认";
+}
+
+function SecretaryNode({ project, busy, label }) {
+  const speaking = project.waiting || project.dispatching;
+  const portrait = usePortrait(4, speaking ? "waiting" : busy ? "working" : "idle");
+  return <div id="commandLine">
+    <div id="myNode"><Icon name="person" />{ProjectFlow.operatorName}</div>
+    <div {...portrait} id="secretaryNode" data-actor="4"><b>阿岚</b><small>总秘书</small></div>
+    <small id="briefState">{label}</small>
+  </div>;
+}
+
+function Station({ project, index, summary }) {
+  const { code, role, started, done, dispatching } = project;
+  const [, name, job, tone] = roles[index];
+  const state = ProjectFlow.actorState(code, index);
+  const portrait = usePortrait(index, state);
+  const phase = !started || dispatching ? "standby"
+    : index === role && !done ? "current" : index > role ? "idle" : "finished";
+  return <button {...portrait} data-actor={index} data-phase={phase} data-state={state}
+    className="relay-station" style={{ "--tone": tone }} aria-label={name + "，" + job + "，进入工位"}
+    onClick={() => Office.desk(code, index, summary[2])}>
+    <span className="relay-station-body">
+      <b>{name}<small>{job.slice(0, 2)}</small></b>
+      <strong>{summary[0]}</strong><span>{summary[1]}</span>
+      <em>{ProjectFlow.roleState(code, index)}</em>
+    </span>
+  </button>;
+}
+
+function showIntake() {
+  const pane = byId("evidence");
+  if (pane.dataset.intake !== "open") byId("toggleIntake")?.click();
+  pane.scrollIntoView({ block: "nearest", behavior: reduced.matches ? "instant" : "smooth" });
+  pane.querySelector('[data-intake="play"]')?.focus({ preventScroll: true });
+}
+
+function HandoffNote({ project, summaries, intake, rules, work, target, evidence, reveal }) {
+  const { code, role, summary, waiting, held, done } = project;
+  const last = project.journal?.findLast(item => item.from && item.to);
+  const issue = waiting && !held && last?.type === "请示" ? last.issueId : undefined;
+  const name = roles[role][1];
+  let heading, label, title, action;
+  let glyph = "arrow";
+  if (!project.started) return <button id="handoffNote" hidden />;
+  if (intake.active) {
+    heading = "小文 · " + summaries[0][0];
+    label = summary;
+    title = "查看小文整理过程 · " + summary;
+    action = showIntake;
+  } else if (rules.active && rules.ready) {
+    heading = "查看规则文档";
+    label = title = ProjectFlow.ruleTitle(code);
+    glyph = "expand";
+    action = () => evidence.current.revealRules();
+  } else if (work && (work.active || work.waiting || done)) {
+    const stage = done ? "核算报告" : work.waiting
+      ? "查看" + (role === 3 ? "复核报告" : "工资试算")
+      : work.title;
+    heading = name + " · " + stage;
+    label = work.waiting ? target.label : summary;
+    title = summary;
+    glyph = "expand";
+    action = () => evidence.current.revealSteps(role);
+  } else {
+    const doc = Docs.list(code).find(d => d.key === target.key);
+    heading = last ? ProjectFlow.actorName(last.from) + " → " + ProjectFlow.actorName(last.to) : name;
+    label = target.label || (last?.type === "交接" ? last.source : "") || doc?.title || "工作资料";
+    title = last?.work || label;
+    action = reveal;
+  }
+  return <button id="handoffNote" data-issue={issue} title={title} onClick={action}>
+    <Icon name="list" /><strong>{heading}</strong><span>{label}</span><Icon name={glyph} />
+  </button>;
+}
+
+function Briefing({ code, room }) {
+  const { project, session, evidence } = room;
+  const latest = project.messages.at(-1);
+  const note = ProjectFlow.stepNote(code);
+  const text = note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
+  return <section id="briefing">
+    <div className="task-line">
+      <b>阿岚 <small>总秘书</small></b>
+      <button id="relatedDesk" onClick={() => Office.desk(code, project.role, ProjectFlow.primary(code))}>
+        进入{roles[project.role][1]}工位 <Icon name="arrow" />
+      </button>
+    </div>
+    <h1>{ProjectFlow.title(code)}</h1>
+    <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{text}</p>
+    <WorkReply code={code} answer={text => session.current.answer(text)} evidence={evidence} />
+  </section>;
+}
+
+export default function Flow({ code }) {
+  const [initialSheet] = useState(() => ProjectFlow.primary(code));
+  const room = useWorkroom(code, undefined, initialSheet);
+  const { project, revision, evidence } = room;
+  const { role, started, done } = project;
+  const intake = ProjectFlow.intake(code);
+  const rules = ProjectFlow.rules(code);
+  const work = role >= 2 ? ProjectFlow.work(code, role) : null;
+  const busy = project.active && !intake.paused && !work?.paused;
+  const state = !started ? "idle" : done ? "done" : busy ? "busy" : "waiting";
+  const summaries = ProjectFlow.reports(code);
+  const target = ProjectFlow.evidence(code);
+  const focus = rules.active && rules.ready ? "rules" : target.focus || (work ? "work-" + role : null);
+  const layout = useRef(null);
+  const reveal = useCallback(() => {
+    const current = ProjectFlow.evidence(code);
+    evidence.current.reveal(current.key, current.focus, "decision");
+  }, [code, evidence]);
+  useLayoutEffect(() => {
+    const onEvidence = event => { if (event.detail.code === code) reveal(); };
+    window.addEventListener("office:evidence", onEvidence);
+    layout.current = observeHandoffs(code);
+    return () => {
+      window.removeEventListener("office:evidence", onEvidence);
+      layout.current.close();
+    };
+  }, [code, reveal]);
+  useLayoutEffect(() => {
+    evidence.current.follow(target.key, target.focus);
+    layout.current.sync(focus);
+  }, [revision, target.key, target.focus, focus, evidence]);
+  useLayoutEffect(() => {
+    const panel = byId("briefing");
+    const form = byId("workInput");
+    return Conversation.bind({
+      panel, form, input: form.elements[0], reply: byId("speech"),
+      choices: panel.querySelector(".work-choices"), code, context: "project",
+    });
+  }, [code]);
+  return <section id="delivery" className="work-page"
+    data-rules={rules.active ? rules.ready ? "ready" : "draft" : ""} data-state={state}>
+    <WorkBar code={code} evidence={evidence} />
+    <div className="work-columns">
+      <div id="handoff">
+        <SecretaryNode project={project} busy={started && !done && !intake.paused && !work?.paused}
+          label={progressLabel(project, intake, rules, work)} />
+        <div id="stations">
+          {summaries.map((summary, index) =>
+            <Station key={index} index={index} project={project} summary={summary} />)}
+        </div>
+        <svg id="signals" aria-hidden="true" />
+        <HandoffNote {...{ project, summaries, intake, rules, work, target, evidence, reveal }} />
+        <Briefing code={code} room={room} />
+      </div>
+      <EvidencePane />
+    </div>
+  </section>;
+}

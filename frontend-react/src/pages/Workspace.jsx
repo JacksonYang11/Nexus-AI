@@ -1,0 +1,250 @@
+import { memo, useLayoutEffect, useReducer, useRef, useState } from "react";
+import {
+  Office, ProjectFlow, Docs, RawRecognition, EmployeeDesk, deskActors, roles, secretary,
+} from "../runtime.js";
+import Icon from "../Icon.jsx";
+import { workEvidence, deskCache } from "./evidence.js";
+import { deskOperations } from "./deskOperations.js";
+
+// ProjectFlow is the single owner of timers, answers and pay data. Subscribe
+// once per keyed route; react to its notifications without starting a job.
+export function useWorkroom(code, role, initialSheet) {
+  const evidence = useRef(null);
+  const session = useRef(null);
+  const [revision, refresh] = useReducer(n => n + 1, 0);
+  const project = ProjectFlow.project(code);
+  useLayoutEffect(() => {
+    const doc = workEvidence(code, role ?? project.role, initialSheet);
+    if (role !== undefined) deskOperations(code, role, doc);
+    const connection = ProjectFlow.connect(code, refresh);
+    evidence.current = doc;
+    session.current = connection;
+    return () => {
+      connection.close();
+      doc.close();
+      evidence.current = null;
+      session.current = null;
+    };
+  }, [code, role, initialSheet, project]);
+  return { project, revision, evidence, session };
+}
+
+// WebGL textures and the canvas are pooled per employee across the SPA.
+export function usePortrait(index, state, near = false) {
+  const host = useRef(null);
+  const actor = useRef(null);
+  useLayoutEffect(() => {
+    const [id, name] = index === 4 ? secretary : roles[index];
+    const item = EmployeeDesk.make(id, { name, state: "work" }, near);
+    actor.current = item;
+    deskActors.set(index, item);
+    if (near) {
+      host.current.append(item.el);
+      item.until = performance.now() + 750;
+    } else {
+      host.current.prepend(item.el);
+    }
+    return () => {
+      if (deskActors.get(index) === item) deskActors.delete(index);
+      item.el.remove();
+      actor.current = null;
+    };
+  }, [index, near]);
+  useLayoutEffect(() => {
+    actor.current.person.state = state === "working" ? "work" : "idle";
+    actor.current.chat = state === "waiting";
+  }, [state]);
+  return {
+    ref: host,
+    onPointerEnter: event => { if (!near) actor.current.hover = event.pointerType !== "touch"; },
+    onPointerLeave: () => { actor.current.hover = false; },
+  };
+}
+
+// Only the evidence controller writes into these host elements. Do not reset
+// filters, source navigation or reader focus when a progress update arrives.
+export const EvidencePane = memo(function EvidencePane() {
+  return <>
+    <section id="evidence" aria-label="项目文档">
+      <div className="evidence-tools">
+        <h2 id="workHeading">项目资料</h2>
+        <button id="sourceOwner" />
+        <button id="toggleRuleDocument" hidden />
+        <button id="backToSteps" hidden />
+        <button id="resumeFollow" hidden><Icon name="back" />回到当前进度</button>
+        <button id="expandSource" aria-expanded="false"><Icon name="expand" />放大</button>
+      </div>
+      <div id="roleActions" hidden />
+      <div id="sourceTable" />
+      <section id="evidenceDetail" aria-live="polite" hidden />
+      <section id="ruleDocumentPane" hidden />
+      <section id="roleStepPane" hidden />
+    </section>
+    <dialog id="sourceModal" aria-label="放大文档" />
+  </>;
+});
+
+function displayMoment(at) {
+  if (!at || !Number.isFinite(new Date(at).getTime())) return "时间未记录";
+  return new Date(at).toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+function Detail({ label, children }) {
+  return children ? <p><span>{label}</span>{children}</p> : null;
+}
+
+function actors(entry) {
+  return [entry.from, entry.to].filter(Boolean).map(ProjectFlow.actorName).join(" → ");
+}
+
+function Timeline({ entries, source }) {
+  if (!entries.length) return <p className="empty-log">暂无交接记录</p>;
+  return entries.map((e, index) => (
+    <article key={index}>
+      <div className="moment"><time>{displayMoment(e.at)}</time><small>{e.type}</small></div>
+      <b>{actors(e)}</b><div>{e.work}</div>
+      <Detail label="问题">{e.issue !== e.work && e.issue}</Detail>
+      <Detail label={ProjectFlow.operatorName + "的决定"}>{e.decision !== e.work && e.decision}</Detail>
+      <Detail label="处理结果">{e.result !== e.work && e.result}</Detail>
+      <Detail label="仍待核实">{e.unresolved}</Detail>
+      {source(e, index)}
+    </article>
+  ));
+}
+
+function Review({ entries, source }) {
+  const groups = new Map();
+  for (const [index, entry] of entries.entries()) {
+    if (!entry.issue && !entry.decision && !entry.issueId) continue;
+    const id = entry.issueId || entry.focus || entry.issue || "未决";
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push({ ...entry, index });
+  }
+  const final = entries.findLast(e => e.unresolved && !e.issueId && e.type === "汇报");
+  return <>
+    <Detail label="汇总待核">{final?.unresolved}</Detail>
+    {!groups.size && <p className="empty-log">暂无记录在案的问题</p>}
+    {[...groups].map(([id, group]) => {
+      const issue = group.find(e => e.issue) || group[0];
+      const decision = group.findLast(e => e.type === "决策" && e.decision)
+        || group.findLast(e => e.decision);
+      const result = decision?.result || group.findLast(e => e.result)?.result;
+      const origin = group.find(e => e.focus || e.key);
+      return <article key={id}>
+        <div className="moment"><time>{displayMoment(issue.at)}</time><small>{actors(issue)}</small></div>
+        <b>{issue.issue || issue.work}</b>
+        <Detail label={ProjectFlow.operatorName + "的决定"}>{decision?.decision}</Detail>
+        {decision && <time>{displayMoment(decision.at)}</time>}
+        <Detail label="处理结果">{result}</Detail>
+        <Detail label="仍待核实">{group.findLast(e => e.unresolved)?.unresolved}</Detail>
+        {origin && source(origin, origin.index)}
+      </article>;
+    })}
+  </>;
+}
+
+export function WorkBar({ code, evidence, desk = false }) {
+  const name = ProjectFlow.project(code).name;
+  const dialog = useRef(null);
+  const [tab, setTab] = useState("timeline");
+  const [open, setOpen] = useState(false);
+  const entries = open ? ProjectFlow.history(code) : [];
+  function showSource(entry) {
+    dialog.current.close();
+    const doc = evidence.current;
+    if (entry.document === "rules" && doc.revealRules()) return;
+    if (entry.document === "payroll" && doc.revealSteps(2, entry.step)) return;
+    if (entry.document === "audit" && doc.revealSteps(3, entry.step)) return;
+    doc.reveal(entry.key || Docs.evidence?.(entry.focus)?.key, entry.focus);
+  }
+  function source(entry, index) {
+    if (!entry.key && !entry.focus) return null;
+    return <button className="history-link" data-event={index} onClick={() => showSource(entry)}>
+      <Icon name="list" />{entry.source || "查看依据"}<Icon name="arrow" />
+    </button>;
+  }
+  const History = tab === "timeline" ? Timeline : Review;
+  return <>
+    <div className="work-bar">
+      <button id="returnWork" onClick={() => Office.back()}><Icon name="back" />返回</button>
+      <span>{name}<span className="work-period">　/　2026.08</span></span>
+      {desk && <button onClick={() => Office.flow(code)}>项目进度</button>}
+      <button id="workLog" onClick={() => { setOpen(true); dialog.current.showModal(); }}>
+        <Icon name="list" />交接记录
+      </button>
+    </div>
+    <dialog id="historyPanel" ref={dialog} aria-label="交接记录" onClose={() => setOpen(false)}>
+      <div className="work-bar">
+        <h2>{name} · 交接记录</h2>
+        <button aria-label="关闭交接记录" onClick={() => dialog.current.close()}><Icon name="close" /></button>
+      </div>
+      <div className="history-tabs">
+        {["timeline", "issues"].map(id =>
+          <button key={id} data-tab={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
+            {id === "timeline" ? "交接时间线" : "问题复盘"}
+          </button>)}
+      </div>
+      <div key={tab} className="history-body">{open && <History entries={entries} source={source} />}</div>
+    </dialog>
+  </>;
+}
+
+function Choices({ code, answer, evidence }) {
+  const p = ProjectFlow.project(code);
+  if (!p.started) return p.chooseProject ? <>
+    <button onClick={() => answer("帮我算一下" + p.name + "的工资")}>核算{p.name}工资</button>
+    <button onClick={() => answer("暂不安排")}>暂不安排</button>
+  </> : null;
+  if (p.waiting) {
+    const q = ProjectFlow.question(code);
+    const basis = () => {
+      const target = ProjectFlow.evidence(code);
+      evidence.current.reveal(target?.key || q.doc, target?.focus, "decision");
+    };
+    return <>
+      <button onClick={() => answer(q.confirm)}>{q.confirm}</button>
+      <button onClick={basis}>查看依据</button>
+      {code === "A" && q.doc === "meals" && !p.decisions?.meals &&
+        <button onClick={() => RawRecognition.open({ results: true, issueCell: "G13" })}>核对凭证</button>}
+      {!p.held && <button onClick={() => answer("先暂停")}>先暂停</button>}
+    </>;
+  }
+  return <>
+    <button onClick={() => evidence.current.reveal(p.done ? "salary" : ProjectFlow.primary(code))}>
+      {p.done ? "查看工资表" : "查看当前资料"}
+    </button>
+    {p.done && <button onClick={() => evidence.current.revealSteps(3)}>核算报告</button>}
+  </>;
+}
+
+export function WorkReply({ code, role, answer, evidence }) {
+  const p = ProjectFlow.project(code);
+  const [draft] = useState(() => role == null ? "" : deskCache(code, role).draft || "");
+  const saveDraft = value => { if (role != null) deskCache(code, role, { draft: value }); };
+  function submit(event) {
+    event.preventDefault();
+    const input = event.currentTarget.elements[0];
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    saveDraft("");
+    answer(text);
+  }
+  return <>
+    <div className="work-choices"><Choices code={code} answer={answer} evidence={evidence} /></div>
+    <form id="workInput" onSubmit={submit}>
+      <input type="text" aria-label="回复阿岚" autoComplete="off" maxLength={150}
+        defaultValue={draft} onInput={e => saveDraft(e.currentTarget.value)}
+        placeholder={p.started ? "回复阿岚…" : "帮我算一下" + p.name + "的工资"} />
+      <button aria-label="发送给阿岚"><Icon name="send" /></button>
+    </form>
+  </>;
+}

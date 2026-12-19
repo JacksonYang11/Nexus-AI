@@ -1,0 +1,160 @@
+/* Shared ink, typography and controls for source sheets, work steps and readers.
+   Keep the same tokens on a component when it moves into its native dialog. */
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet){
+  --doc-font:var(--nx-font,"PingFang SC","Microsoft YaHei",sans-serif);
+  --doc-mono:var(--doc-font);
+  --doc-ink:var(--nx-text,#f0f1ed);
+  --doc-muted:var(--nx-muted,#a2a7a4);
+  --doc-line:var(--nx-line,#ffffff15);
+  --doc-accent:var(--nx-lime,#c9d996);
+  --doc-red:var(--nx-red,#ff807a);
+  --doc-panel:var(--nx-panel,#1c1e1e);
+  --doc-raised:var(--nx-control,#262828);
+  --doc-active:#343a2e;
+  --doc-alert:#44282a;
+  --doc-tint:color-mix(in srgb,var(--doc-accent) 10%,transparent);
+  --doc-dark:var(--nx-bg,#101213);
+  --doc-hover:#303333;
+  color-scheme:dark;
+  font-family:var(--doc-font);
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+  -webkit-font-smoothing:antialiased;
+}
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) :is(button,select){
+  transition:background-color .16s,color .16s,border-color .16s;
+}
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) select{
+  color-scheme:dark;
+  appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b9bdba' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:calc(100% - 10px) 50%;
+  padding-right:30px;
+}
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) option {background:var(--doc-raised);color:var(--doc-ink)}
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) :is(button,select):focus-visible {
+  outline:1px solid var(--doc-accent);outline-offset:-1px;
+}
+:is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) :is(svg) {flex:none}
+:is(.au-dialog,.rd-dialog,.salary-check,#cabViewer)::backdrop {
+  background:#070809ad;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)
+}
+body:has(:is(.au-dialog,.rd-dialog,.salary-check,#cabViewer)[open]){overflow:hidden}
+.pay-doc {
+  display:flex;flex-direction:column;min-width:0;min-height:0;width:100%;height:100%;
+  container:paydoc/inline-size;padding-inline:16px;box-sizing:border-box;overflow:hidden;
+  color:var(--doc-ink);font-size:13px;font-weight:400;line-height:1.5;text-align:left;
+}
+.pay-doc :is(.pd-bar,.pd-footer){
+  display:flex;align-items:center;gap:6px;padding:11px 0;min-width:0;flex:none
+}
+.pay-doc :is(button,select){
+  display:inline-flex;justify-content:center;align-items:center;gap:5px;
+  flex:none;min-width:0;margin:0;border:1px solid transparent;border-radius:11px;
+  height:33px;padding:5px 11px;white-space:nowrap;cursor:pointer;
+  font:400 12px/1.4 var(--doc-font);color:var(--doc-ink);background-color:var(--doc-raised)
+}
+.pay-doc select:not(.pd-file){padding-right:28px}
+.pay-doc :is(button,select):hover:enabled{background-color:var(--doc-hover);color:var(--doc-ink)}
+.pay-doc button:disabled{opacity:.4;cursor:default}
+.pay-doc button[aria-pressed=true]{color:var(--doc-accent);background-color:var(--doc-tint)}
+.pay-doc button svg {width:15px;height:15px}
+.pay-doc .pd-file{
+  flex:0 1 auto;min-width:0;font-size:14px;font-weight:500;text-overflow:ellipsis;
+  background-color:transparent;padding-left:1px;padding-right:29px;margin-right:auto
+}
+.pay-doc .pd-filter{max-width:31%;text-overflow:ellipsis}
+.pay-doc .pd-origin{
+  flex:none;overflow:auto;max-height:113px;min-height:42px;margin:0 0 11px;
+  padding:5px 12px;line-height:1.65;color:var(--doc-muted);font-size:12px;
+  border-left:1px solid #ffffff38;overflow-wrap:anywhere;scrollbar-width:thin
+}
+.pay-doc .pd-origin strong{display:block;font-weight:450;color:var(--doc-ink);margin-bottom:3px}
+.pay-doc .pd-scroll{
+  position:relative;isolation:isolate;flex:1 1 auto;min-height:94px;min-width:0;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff35 transparent;
+  border-block:1px solid var(--doc-line);background:var(--doc-panel)
+}
+.pay-doc .pd-scroll:focus-visible{outline:1px solid #c9d9966b;outline-offset:-1px}
+.pay-doc table{
+  width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;
+  text-align:right;table-layout:auto;letter-spacing:0;color:var(--doc-ink);font:inherit
+}
+.pay-doc caption{
+  position:sticky;left:0;caption-side:top;box-sizing:border-box;
+  width:min(100%,99cqw);font-size:.95em;line-height:1.6;padding:.74em .65em;
+  font-weight:400;color:var(--doc-muted);text-align:left;white-space:normal;
+}
+.pay-doc :is(td,th){
+  font:inherit;text-align:right;white-space:nowrap;letter-spacing:0;
+  padding:.65em .85em;background:var(--doc-panel);border:0;
+  border-bottom:1px solid var(--doc-line)
+}
+.pay-doc .pd-sheet td {font-family:var(--doc-font);font-weight:400;font-variant-numeric:tabular-nums;}
+.pay-doc th{position:sticky;top:0;z-index:2;text-align:center;color:#bec2be;background:var(--doc-raised);font-weight:450}
+.pay-doc tr>:first-child{
+  position:sticky;left:0;z-index:1;text-align:center;color:var(--doc-muted);padding-inline:.55em
+}
+.pay-doc table.pd-sheet tr>:nth-child(2){
+  position:sticky;left:var(--pd-first);z-index:1;text-align:left;
+  border-right:1px solid var(--doc-line)
+}
+.pay-doc th:first-child,.pay-doc table.pd-sheet thead tr>:nth-child(2){z-index:3}
+.pay-doc .pd-null{color:#9ca19f}
+.pay-doc .pd-day{min-width:3em;text-align:center;padding-inline:.34em}
+.pay-doc tbody .pd-night{background:#283237;color:#c0d5dd}
+.pay-doc tbody .pd-leave{background:#353a2e;color:#e0e7bd}
+.pay-doc tbody tr:hover td{background:var(--doc-hover)}
+.pay-doc .pd-text{width:100%}
+.pay-doc .pd-text :is(th,td){text-align:left;white-space:normal;line-height:1.75}
+.pay-doc .pd-text tr>:is(:first-child,:nth-child(2)){min-width:6em}
+.pay-doc .pd-text tr>:last-child{min-width:14em}
+.pay-doc td[data-amount]{cursor:pointer;text-decoration:underline dotted #ffffff40;text-underline-offset:4px}
+.pay-doc td[data-amount]:hover{color:var(--doc-accent);text-decoration-color:currentColor}
+.pay-doc td[data-amount]:focus-visible{outline:1px solid var(--doc-accent);outline-offset:-2px}
+.pay-doc td small {font:500 .85em var(--doc-font);margin-left:.5em}
+.pay-doc tbody tr>td.pd-issue{color:var(--doc-red);background:var(--doc-alert);box-shadow:inset 0 -1px currentColor}
+.pay-doc tbody tr>td:is(.pd-decided,.pd-selected){color:var(--doc-accent);background:var(--doc-active)}
+.pay-doc tbody tr>td.pd-selected{outline:1px solid currentColor;outline-offset:-1px}
+.pay-doc tbody tr>td.pd-selected.pd-issue{color:var(--doc-red);background:var(--doc-alert)}
+.pay-doc .pd-jumps:not([hidden]),.pay-doc .pd-jumps>div:not([hidden]){
+  display:flex;align-items:center;gap:7px
+}
+.pay-doc .pd-jumps{justify-content:space-between;padding-bottom:9px;color:var(--doc-red);font-size:12px}
+.pay-doc .pd-jumps.pd-resolved{color:var(--doc-accent)}
+.pay-doc .pd-jumps .pd-location{
+  display:flex;justify-content:flex-start;gap:8px;align-items:baseline;white-space:normal;flex:1;
+  height:auto;padding:7px 10px;text-align:left;color:inherit;
+  background:color-mix(in srgb,currentColor 9%,transparent)
+}
+.pay-doc .pd-jumps .pd-location:hover{color:inherit;background:color-mix(in srgb,currentColor 14%,transparent)}
+.pay-doc .pd-location b{font-weight:500;white-space:nowrap}
+.pay-doc .pd-location span{line-height:1.55;color:var(--doc-ink)}
+.pay-doc .pd-jumps div{flex:none;white-space:nowrap;color:var(--doc-muted)}
+.pay-doc .pd-footer{font-size:12px;color:var(--doc-muted)}
+.pay-doc .pd-count{margin-right:auto;overflow-wrap:anywhere}
+.pay-doc .pd-footer button,.pay-doc .pd-jumps div button{width:29px;height:29px;border-radius:10px;padding:0}
+.pay-doc .pd-footer select{height:29px;padding-left:8px}
+.pay-doc .pd-page{min-width:32px;text-align:center;white-space:nowrap}
+.pay-doc.pd-short .pd-scroll{flex:0 1 auto;min-height:104px}
+.pay-doc.pd-short .pd-origin{max-height:144px;min-height:44px;font-size:13px}
+.pay-doc.pd-short .pd-footer:not(:has(button:enabled)) :is(.pd-page,button){display:none}
+@container paydoc (max-width:530px){
+  .pay-doc .pd-bar{gap:4px}
+  .pay-doc .pd-bar button{padding-inline:8px}
+  .pay-doc .pd-bar button span{display:none}
+  .pay-doc .pd-file{font-size:13px}
+  .pay-doc .pd-filter{max-width:32%}
+  .pay-doc .pd-footer{gap:4px;font-size:11px}
+  .pay-doc .pd-jumps:not([hidden]),.pay-doc .pd-jumps>div:not([hidden]){gap:4px}
+  .pay-doc .pd-jumps .pd-location{display:block;font-size:12px}
+  .pay-doc .pd-location b{margin-right:.5em}
+  .pay-doc table.pd-sheet tr>:nth-child(2){padding-inline:.48em}
+  .pay-doc .pd-sheet td {padding-inline:.58em}
+}
+@container paydoc (max-width:325px) {
+  .pay-doc .pd-filter{max-width:30%}
+  .pay-doc .pd-footer button{width:25px}
+}
+@media(max-width:520px){.pay-doc{padding-inline:9px}}

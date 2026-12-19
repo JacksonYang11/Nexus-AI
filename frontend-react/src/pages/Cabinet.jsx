@@ -1,0 +1,313 @@
+import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Icon from "../Icon.jsx";
+import { Docs, Intake, Office, RawRecognition, money, roles } from "../runtime.js";
+
+const store = "nexus:cabinet:v1";
+const symbols = {
+  attendance: "calendar", salary: "sum", review: "check", meals: "compare",
+  onsite: "person", deductions: "compare", rooms: "work",
+};
+
+function savedDocuments() {
+  try { return JSON.parse(sessionStorage.getItem(store)) || {}; }
+  catch { return {}; }
+}
+
+function normalize(text) {
+  return text.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+}
+
+function placeMenu(menu, toggle) {
+  const anchor = toggle.getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
+  const width = viewport?.width || innerWidth, height = viewport?.height || innerHeight;
+  const size = Math.min(width - 24, Math.max(296, anchor.width));
+  const below = top + height - anchor.bottom - 18, above = anchor.top - top - 18;
+  const upwards = below < 230 && above > below;
+  menu.style.width = size + "px";
+  menu.style.maxHeight = Math.min(390, Math.max(140, upwards ? above : below)) + "px";
+  menu.style.left = Math.min(left + width - size - 12, Math.max(left + 12, anchor.left)) + "px";
+  const y = upwards ? anchor.top - 6 - menu.offsetHeight : anchor.bottom + 6;
+  menu.style.top = Math.max(top + 8, Math.min(top + height - menu.offsetHeight - 8, y)) + "px";
+}
+
+function CompanyPicker({ code, onChoose }) {
+  const toggle = useRef(null), menu = useRef(null), input = useRef(null), list = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(null);
+  const name = Office.projects[code].name || code;
+  const companies = useMemo(() => !open ? [] : Object.entries(Office.projects).map(([id, p]) => {
+    const name = p.name || id;
+    const label = normalize(name), key = normalize(id);
+    return { id, name, showCode: label !== key && label !== key + "公司", index: label + "\n" + key };
+  }), [open]);
+  const needle = normalize(query);
+  const matches = companies.filter(p => p.index.includes(needle));
+  const selected = matches.findIndex(p => p.id === code);
+  const active = cursor ?? (needle ? 0 : Math.max(0, selected));
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const node = menu.current;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const reposition = () => placeMenu(node, toggle.current);
+    function outside(e) {
+      if (!node.contains(e.target) && !toggle.current.contains(e.target)) setOpen(false);
+    }
+    node.showPopover?.();
+    input.current.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", outside, { capture: true, signal });
+    document.addEventListener("focusin", outside, { signal });
+    for (const target of [window, window.visualViewport]) {
+      target?.addEventListener("resize", reposition, { signal, passive: true });
+      target?.addEventListener("scroll", reposition, { signal, passive: true });
+    }
+    return () => {
+      controller.abort();
+      node.hidePopover?.();
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    placeMenu(menu.current, toggle.current);
+    list.current.scrollTop = 0;
+  }, [open, query]);
+  useLayoutEffect(() => {
+    const box = list.current;
+    const item = box.children[active];
+    if (!item) return;
+    const y = item.offsetTop;
+    if (y < box.scrollTop) box.scrollTop = y;
+    else if (y + item.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = y + item.offsetHeight - box.clientHeight;
+  }, [active, query, open]);
+
+  function show() {
+    setQuery("");
+    setCursor(null);
+    setOpen(true);
+  }
+  function dismiss() {
+    setOpen(false);
+    toggle.current.focus({ preventScroll: true });
+  }
+  function choose(id) {
+    if (!Object.hasOwn(Office.projects, id)) return;
+    dismiss();
+    if (id !== code) onChoose(id);
+  }
+  function navigate(e) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      dismiss();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (matches[active]) choose(matches[active].id);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = matches.length;
+      if (n) setCursor((active + (e.key === "ArrowDown" ? 1 : -1) + n) % n);
+    }
+  }
+  return <>
+    <button type="button" ref={toggle} id="cabCompanyToggle" aria-haspopup="listbox"
+      title={name} aria-label={"选择公司，当前为" + name} aria-controls="cabCompanyList" aria-expanded={open}
+      onClick={open ? dismiss : show} onKeyDown={e => {
+        if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+          e.preventDefault();
+          if (!open) show();
+        }
+      }}>
+      <Icon name="folder" /><span>{name}</span>
+      <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+    <div ref={menu} className="cab-company-menu" popover="manual" hidden={!open} onKeyDown={navigate}>
+      <label>
+        <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" />
+        </svg>
+        <input id="cabCompanySearch" ref={input} role="combobox" aria-controls="cabCompanyList"
+          aria-expanded={open} aria-autocomplete="list" aria-label="搜索公司名称或代码"
+          aria-activedescendant={matches[active] ? "cab-option-" + active : undefined}
+          placeholder="搜索公司名称或代码" autoComplete="off" spellCheck={false}
+          value={query} onChange={e => { setQuery(e.target.value); setCursor(null); }} />
+      </label>
+      <div id="cabCompanyList" ref={list} role="listbox" aria-label="公司">
+        {matches.map(({ id, name, showCode }, i) =>
+          <div role="option" id={"cab-option-" + i} data-code={id} key={id}
+            aria-selected={id === code} title={name} data-active={active === i ? "" : undefined}
+            onMouseDown={e => e.preventDefault()} onClick={() => choose(id)}>
+            <span>{name}</span>{showCode && <small>{id}</small>}
+            <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>
+          </div>)}
+      </div>
+      <p id="cabCompanyEmpty" hidden={!!matches.length} role="status">没有匹配的公司</p>
+    </div>
+  </>;
+}
+
+function OriginalEntry() {
+  const slot = useRef(null);
+  useLayoutEffect(() => {
+    const button = Intake.originalEntry("cabinet");
+    slot.current.append(button);
+    return () => {
+      RawRecognition.close();
+      button.remove();
+    };
+  }, []);
+  return <div ref={slot} style={{ display: "contents" }} />;
+}
+
+function DocumentViewer({ code, file, body, onSelect }) {
+  const contents = useRef(null), viewer = useRef(null), zoom = useRef(null);
+  const [expanded, expand] = useState(false);
+  const [readout, setReadout] = useState("");
+  const key = file?.key, role = file?.role;
+  // The portal host moves into the native top layer. Its sheet keeps the
+  // same scroll offsets, selected cells, filters and keyboard handlers.
+  const [sheet] = useState(() => {
+    const node = document.createElement("div");
+    node.className = "cab-document glass";
+    return node;
+  });
+  useLayoutEffect(() => {
+    const dialog = viewer.current;
+    body.current.append(sheet);
+    return () => {
+      if (dialog.open) dialog.close();
+      sheet.remove();
+    };
+  }, [sheet, body]);
+
+  useLayoutEffect(() => {
+    const el = contents.current;
+    if (!el) return;
+    function cell({ detail: d }) {
+      setReadout(d.id + "　" + d.field + "　" + money(d.value) + "　·　" + d.source + " / " + d.coordinate);
+    }
+    const change = e => onSelect(e.detail.key);
+    el.addEventListener("docs:cell", cell);
+    el.addEventListener("docs:change", change);
+    return () => {
+      el.removeEventListener("docs:cell", cell);
+      el.removeEventListener("docs:change", change);
+    };
+  }, [onSelect, code, key]);
+
+  useLayoutEffect(() => {
+    setReadout("");
+    if (!key) return;
+    const el = contents.current;
+    const displayed = el.querySelector(".pay-doc")?.dataset;
+    if (displayed?.code !== code || displayed?.key !== key) Docs.mount(el, code, role, key);
+  }, [code, key, role]);
+
+  function resize(next) {
+    const scroller = contents.current.querySelector(".pd-scroll");
+    if (!scroller) return;
+    const { scrollLeft, scrollTop } = scroller;
+    if (next) {
+      viewer.current.append(sheet);
+      viewer.current.showModal();
+    } else {
+      viewer.current.close();
+      body.current.append(sheet);
+    }
+    expand(next);
+    scroller.scrollTo(scrollLeft, scrollTop);
+    zoom.current.focus({ preventScroll: true });
+  }
+  function visitOwner() {
+    if (expanded) resize(false);
+    Office.desk(code, role, key);
+  }
+  return <>
+    <dialog id="cabViewer" aria-label="展开文件" ref={viewer} onCancel={e => { e.preventDefault(); resize(false); }} />
+    {createPortal(<>
+      <div className="cab-doc-title">
+        <h2>{Office.projects[code].name}{file && " · " + file.title}</h2>
+        <button type="button" id="cabOwner" hidden={!file} onClick={visitOwner}>
+          {file && roles[role][1]}工位 <Icon name="arrow" />
+        </button>
+        <button type="button" ref={zoom} id="cabZoom" hidden={!file}
+          aria-expanded={expanded} onClick={() => resize(!expanded)}>
+          <Icon name={expanded ? "back" : "expand"} />{expanded ? "返回" : "放大"}
+        </button>
+      </div>
+      <div id="cabReadout" hidden={!readout}>
+        <span>{readout}</span>
+        <button aria-label="关闭金额依据" onClick={() => setReadout("")}><Icon name="close" /></button>
+      </div>
+      {file ? <div id="cabContents" ref={contents} /> :
+        <div id="cabContents" key="empty"><div className="cab-unavailable" role="status">
+          <Icon name="folder" />暂无资料
+        </div></div>}
+    </>, sheet)}
+  </>;
+}
+
+export default function Cabinet({ code: initialCode, docKey }) {
+  const body = useRef(null);
+  const remembered = useRef(null);
+  if (!remembered.current) remembered.current = savedDocuments();
+  const [code, setCode] = useState(initialCode);
+  const [key, select] = useState(docKey || remembered.current[initialCode]);
+  const [, refresh] = useReducer(n => n + 1, 0);
+  const docs = Docs.list(code);
+  const file = docs.find(d => d.key === key) || docs[0];
+  const current = file?.key;
+
+  useLayoutEffect(() => {
+    if (current) {
+      remembered.current[code] = current;
+      try { sessionStorage.setItem(store, JSON.stringify(remembered.current)); } catch {}
+    }
+    Office.replaceFile(code, current);
+  }, [code, current]);
+
+  useLayoutEffect(() => {
+    function update({ detail }) { if (detail.code === code) refresh(); }
+    window.addEventListener("office:progress", update);
+    return () => window.removeEventListener("office:progress", update);
+  }, [code]);
+
+  function chooseCompany(next) {
+    setCode(next);
+    select(remembered.current[next]);
+  }
+  return (
+    <section className="cabinet" aria-label="文件柜">
+      <div className="cab-top">
+        <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> 返回</button>
+        <h1>文件柜</h1><span>2026 年 8 月</span>
+      </div>
+      <div className="cab-body" ref={body}>
+        <aside className="glass">
+          <CompanyPicker code={code} onChoose={chooseCompany} />
+          {code === "A" && <OriginalEntry />}
+          <div className="cab-index">
+            {docs.map(d => <button key={d.key} type="button" data-key={d.key}
+              aria-pressed={current === d.key} onClick={() => select(d.key)}>
+              <Icon name={symbols[d.key] || "list"} />
+              <span>{d.title}<small>{d.summary}</small></span>
+            </button>)}
+          </div>
+          <button type="button" id="cabProject" disabled={!file} onClick={() => Office.flow(code)}>
+            进入项目 <Icon name="arrow" />
+          </button>
+        </aside>
+      </div>
+      <DocumentViewer code={code} file={file} body={body} onSelect={select} />
+    </section>
+  );
+}

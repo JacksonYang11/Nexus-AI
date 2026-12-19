@@ -1,0 +1,360 @@
+.salary-step {
+  --paper: var(--doc-panel);
+  --ink: var(--doc-ink);
+  --rule: var(--doc-line);
+  --pay-accent: var(--doc-accent);
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  color-scheme: dark;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.6 var(--doc-font);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  overflow: hidden;
+}
+.salary-step :is(button, select) {
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background-color: var(--doc-raised);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 6px 13px;
+  white-space: nowrap;
+}
+.salary-step button:hover:enabled {
+  background: var(--doc-hover);
+  color: var(--doc-ink);
+}
+.salary-step button:disabled {
+  color: #767c79;
+  background: none;
+  border-color: transparent;
+}
+.salary-step :is(button, select, .salary-sheet):focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: 1px;
+}
+.pay-toolbar,
+.pay-actions,
+.pay-track,
+.pay-title,
+.pay-links,
+.pay-math > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pay-toolbar,
+.pay-actions,
+.pay-summary {
+  flex: none;
+  padding: 12px 20px;
+  background: transparent;
+}
+.pay-toolbar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+}
+.pay-toolbar > span,
+.pay-summary {
+  color: var(--pay-accent);
+  font-size: 13px;
+}
+.pay-track {
+  gap: 4px;
+}
+.pay-track button {
+  display: grid;
+  place-items: center;
+  background-color: var(--doc-raised);
+  padding: 0;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.salary-step .pay-track button[aria-current="step"],
+.salary-step :is([data-pay-toggle], [data-pay-decision], [data-pay-audit]) {
+  background: var(--doc-accent);
+  color: var(--doc-dark);
+}
+.salary-step
+  :is([data-pay-toggle], [data-pay-decision], [data-pay-audit]):enabled:hover {
+  background: #dae8ab;
+  color: var(--doc-dark);
+}
+.salary-sheet {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: clamp(14px, 3.5cqw, 32px);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.pay-title,
+.pay-math > div {
+  justify-content: space-between;
+}
+.pay-title h2 {
+  font: 450 clamp(21px, 4.3cqw, 29px)/1.4 var(--doc-font);
+  letter-spacing: 0;
+  color: var(--doc-ink);
+}
+.salary-step select {
+  max-width: 55%;
+  text-overflow: ellipsis;
+  background-color: var(--doc-raised);
+  color: var(--doc-ink);
+}
+.pay-clause,
+.pay-explain {
+  font-size: 13px;
+  color: var(--doc-muted);
+  line-height: 1.65;
+  margin: 6px 0 0;
+}
+.pay-clause {
+  color: var(--doc-muted);
+}
+.pay-math {
+  margin: 16px 0 9px;
+  padding: 14px 17px;
+  background: linear-gradient(105deg,var(--doc-tint),#ffffff04);
+  color: var(--doc-ink);
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+.pay-math > span {
+  font-size: 13px;
+}
+.pay-math > div {
+  font-size: clamp(15px, 2.7cqw, 20px);
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+.pay-math strong {
+  font-size: clamp(23px, 4cqw, 31px);
+  line-height: 1.3;
+  font-weight: 500;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+}
+.pay-links {
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
+  gap: 4px 18px;
+}
+.pay-links button {
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--pay-accent);
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+.pay-links [data-pay-rules] {
+  margin-left: auto;
+}
+.pay-schedule {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.pay-schedule table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pay-schedule :is(th, td) {
+  padding: 7px 11px;
+  border-bottom: 1px solid var(--rule);
+}
+.pay-schedule th {
+  font-weight: 500;
+  color: var(--doc-muted);
+  background-color: var(--doc-raised);
+}
+.pay-schedule tr > :first-child {
+  text-align: left;
+}
+.pay-schedule tr[data-employee] {
+  cursor: pointer;
+}
+.pay-schedule tr[data-employee]:hover,
+.pay-schedule tr.selected {
+  background: var(--doc-active);
+  color: var(--doc-accent);
+}
+.pay-actions {
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+  padding-block: 9px;
+}
+.pay-actions button:nth-child(3) {
+  margin-left: auto;
+}
+.pay-summary {
+  padding-block: 10px;
+  font-weight: 500;
+  background: transparent;
+  line-height: 1.55;
+}
+.pay-days {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 4px;
+}
+.pay-days span {
+  display: grid;
+  place-items: center;
+  padding: 3px 0;
+  border-radius: 6px;
+  background-color: var(--doc-raised);
+  font-size: 13px;
+}
+.pay-days .night {
+  background: var(--doc-accent);
+  color: var(--doc-dark);
+}
+.pay-days small {
+  font-size: 10px;
+  opacity: 0.8;
+}
+.salary-check {
+  padding: 0;
+  margin: auto;
+  width: min(920px, 95vw);
+  height: min(94dvh, 1040px);
+  max-height: none;
+  max-width: none;
+  border: none;
+  border-radius: 18px;
+  background:var(--nx-panel,#1c1e1e);
+  overflow: hidden;
+}
+.salary-check::backdrop {
+  background: #101118b5;
+  backdrop-filter: blur(12px);
+}
+.salary-check .salary-sheet {
+  padding-inline: clamp(15px, 5cqw, 50px);
+}
+.salary-check .pay-schedule table {
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pay-math {
+    animation: pay-show 0.32s ease-out;
+  }
+  @keyframes pay-show {
+    from {
+      opacity: 0.35;
+      transform: translateY(5px);
+    }
+  }
+}
+@container (max-width:470px) {
+  .pay-toolbar,
+  .pay-actions,
+  .pay-summary {
+    padding: 10px 11px;
+    gap: 4px;
+  }
+  .pay-track {
+    gap: 2px;
+  }
+  .pay-track button {
+    width: 21px;
+    height: 21px;
+    font-size: 11px;
+  }
+  .salary-step :is(.pay-actions, .pay-toolbar) > button {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .pay-toolbar > span,
+  .pay-summary,
+  .pay-explain,
+  .pay-links button,
+  .pay-clause,
+  .pay-schedule table {
+    font-size: 12px;
+  }
+  .salary-step select {
+    padding: 6px 5px;
+    font-size: 12px;
+    max-width: 51%;
+  }
+  .pay-days {
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .pay-links {
+    gap: 4px 10px;
+  }
+  .pay-math {
+    padding: 10px 13px;
+  }
+  .pay-schedule :is(th, td) {
+    padding: 6px 8px;
+  }
+}
+
+.pay-wait {
+  margin: auto;
+  text-align: center;
+  max-width: 85%;
+  color: var(--doc-muted);
+}
+.pay-wait h2 {
+  font: 500 26px/1.5 var(--doc-font);
+  margin: 8px 0;
+  color: var(--doc-ink);
+}
+.pay-wait span {
+  font-size: 13px;
+  color: var(--doc-accent);
+}
+
+.salary-step button {display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.salary-step button svg {width:15px;height:15px}
+.salary-step .pay-toolbar>button {background-color:transparent}
+.salary-step .pay-track button {border-radius:9px;width:28px;height:28px;font-family:var(--doc-mono)}
+.salary-step .pay-track button[aria-current="step"]:enabled:hover {background:var(--doc-accent);color:var(--doc-dark)}
+.pay-toolbar>span {color:var(--doc-muted)}
+.pay-math>span,.pay-math>div>span,.pay-schedule td {font-family:var(--doc-font);font-weight:400;font-variant-numeric:tabular-nums}
+.pay-schedule tr.selected td {font-weight:500}
+.pay-math>div>span {font-size:clamp(14px,2.3cqw,17px)}
+.pay-math strong {color:var(--doc-accent);font-weight:400}
+.salary-step .pay-links button {color:var(--doc-ink);background:transparent;font-weight:400;min-height:26px}
+.salary-step .pay-links button:enabled:hover {color:var(--doc-accent);background:transparent}
+.pay-summary {color:var(--doc-muted);font-weight:400}
+.pay-schedule table {border-spacing:0;border-collapse:separate}
+.pay-schedule :is(th,td):first-child {position:sticky;left:0}
+.pay-schedule td:first-child {background:var(--doc-panel)}
+.pay-schedule :is(tr[data-employee]:hover,tr.selected) td:first-child {background:var(--doc-active)}
+.salary-step .salary-sheet,.pay-schedule {scrollbar-color:#ffffff36 transparent}
+.salary-check {border-radius:20px}
+.salary-check .salary-step {border-radius:20px;border:1px solid var(--doc-line)}
+@container (max-width:510px){
+  .salary-step .pay-track button {width:22px;height:24px;font-size:11px}
+  .salary-step .pay-toolbar>button {padding-inline:3px;gap:3px}
+  .pay-toolbar>span {font-size:12px;white-space:nowrap}
+  .salary-step .pay-title select {padding-right:24px}
+  .salary-step .pay-actions>button {padding:7px 9px}
+  .salary-step .pay-actions [data-pay-audit] {margin-left:auto}
+}
+@container (max-width:325px){
+ .salary-step .pay-track button {width:19px;height:22px;border-radius:7px}
+ .pay-toolbar {padding-inline:6px}
+ .pay-toolbar>button svg {display:none}
+}
+@media(max-width:650px) {
+ .salary-check{height:100dvh;width:100vw;border-radius:0}
+ .salary-check .salary-step{border-radius:0;border:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+}
