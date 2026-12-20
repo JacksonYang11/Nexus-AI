@@ -1,8 +1,13 @@
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { achievements } from "../insights.js";
-import { Office, ProjectFlow, roles, secretary, secretaryGreeting, deskTextures } from "../runtime.js";
+import { Office, ProjectFlow, roles, secretary } from "../runtime.js";
 import Icon from "../Icon.jsx";
+import lan from "../portraits/avatar-lan.png";
+import wen from "../portraits/avatar-wen.png";
+import gui from "../portraits/avatar-gui.png";
+import cai from "../portraits/avatar-cai.png";
+import shen from "../portraits/avatar-shen.png";
 import "../styles/board-art.css";
 import "../styles/achievements.css";
 
@@ -11,9 +16,11 @@ const stamp = new Intl.DateTimeFormat("zh-CN", {
   hour12: false,
 });
 
+// Match the role indices used by the workstations and the secretary.
+const avatars = [wen, gui, cai, shen, lan];
+
 function Avatar({ role }) {
-  const image = role === 4 ? secretaryGreeting : deskTextures[roles[role][0] - 1].talk;
-  return <span className="ac-avatar" data-role={role}><img alt="" src={image}/></span>;
+  return <span className="ac-avatar"><img alt="" src={avatars[role]}/></span>;
 }
 
 function Task({ person, task, go }) {

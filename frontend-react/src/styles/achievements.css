@@ -21,15 +21,9 @@
 .wb-dashboard .ac-name { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:400 }
 .wb-dashboard .ac-avatar {
   flex:none; display:block; width:34px; aspect-ratio:1; border-radius:50%; overflow:hidden;
-  background:radial-gradient(at 65% 20%,#535957,#171a1b); box-shadow:var(--nx-edge);
+  background:radial-gradient(at 65% 20%,var(--nx-control),var(--nx-bg)); box-shadow:var(--nx-edge);
 }
-.wb-dashboard .ac-avatar img {
-  width:100%; height:100%; object-fit:cover; object-position:center 15%;
-  transform:scale(2.04); transform-origin:52% 3%; filter:brightness(3.35);
-}
-.wb-dashboard .ac-avatar[data-role="4"] img { transform:scale(1.1); transform-origin:center top; filter:brightness(1.65) }
-.wb-dashboard .ac-avatar:not([data-role="4"]) { isolation:isolate; background:#1e2424 }
-.wb-dashboard .ac-avatar:not([data-role="4"]) img { mix-blend-mode:screen }
+.wb-dashboard .ac-avatar img { display:block; width:100%; height:100% }
 .wb-dashboard .ac-metric,.wb-dashboard .ac-count { font-size:12px; color:var(--nx-muted); line-height:1.4 }
 .wb-dashboard .ac-metric { margin-top:4px }
 .wb-dashboard .ac-count { display:flex; align-items:baseline; gap:7px }
