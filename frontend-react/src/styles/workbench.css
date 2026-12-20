@@ -131,7 +131,7 @@
 .wb-switch button { border-radius:8px }
 .wb-switch button[aria-pressed=true] { background:#ffffff12; color:var(--nx-text) }
 .wb-cardset { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
-.wb-client { --state:var(--nx-muted); --accent:var(--nx-lime); min-width:0; display:grid; align-items:center; transition:box-shadow .2s,background .2s }
+.wb-client { cursor:pointer; --state:var(--nx-muted); --accent:var(--nx-lime); min-width:0; display:grid; align-items:center; transition:box-shadow .2s,background .2s }
 .wb-client[data-code=B] { --accent:#b8cbd9 }
 .wb-client[data-code=C] { --accent:#d4c1b0 }
 .wb-client:is([data-phase=running],[data-phase=done]) { --state:var(--nx-lime) }
@@ -177,6 +177,10 @@
 .wb-list { overflow:auto }
 .wb-list .wb-client,.wb-columns { min-width:905px; display:grid; grid-template-columns:20px 1.3fr .95fr 1.12fr 1.28fr 192px; gap:16px; padding:16px 22px; align-items:center }
 .wb-list .wb-client { border-top:1px solid var(--nx-line) }
+[data-directory=payroll] .wb-list :is(.wb-client,.wb-columns) { grid-template-columns:20px 1.3fr .95fr 1.12fr 1.28fr; min-width:700px }
+[data-directory=payroll] .wb-columns span:last-child { justify-self:start }
+[data-directory=payroll] .wb-cardset .wb-client { grid-template-rows:auto auto auto 1fr }
+[data-directory=payroll] .wb-footer:empty { display:none }
 .wb-list .wb-company strong { font-size:15px }
 .wb-list .wb-letter { width:36px; height:36px; border-radius:10px; font-size:18px }
 .wb-columns { color:var(--nx-muted); font-size:13px }

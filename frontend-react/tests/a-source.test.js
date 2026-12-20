@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { conflicts, recordDecisions, sourceResult } from "../src/shared/a-source.js";
-import { RawAData } from "../src/shared/raw-a-data.js";
+import { RawAData,originalAddress,originalIssueValue } from "../src/shared/raw-a-data.js";
 
 const decide = (rows,method,manual) =>
   recordDecisions([],rows,method,manual,"已核实排班","办理人",42);
@@ -43,4 +43,17 @@ test("未核实、无依据或无效标记不得通过",()=>{
   const inconsistent=decide(conflicts,"table");
   inconsistent[0].mark=inconsistent[0].raw;
   assert.throws(()=>sourceResult("images",inconsistent,"办理人"));
+});
+
+test("识别摘要按原表坐标取数，影像和月表的差异格能分别定位",()=>{
+  const image = RawAData.proofs.find(item=>item.target==="attendance");
+  const table = RawAData.sheets.find(item=>item.key==="attendance");
+  for (const diff of image.comparisons.filter(item=>item.status==="diff")) {
+    assert.equal(originalAddress(image,diff.rowIndex,diff.columnIndex),diff.position);
+    const line = table.rows.findIndex(row=>row[0]===image.rows[diff.rowIndex][1]);
+    assert.equal(originalAddress(table,line,diff.columnIndex+3),diff.cell);
+  }
+  const meal = RawAData.issues.find(item=>item.target==="meals");
+  assert.equal(meal.cell,"G13");
+  assert.equal(originalIssueValue(meal),104);
 });

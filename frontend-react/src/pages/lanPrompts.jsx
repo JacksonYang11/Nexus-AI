@@ -90,7 +90,7 @@ export function flowPrompts(p,intake,work) {
     const text = (intake.paused || work?.paused ? "继续" : "暂停") + stage;
     items.push(option(text,text));
   }
-  if (p.code === "A") items.push(...aOptions(p));
+  if (p.code === "A" && !p.waiting && !p.active) items.push(...aOptions(p));
   if (p.waiting) {
     const why = {
       meals:"为什么要核对 G13？", onsite:"驻场人员缺什么依据？", review:"延付差异在哪一行？",

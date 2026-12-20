@@ -182,7 +182,7 @@
 [data-palette] #lanConversation .lan-turn.mine p,[data-palette] #dialogue .outgoing p {color:var(--nx-text)}
 
 /* Dialogs also mount outside #root. Use the same surface and action colors there. */
-:root[data-palette] :is(#historyPanel,#rawRecognition,#sourceModal,#intakeDialog,.file-preview,.sd-form-dialog,.ah-dialog,.am-dialog,.ba-dialog,.wb-modal,.cr-dialog,.pr-window) {
+:root[data-palette] :is(#historyPanel,#intakeOriginal,#sourceModal,#intakeDialog,.file-preview,.sd-form-dialog,.ah-dialog,.am-dialog,.ba-dialog,.wb-modal,.cr-dialog,.pr-window) {
   background:radial-gradient(ellipse at 0 0,var(--soft),transparent 65%),var(--nx-panel);
   color:var(--nx-text);border-color:var(--nx-line)
 }
@@ -202,7 +202,6 @@
 :root[data-palette] .file-preview :is(.fp-letters,[role=rowheader]) {background:var(--nx-control);color:var(--nx-muted)}
 :root[data-palette] .file-preview .fp-head {background:var(--active);color:var(--nx-lime)}
 :root[data-palette] .file-preview :is(.fp-logo,[aria-selected=true],footer select,button:enabled:hover),
-:root[data-palette] #officeHome .setup-picker button:is(:last-child,:hover) {background:var(--soft)}
 :root[data-palette] dialog :is(.co-btn.primary,.wb-button.wb-primary,.cr-controls button+button),
 :root[data-palette] #evidence .evidence-tools #uploadIntake {background:var(--primary);color:var(--on-primary)}
 :root[data-palette] #officeHome .task-rail .project[data-state=waiting] {--tone:var(--nx-red)}

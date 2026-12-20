@@ -1,5 +1,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
-import {Office} from "../runtime.js";
+import {Office,Docs} from "../runtime.js";
+import {useBoard} from "../board.js";
+import {monthlyView,openMonthlyView} from "../monthly-intent.js";
 import {useAccount} from "../accounts.js";
 import {dataset} from "../localData.js";
 import {Team,Agent,Message,Activity,DraftActivity,lead} from "./CompanyTeam.jsx";
@@ -37,7 +39,8 @@ function Result({row}) {
   </div>;
 }
 
-export default function RuleChat({row,compact=false,profile=false,onReplace,restore,stale=false}) {
+export default function RuleChat({row,compact=false,profile=false,onReplace,restore,stale=false,historyOnly=false,onPreview,onBusy,onRules}) {
+  const {rows}=useBoard();
   const account=useAccount(), manager=account.id==="manager";
   const {code,name,setup,ruleDraft:d,versions}=row;
   const latest=versions.at(-1);
@@ -46,7 +49,7 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
   const receipt=useRef(d?.submittedAt);
   const [fromVersion,setFromVersion]=useState(null);
   const restoreVersion=compact?restore:(!d && fromVersion!==latest?.version ? fromVersion:null);
-  const [text,edit]=useState("");
+  const [text,edit]=useState(()=>thread.composer?.at===d?.at && thread.composer?.month===row.month ? thread.composer.text:"");
   const [file,attach]=useState(null);
   const [live,setLive]=useState(null);
   const [resting,rest]=useState(false);
@@ -59,6 +62,18 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
   const suggestion=issue && demoResolution(code,issue);
   const busy=!!live;
   const canEdit=!manager&&!sent&&!stale;
+  useLayoutEffect(()=>{onPreview?.(pending?.preview);},[pending,onPreview]);
+  useLayoutEffect(()=>{onBusy?.(busy);},[busy,onBusy]);
+  // Restore an unsent message only for its own account, edition, period and draft.
+  const inputRef=useRef(null);
+  useLayoutEffect(()=>{
+    inputRef.current={id,text,month:row.month,at:d?.at};
+  },[id,text,row.month,d?.at]);
+  useLayoutEffect(()=>()=>{
+    const current=inputRef.current;
+    const saved=readThread(current.id);
+    saveThread(current.id,{...saved,composer:current.text ? current:undefined});
+  },[]);
   useLayoutEffect(()=>{
     if(receipt.current!==d?.submittedAt) {
       receipt.current=d?.submittedAt;
@@ -78,13 +93,18 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
     d&&!returned?["每月需要哪些资料？","查看计薪公式",d.validation?.ok?submitText:"重新校验"]:
     returned?["查看规则","查看试算依据"]:!latest?["根据建档资料起草"]:
     [...(code==="A"?["夜餐补助调整示例"]:[]),"查看规则",...(restoreVersion?["恢复到 V"+restoreVersion]:[])];
+  // On the company page the complete rule book is already open beside the
+  // conversation. Keep the explicit approval actions bound to their version.
+  const shortcuts=compact && !pending ? options.filter(label=>
+    [submitText,approveText,"退回修改","核实条款","重新校验","根据建档资料起草"].includes(label) ||
+    label.startsWith("恢复到 V")) : options;
   const prompt=stale?"送审版本已更新，请打开最新申请。":pending?null:
-    sent?(manager?"请核对送审版本。可以批准并发布，或说明退回原因。":"等待审核经理处理，当前版本已锁定。"):
+    sent?(manager?"请核对送审的 V"+(versions.length+1)+"。退回时请说明原因。":"等待审核经理处理，当前版本已锁定。"):
     manager?"我可以帮你查阅规则和核对记录。":returned?"请告诉我如何修订，我会重新校验。":
-    issue?"还有 "+issues.length+" 项需要你核实。\n"+issue.issue+"\n"+(suggestion||"请说明核实结果或直接修订条款。"):
+    issue?"还有 "+issues.length+" 项需要你核实。\n"+issue.issue+(compact?"":"\n"+(suggestion||"请说明核实结果或直接修订条款。")):
     d?.validation?.ok?"还有条款需要调整吗？确认整版后我会交给审核经理。":
     d?"请核对试算结果，告诉我需要修订的条款。":
-    cGate?row.batchGate.message:latest?"我已读取 V"+latest.version+"。告诉我要改哪条规则，或发来新的制度文件。":"我可以根据小文整理的公司资料起草薪资规则。";
+    cGate?row.batchGate.message:latest?"你想调整 V"+latest.version+" 的哪条规则？也可以上传新制度。":"我可以根据小文整理的公司资料起草薪资规则。";
   useLayoutEffect(()=>{
     alive.current=true;
     return ()=>{alive.current=false;};
@@ -114,7 +134,7 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
     if(lock.current || stale) return;
     transferComposer(row,Office.getSnapshot().serial,{text,file,restoreVersion});
     if(compact) Office.setup(code,1);
-    else Office.company(code,"rules",restoreVersion ? {version:restoreVersion} : undefined);
+    else Office.company(code,"rules",{collaborate:true,version:restoreVersion});
   }
   function fill(value) {
     edit(value);
@@ -129,8 +149,22 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
   }
   async function send(value) {
     const q=value.trim();
-    if(lock.current || stale || (!q&&!file)) return;
-    const order=readOrder(q);
+    if(lock.current || stale || historyOnly || (!q&&!file)) return;
+    const view=!file && monthlyView(q,code,rows);
+    if(view && !view.text && view.code===code && view.section==="rules" && onRules && !view.period) {
+      onRules();
+    } else if(view) {
+      const error=openMonthlyView(view,Office,Docs);
+      if(error) {
+        const next={...thread,turns:[...thread.turns,{mine:q,steps:[],answer:error.text}].slice(-50)};
+        saveThread(id,next);
+        update(next);
+      }
+      edit("");
+      return;
+    }
+    const order=view?"query":readOrder(q);
+    if(!view && !file && order==="query" && !pending && /试算依据|校验结果|计算校验/.test(q)) onRules?.(3);
     if(!file && order==="edit") finish(false);
     lock.current=true;
     const mine=[file?.name,q].filter(Boolean).join("\n");
@@ -147,7 +181,7 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
     let result;
     try {
       if(order==="query") await step("查找规则和依据");
-      result=await handleRuleTurn({row,account,text:q,attachment:file,pending,defaults:planFields(d||latest,row),step});
+      result=await handleRuleTurn({row,account,text:view?"查看规则":q,attachment:file,pending,defaults:planFields(d||latest,row),step});
       if(order==="publish"&&!file) finish(true);
     } catch(error) {
       result={answer:error.message,error:true,pending};
@@ -162,7 +196,6 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
     }
   }
   const introduction=thread.intake && <>
-    <Message><p>小文已整理资料，小规负责起草和核对规则。</p></Message>
     <div className="nc-mine">{name}<p>{thread.intake.files.join("、")}</p><p>{thread.intake.note}</p></div>
     <Message role={0}><p>已核对 {setup.count} 人的资料，按{setup.period}计薪。</p></Message>
     <Message role={1}><DraftActivity steps={thread.intake.steps} sent={sent}/></Message>
@@ -170,14 +203,16 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
   const dialog=<section className="nc-room" aria-label="薪资规则对话">
     <div className="nc-head">
       <h1>{compact?"小规 · 规则对话":title}<small>{compact?"":name}</small></h1>
-      {compact ? <button className="nc-back" aria-label="展开对话" disabled={busy||stale} onClick={switchView}><Icon name="expand"/></button> :
+      {compact ? <button className="nc-back" aria-label="展开对话" disabled={busy||stale||historyOnly} onClick={switchView}><Icon name="expand"/></button> :
         <button className="nc-back" disabled={busy} onClick={fromFiles ? Office.back : switchView}><Icon name="back"/>{fromFiles ? "资料视图" : "公司详情"}</button>}
     </div>
     <div className="nc-log" ref={log} role="log" aria-busy={busy}>
-      {introduction}
-      {profile && setup && <Message role={0}><p>已登记 {setup.count} 人，按{setup.period}计薪。{setup.attachments.join("、")}</p>
+      {compact && introduction ? <details className="nc-activity">
+        <summary>建档与起草记录 · {setup.count} 人</summary>{introduction}
+      </details> : introduction}
+      {profile && setup && !introduction && <Message role={0}><p>已登记 {setup.count} 人，按{setup.period}计薪。{setup.attachments.join("、")}</p>
 </Message>}
-      {latest && !d && !finished && !compact && <Message role={1}><details className="rc-base" open={!compact}>
+      {latest && !d && !finished && !compact && <Message role={1}><details className="rc-base" open={!thread.turns.length}>
         <summary>当前规则 · V{latest.version}</summary><p>{latest.summary}</p></details></Message>}
       {thread.turns.map((t,i)=><div key={i}><div className="nc-mine">{t.mine}</div>
         <Message role={1}>{t.steps.length>0 && <Activity steps={t.steps}/>}<p className={t.error?"rc-issue":""}>{t.answer}</p></Message></div>)}
@@ -186,20 +221,21 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
           {d && <Message role={1}>
             {returned && <p className="rc-issue">{d.reviewer} 已退回 · {d.reason}</p>}
             {d.stage==="edit" && d.returns?.length>0 && <p>上次退回 · {d.returns.at(-1).reason}</p>}
-            {(compact && !latest) || (turn && !turn.error && !returned && !sent && !pending && readOrder(turn.mine)==="query") ?
-              <details><summary>查看当前规则 · V{versions.length+1}</summary><Result row={row}/></details> : <Result row={row}/>}
+            {compact || (turn && !turn.error && !returned && !sent && !pending && readOrder(turn.mine)==="query") ?
+              <details key={d.at}><summary>{sent?"送审版":"草案"} V{versions.length+1} · {d.effectiveDate} 起生效</summary><Result row={row}/></details> : <Result row={row}/>}
           </Message>}
           {prompt && !finished && !busy && <Message role={sent&&!manager?lead:1}><p>{prompt}</p></Message>}
         </>}
     </div>
-    {stale?<button className="nc-primary" onClick={()=>Office.company(code,"rules")}>查看最新申请</button>:
+    {stale?<button className="nc-primary" onClick={()=>Office.company(code,"rules",{collaborate:true})}>查看最新申请</button>:
+      historyOnly?<button className="nc-primary" onClick={()=>onRules()}>返回当前申请</button>:
       <form className="nc-reply" onSubmit={e=>{e.preventDefault();send(text);}}
         onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(canEdit&&!busy)attach(e.dataTransfer.files[0]||null);}}>
-        <div className="nc-options">
+        {(shortcuts.length>0 || (profile && canEdit)) && <div className="nc-options">
           {profile && canEdit && <button type="button" disabled={busy} onClick={onReplace}>发送新版公司资料</button>}
-          {options.map(label=><button type="button" key={label} disabled={busy||!!text.trim()||!!file}
+          {shortcuts.map(label=><button type="button" key={label} disabled={busy||!!text.trim()||!!file}
             data-action={label===confirm} onClick={()=>option(label)}>{label}</button>)}
-        </div>
+        </div>}
         {file && <button type="button" onClick={()=>attach(null)}>{file.name}<Icon name="close"/></button>}
         <div className="nc-input">
           {canEdit && <><input hidden ref={picker} type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.md,.docx"
@@ -212,7 +248,10 @@ export default function RuleChat({row,compact=false,profile=false,onReplace,rest
         </div>
       </form>}
   </section>;
-  if(compact) return <div className="nc-page rc-compact">{dialog}</div>;
+  if(compact) return <div className="nc-page rc-compact">
+    <Agent key={role} role={role} state={state} status={status}/>
+    {dialog}
+  </div>;
   return <section className="nc-page">
     <div className="nc-stage">
       <Team joined={2} role={role} state={state} enabled={false} files={setup?.attachments||[]} staffCount={row.count}

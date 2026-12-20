@@ -201,7 +201,7 @@ export function RuleRecord({ data, review = false }) {
         <Sources data={r}/>
       </details>)}
     </details>}
-    <details className="rule-review-fold" open={review && !data.approvedAt}><summary>{ui("条款核对与变更记录 ·")} {ui(data.items.length)} {ui("项")}</summary>
+    <details className="rule-review-fold" open={review && data.items.some(item=>item.status!=="confirmed")}><summary>{ui("条款核对与变更记录 ·")} {ui(data.items.length)} {ui("项")}</summary>
       <RuleItems data={data}/>
     </details>
     <Trial result={data.validation}/>

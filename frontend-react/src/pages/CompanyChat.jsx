@@ -11,8 +11,8 @@ import Icon from "../Icon.jsx";
 const extensions=".xls,.xlsx,.csv,.tsv,.txt,.md,.docx";
 const pause=(duration=950)=>new Promise(resolve=>setTimeout(resolve,duration));
 const greetings={
-  [lead]:"我负责协调建档。小文核对员工和岗位，小规整理计薪规则，最后由你确认送审。",
-  0:"把员工表、岗位工资和薪资制度一起发给我。我会按工号核对人数，再匹配岗位工资。",
+  [lead]:"资料确认后，我会请小规起草规则，交给你核对。",
+  0:"请把员工表、岗位工资表和薪资制度一起发给我。",
   1:"我会根据薪资制度整理计薪方式、适用范围和生效日期。资料里没写的内容，可以在下方补充。",
 };
 
@@ -63,7 +63,6 @@ export default function CompanyChat({row,request=""}) {
   const registeredName=useRef(row?.name);
   const [joined,setJoined]=useState(0);
   const [speaker,setSpeaker]=useState(team[0]);
-  const [turns,setTurns]=useState([]);
   const [resting,rest]=useState(false);
   const editing=phase==="input";
   const dispatching=editing && joined<2;
@@ -85,14 +84,14 @@ export default function CompanyChat({row,request=""}) {
     if(busy || dispatching) return;
     const timer=setTimeout(()=>rest(true),6500);
     return ()=>clearTimeout(timer);
-  },[busy,dispatching,phase,role,turns,error]);
+  },[busy,dispatching,phase,role,error]);
   useLayoutEffect(()=>{
     log.current.scrollTop=log.current.scrollHeight;
-  },[phase,progress,work,error,turns,joined,pending,files]);
+  },[phase,progress,work,error,role,joined,pending,files]);
   function choose(id) {
     if(!editing || dispatching || (role===id && !resting)) return;
     setSpeaker(id);
-    setTurns(prev=>[...prev,id]);
+    rest(false);
   }
 
   function add(list) {
@@ -111,8 +110,11 @@ export default function CompanyChat({row,request=""}) {
     lock.current=true;
     try {
       const response=await fetch("./onboarding-example.xlsx");
-      if (!response.ok || !response.headers.get("content-type")?.includes("spreadsheet")) throw Error("无法读取示例，请从新建公司上传测试文件夹选择 Excel。");
-      const file=new File([await response.blob()],"云杉设计有限公司-建档资料.xlsx");
+      const bytes=new Uint8Array(await response.arrayBuffer());
+      // A static host may serve an XLSX without a MIME type or return an HTML fallback.
+      if (!response.ok || ![0x50,0x4b,0x03,0x04].every((v,i)=>bytes[i]===v))
+        throw Error("无法读取示例，请从新建公司上传测试文件夹选择 Excel。");
+      const file=new File([bytes],"建档资料.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
       let title="云杉设计有限公司",i=1;
       while(rows.some(r=>r.name===title)) title="云杉设计 "+(++i)+" 公司";
       if(!knownName) setText(current=>current.trim() ? current : title);
@@ -187,7 +189,7 @@ export default function CompanyChat({row,request=""}) {
       const draft=await saveRuleDraft(code,summary,source,"edit",origin,plan);
       const checked=await runRuleValidation(code,{...origin,draftAt:draft.at});
       saveIntake(code,saved,checked,note);
-      if(alive.current) Office.setup(code,1,"resume");
+      if(alive.current) Office.company(code,"rules",{collaborate:true});
     } catch(err) {
       setStaffCount(0);
       setSpeaker(owner);
@@ -207,9 +209,12 @@ export default function CompanyChat({row,request=""}) {
         <button className="nc-back" onClick={Office.getSnapshot().zoomParent === "materials" ? Office.back : Office.clients}><Icon name="back"/>客户中心</button>
       </div>
       <div className="nc-log" ref={log} role="log">
-        <Message><p>我来安排建档。小文负责整理资料，小规接手起草薪资规则。</p></Message>
-        {joined===2 && <Message role={0}><p>{row?.setup ? "请发送完整资料包。这会更新公司档案并重新起草规则，已发布版本会保留。" : row ? "请把员工表、岗位工资表和薪资制度一起发给我。" : "请把公司全称、员工表、岗位工资表和薪资制度一起发给我。"}</p></Message>}
-        {turns.map((id,i)=><Message key={i} role={id}><p>{greetings[id]}</p></Message>)}
+        <Message><p>我请小文核对资料，再交给小规起草薪资规则。</p></Message>
+        {editing && !dispatching && !pending && <Message key={role} role={role}>
+          <p>{role!==0 ? greetings[role] : row?.setup ?
+            "请发送完整资料包。更新档案后将重新起草规则，已发布版本会保留。" :
+            row ? greetings[0] : "请把公司全称、员工表、岗位工资表和薪资制度一起发给我。"}</p>
+        </Message>}
         {editing && pending && <>
           <div className="nc-mine"><b>{pending.name}</b>{pending.note && <p>{pending.note}</p>}
             <button className="nc-edit-message" onClick={()=>{
@@ -219,18 +224,18 @@ export default function CompanyChat({row,request=""}) {
               composer.current.focus();
             }}>重新编辑</button>
           </div>
-          <Message role={0}><p>收到，请把资料发给我，我会先核对员工和岗位。</p></Message>
+          <Message key={role} role={role}><p>{role===0 ? "已记下公司信息。"+greetings[0] : greetings[role]}</p></Message>
         </>}
         {error && <Message role={dispatching?0:role}><p className="nc-error" role="alert">{error}</p></Message>}
         {!editing && <div className="nc-mine"><b>{name}</b><p>{files.map(f=>f.name).join("、")}</p>{note && <p>{note}</p>}</div>}
         {!editing && <Message role={0}>
           <Activity active={phase==="read"} steps={progress} task={["正在读取资料…","正在核对员工编号…","正在匹配岗位和工资…","正在整理交接资料…"][progress.length]}/>
           {transferring && <p>资料已整理好。</p>}
-          {phase!=="read" && !transferring && <p>{progress[1]}</p>}
+
         </Message>}
         {phase==="rules" && <Message role={1}><DraftActivity active steps={work}/></Message>}
       </div>
-      {editing ? <form className="nc-form" data-drag={drag} onSubmit={start}
+      {editing && <form className="nc-form" data-drag={drag} onSubmit={start}
         onDragOver={e=>{e.preventDefault();setDrag(true);}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget))setDrag(false);}}
         onDrop={e=>{e.preventDefault();setDrag(false);add(e.dataTransfer.files);}}>
         <input hidden multiple ref={picker} type="file" accept={extensions} onChange={e=>{add(e.target.files);e.target.value="";}}/>
@@ -239,7 +244,7 @@ export default function CompanyChat({row,request=""}) {
           <button type="button" aria-label={"移除 "+f.name} onClick={()=>{setFiles(files.filter(v=>v!==f));fail("");}}><Icon name="close"/></button>
         </div>)}</div>}
         <textarea rows={2} ref={composer} value={text} aria-label="给小文发消息"
-          placeholder={knownName?"补充计薪标准、适用范围或生效日期（选填）":"告诉小文公司全称，换行可补充计薪要求"}
+          placeholder={knownName?"补充计薪要求（选填）":"公司全称和计薪要求"}
           onChange={e=>{setText(e.target.value);fail("");}}
           onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}/>
         <div className="nc-tools">
@@ -248,7 +253,7 @@ export default function CompanyChat({row,request=""}) {
           {!row && !files.length && <button type="button" onClick={example}>使用示例资料</button>}
           <button className="nc-primary" disabled={!text.trim() && !files.length} aria-label="发送给小文"><Icon name="send"/></button>
         </div>
-      </form> : <div className="nc-actions"><span role="status" className="nc-status">{name} · {files.length} 份资料</span></div>}
+      </form>}
     </section>
   </section>;
 }

@@ -223,7 +223,7 @@ export default function AccountMenu({accountHost}) {
     mark([item]);
     dismiss();
     if (item.period) setMonth(item.period);
-    Office.company(item.code, item.destination, item.focus);
+    Office.company(item.code, item.destination, item.completed ? item.focus : {...item.focus,collaborate:true});
   }
 
   const trigger = <button className="am-account" type="button" aria-haspopup="dialog"

@@ -12,7 +12,7 @@ function setMonth(next) {
 }
 export function reviewCompany(code) {
   setMonth(Office.projects[code]?.period || DEMO_MONTH);
-  Office.company(code);
+  Office.company(code,"payroll",{collaborate:true});
 }
 
 async function load() {

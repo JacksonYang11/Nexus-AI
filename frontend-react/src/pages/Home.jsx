@@ -1,3 +1,4 @@
+import { monthlyView, openMonthlyView } from "../monthly-intent.js";
 import { onboardingTeam } from "./company-intake.js";
 import { useText } from "./Appearance.jsx";
 import { homePrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
@@ -121,7 +122,7 @@ function Station({ index, task, connected, highlight, reset, client }) {
       onClick={() => {
         if(setup) return index===1 ? openRules(client) : Office.setup(client.code,index);
         const item=task.task;
-        if(item && !item.project) return item.edition ? openRules(item.row) : Office.company(item.code,"payroll");
+        if(item && !item.project) return item.edition ? openRules(item.row) : Office.company(item.code,"payroll",{collaborate:true});
         if(item) Office.changePeriod(item.period);
         Office.desk(task.code,index);
       }}>
@@ -283,7 +284,7 @@ function ProjectCard({task,offset,folded,expand}) {
     Office.changePeriod(period);
     if(done) return Office.company(row.code,"history");
     if(p) return Office.flow(p.code);
-    Office.company(row.code,"payroll");
+    Office.company(row.code,"payroll",{collaborate:true});
   }
   return <article data-task={task.id} data-code={row.code} data-state={status} data-rule={edition ? row.ruleDraft?.stage : undefined}
     style={{"--slot":offset,"--depth":Math.abs(offset)}} data-side={offset<0?"above":"below"}
@@ -304,10 +305,13 @@ function ProjectCard({task,offset,folded,expand}) {
         {relay && <RuleRelay row={row}/>}
         {!done&&<span className="project-meter" aria-label={ui(stage)}>{steps.map((label,i)=>
           <i key={label} title={ui(label)} className={i<index?"past":i===index?"now":""}/>)}</span>}
+        {!done && !p && <span className="source" title={ui(detail)}>
+          {action && <span>{ui(action)}</span>}<small>{ui(detail)}</small>
+        </span>}
     </button>
-    {!done&&<button className="source" title={ui(detail)} onClick={()=>{
-      if(p?.awaitingSource && getAccount().id==="sales") {Office.changePeriod(period);ProjectFlow.resumeSource();}
-      else if(p && status==="waiting") {Office.changePeriod(period);Office.company(row.code,"payroll");}
+    {!done&&p&&<button className="source" title={ui(detail)} onClick={()=>{
+      if(p?.awaitingSource && getAccount().id==="sales") {Office.changePeriod(period);Office.company(row.code,"payroll",{resumeSource:true});}
+      else if(p && status==="waiting") {Office.changePeriod(period);Office.company(row.code,"payroll",{collaborate:true});}
       else if(file) { Office.changePeriod(period); Office.files(row.code,file.key); }
       else visit();
     }}><Icon name={file?"folder":"list"}/><span>{ui(action||file?.title||"查看进度")}</span><small>{ui(detail)}</small></button>}
@@ -401,6 +405,8 @@ function respond(q, active, previous, client, rows) {
   const context = Office.intent(q);
   const requested = rows.find(row => q === "查看" + row.name + "的规则审核记录");
   if (requested) return openRules(requested);
+  const view = monthlyView(q,client?.code || active,rows);
+  if (view) return openMonthlyView(view,Office,Docs);
   const all = !context.codes.length && /名下|三家|全部公司|所有公司|批量/.test(q);
   const group = all ? ["A","B","C"] : context.codes;
   if (!context.denied && !context.dateMismatch && !client && (group.length > 1 || /批量/.test(q))) {
@@ -635,10 +641,10 @@ function Secretary({ project, client, rows, spotlight }) {
       </div>
       {prompts.bar}
       <form id="consult" ref={form} onSubmit={submit}>
-        <button type="button" id="browse" aria-label={ui(client ? "查看公司资料" : "查看该公司的文件")}
+        {client && <button type="button" id="browse" aria-label={ui("查看公司资料")}
           onClick={() => Office.materials(code)}>
           <Icon name="folder" />
-        </button>
+        </button>}
         <input id="request" ref={input} hidden autoComplete="off" maxLength={180} />
         <button className="lan-inbox" type="button" aria-haspopup="dialog">
           {unread > 0 ? <><b>{unread}</b>{ui("条未读消息")}</> : ui("与阿岚对话")}
@@ -653,26 +659,6 @@ function setupStage(row) {
   return row.rule === "已发布" ? "规则已发布" : row.rule;
 }
 
-function SetupPicker({ clients, client, select, open }) {
-  const ui = useText();
-  const pending = open.filter(task=>task.edition && task.row.setup).map(task=>task.row);
-  return <div className="setup-picker glass" aria-label={ui("客户建档")}>
-    <select aria-label={ui("切换建档公司")} value={client?.code || ""} title={ui(client?.name)}
-      onChange={event => select(event.target.value)}>
-      <option value="">{ui(client ? "返回当期算薪" : "客户建档 · " + clients.length + " 家")}</option>
-      {clients.map(row => <option key={row.code} value={row.code}>{ui(row.name)}</option>)}
-    </select>
-    {client ? <>
-      <span>{setupStage(client)}</span>
-      <button onClick={() => Office.setup(client.code, 0)}>{ui("小文 · 资料")}</button>
-      <button onClick={() => openRules(client)}>{ui("小规 · 规则")}</button>
-    </> : <>
-      {pending.length>0 && <span>{ui(pending.length + " 家待处理")}</span>}
-      <button onClick={() => select((pending[0] || clients[0]).code)}>{ui(pending.length ? "继续建档" : "查看档案")}</button>
-    </>}
-  </div>;
-}
-
 export default function Home({ code, sourceCode }) {
   const ui = useText();
   const [highlighted, highlight] = useState(null);
@@ -680,15 +666,7 @@ export default function Home({ code, sourceCode }) {
   const [pausedRotation,pause] = useState(false);
   const [,refresh]=useState(0);
   const { rows } = useBoard();
-  const clients = rows.filter(row => row.setup);
-  const [profile, setProfile] = useState(() => history.state?.setupClient ?? sourceCode);
-  const client = clients.find(row => row.code === profile);
-  function select(next) {
-    // Remember the selection only for this history entry when a desk opens.
-    history.replaceState({ ...history.state, setupClient: next }, "");
-    setProfile(next);
-  }
-
+  const client = rows.find(row => row.setup && row.code === sourceCode);
   const projects=[Office.projectAt("2026-08"),Office.projectAt("2026-09"),Office.projects.B,Office.projects.C];
   const tasks=officeTasks(rows,projects);
   const open=tasks.filter(item=>item.status!=="done");
@@ -731,7 +709,7 @@ export default function Home({ code, sourceCode }) {
       label:item ? item.row.name+" · "+item.stage:"摸鱼中"};
   }
   return (
-    <div id="officeHome" data-quiet={!tasks.length && !clients.length}>
+    <div id="officeHome" data-quiet={!tasks.length}>
       <div className="office-team">
         <Secretary project={Office.projects[code]} client={client} rows={rows} spotlight={current} />
         <section className="office-staff" aria-label={ui("专员工位")}>
@@ -745,13 +723,8 @@ export default function Home({ code, sourceCode }) {
         <div className="projects-title"><h2>{ui("项目进度")}</h2><span>{open.length}</span>
           {waiting.length>0&&<button className="task-pending" onClick={()=>rotate(waiting)}>{ui("待确认")} {waiting.length}</button>}
           {finished.length>0&&<button className="task-finished" onClick={()=>rotate(finished)}>{ui("最近完成")} {finished.length}</button>}
-          {tasks.length>1&&<div className="wheel-controls">
-            <button className="task-prev" aria-label={ui("上一项")} onClick={()=>rotate(tasks,-1)}><Icon name="back"/></button>
-            <button className="task-next" aria-label={ui("下一项")} onClick={()=>rotate(tasks)}><Icon name="back"/></button>
-          </div>}
         </div>
         <CompanySearch rows={rows}/>
-        {clients.length>0&&<SetupPicker clients={clients} client={client} select={select} open={open}/>}
         <TaskWheel tasks={tasks} current={current} select={expand}/>
       </section>
       {connected ? <AssignmentWire project={current} /> : <svg id="assignmentWire" aria-hidden="true" />}

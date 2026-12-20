@@ -1,5 +1,13 @@
 // Translate interface copy at render time. Business keys, input values and exported files stay in the source language.
 const labels = {
+  "请选用整理后的月度表，或让小文先核对原始影像。": "Use prepared sheets or let Wen check the source images first.",
+  "请核对影像与表格中的差异，确认后小文会继续整理。": "Check the differences and confirm so Wen can continue.",
+  "小文正在逐张识别原件，随后会对照当月表格。": "Wen is reading each image before comparing the monthly sheets.",
+  "核对考勤差异": "Review attendance differences",
+  "处理差异": "Resolve discrepancy",
+  "识别原始资料": "Reading source files",
+  "更多操作": "More actions",
+  "暂无进行中的项目": "No active projects",
   "上次修改": "Last modified",
   "刷新后清除": "Cleared on reload",
   "本地预览": "Local preview",

@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { tasksFor } from "../insights.js";
 import { useAccount } from "../accounts.js";
 import { useBoard } from "../board.js";
-import { Office } from "../runtime.js";
+import { Docs, Office } from "../runtime.js";
 import QuickAssistant, { LanAvatar } from "./QuickAssistant.jsx";
 import NavIcon from "./NavIcon.jsx";
 import "../styles/side-nav.css";
@@ -18,7 +18,7 @@ const compactMode = matchMedia("(max-width:800px), (hover:none) and (pointer:coa
 
 export default function SideNav({ screen, openAlbum, accountRef }) {
   const ui = useText();
-  const { rows } = useBoard();
+  const { rows, month } = useBoard();
   const account = useAccount();
   const count = rows.reduce((n, row) => n + tasksFor(row, account).length, 0);
   const current = screen.page === "company"
@@ -33,7 +33,60 @@ export default function SideNav({ screen, openAlbum, accountRef }) {
     launch.current?.focus({preventScroll:true});
     setOpen(false);
   },[]);
-  useLayoutEffect(()=>setAssistant(null),[screen.serial,account.id]);
+  const [cell, selectCell] = useState(null);
+  useLayoutEffect(() => {
+    setAssistant(null);
+    selectCell(null);
+  },[account.id]);
+  useLayoutEffect(() => {
+    selectCell(prev=>screen.page==="company" && prev?.code===screen.code && prev.month===month ? prev : null);
+    if (screen.page !== "company") {
+      setAssistant(null);
+      return;
+    }
+    const host = document.getElementById("companyAssistantHost");
+    if (host) setAssistant(prev => prev && {code:screen.code, host});
+    // A month change can remount the old rule editor during a route transition.
+    // Only the workspace that still owns this host may dismiss the assistant.
+    function close() {
+      if (document.getElementById("quickAssistant")) setAssistant(null);
+    }
+    function select({detail}) {
+      if (detail.code !== screen.code) return;
+      const {code,key,row,id,field,value,column,sourceRow,source,coordinate}=detail;
+      const index=key==="people" ? undefined : Docs.data(code,key).rows.findIndex(entry=>entry[0]===row[0] && entry[1]===id);
+      selectCell({code,key,id,field,value,column,sourceRow,source,coordinate,month,rowIndex:index>=0 ? index : undefined});
+    }
+    // Amounts emit docs:cell themselves. Daily marks, IDs and job titles
+    // are plain cells and need the same selection context for the assistant.
+    function pick(event) {
+      if (event.target.closest(".co-business .co-tabs button,.co-docs-header nav button")) {
+        selectCell(prev=>prev && /^[ABC]-\d{3}$/.test(prev.id) ? {code:prev.code,month,id:prev.id} : null);
+        return;
+      }
+      const td=event.target.closest(".co-docs .pd-scroll tr[data-index] td");
+      if (!td) return;
+      const panel=td.closest(".pay-doc");
+      panel.querySelector(".sn-picked")?.classList.remove("sn-picked");
+      if (td.hasAttribute("data-amount")) return;
+      const {code,key}=panel.dataset;
+      const sheet=Docs.data(code,key);
+      const rowIndex=Number(td.parentElement.dataset.index);
+      const row=sheet.rows[rowIndex], column=td.cellIndex;
+      if (!row) return;
+      panel.querySelector(".pd-selected")?.classList.remove("pd-selected");
+      td.classList.add("sn-picked");
+      selectCell({code,month,key,id:row[1],rowIndex,column,field:sheet.columns[column],value:row[column]});
+    }
+    window.addEventListener("company:collaborating",close);
+    window.addEventListener("docs:cell",select);
+    document.addEventListener("click",pick);
+    return () => {
+      window.removeEventListener("company:collaborating",close);
+      window.removeEventListener("docs:cell",select);
+      document.removeEventListener("click",pick);
+    };
+  },[screen.page,screen.code,screen.serial,month]);
   const modal = useRef(null);
   const rail = useRef(null);
   const toggle = useRef(null);
@@ -102,19 +155,34 @@ export default function SideNav({ screen, openAlbum, accountRef }) {
       </button>)}
     </div>
     <button className="sn-row sn-assist" type="button" ref={compact ? null : launch}
-      aria-label={ui("与阿岚对话")} aria-haspopup="dialog" aria-expanded={!!assistant}
+      aria-label={ui("与阿岚对话")} aria-haspopup={screen.page==="company" ? undefined : "dialog"} aria-expanded={!!assistant}
       onClick={()=>{
         setOpen(false);
+        const first = document.querySelector(".fp-space");
+        if (first) {
+          if (first.dataset.focus === "true") first.querySelector(".fp .co-btn[aria-pressed=true]")?.click();
+          requestAnimationFrame(() => first.querySelector(".fp-chat input")?.focus());
+          return;
+        }
+        const workspace = document.getElementById("delivery");
+        if (workspace) {
+          if (workspace.hasAttribute("data-reader")) workspace.querySelector("#expandSource")?.click();
+          const chat = workspace.querySelector("#lanConversation textarea");
+          if (chat) chat.focus();
+          else workspace.querySelector("#workInput input")?.click();
+          return;
+        }
         const code = screen.page === "materials" ? Office.materialCode :
           screen.page === "files" ? Office.active : screen.page === "company" ? screen.code : null;
-        setAssistant(assistant ? null : {code});
+        const host = document.getElementById("companyAssistantHost");
+        setAssistant(assistant ? null : {code,host});
       }}>
       <span className="sn-icon"><LanAvatar/></span>
       <span className="sn-caption">{ui("与阿岚对话")}</span>
     </button>
     <div id="sideAccount" ref={accountRef}/>
   </nav>;
-  const chat=assistant && <QuickAssistant initial={assistant.code} close={dismiss}/>;
+  const chat=assistant && <QuickAssistant initial={assistant.code} host={assistant.host} close={dismiss} cell={cell} selectCell={selectCell}/>;
   if (!compact) return <>{panel}{chat}</>;
   return <>
     {chat}

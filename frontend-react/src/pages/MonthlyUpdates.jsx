@@ -106,7 +106,7 @@ function Correction({row, close}) {
       requestCorrection(row.month,{id,field,value,reason,source:"工作台更正",expectedBatch:batch}, change=>{
         if (!change) return;
         close();
-        if (p.started) Office.flow("A");
+        if (p.started && Office.page !== "company") Office.flow("A");
       });
     } catch(err) { alert(err.message); }
   }

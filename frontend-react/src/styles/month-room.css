@@ -1,0 +1,84 @@
+.mp-summary {padding:18px 22px;border-radius:20px;background:var(--nx-glass);box-shadow:var(--nx-edge)}
+.mp-line,.mp-line button,.mp-actions,.mp-actions button {display:flex;align-items:center;gap:8px}
+.mp-line {justify-content:space-between}
+.mp-line h2 {font-size:16px;font-weight:500;margin:0}
+.mp-line button,.mp-line small {color:var(--nx-lime)}
+.mp-summary p {color:var(--nx-muted);margin-bottom:0}
+.mp-project {display:grid;grid-template-columns:1fr 1fr 1fr auto;text-align:left;width:100%;margin-top:10px;border-top:1px solid var(--nx-line);padding:14px 0 2px;gap:10px}
+.mp-project span {color:var(--nx-muted)}
+.mp-project:hover,.mp-project:hover span {color:var(--nx-lime)}
+.mp-extra summary {color:var(--nx-muted);cursor:pointer;padding:10px 0}
+.mp-extra[open] summary {color:var(--nx-lime)}
+#delivery .mp-actions {flex-wrap:wrap}
+#delivery .mp-actions:empty {display:none}
+#delivery .mp-actions button {border-radius:12px;padding:9px 13px;background:var(--nx-control);color:var(--nx-text);font-size:14px}
+#delivery .mp-actions button:hover {box-shadow:inset 0 0 0 1px var(--nx-lime)}
+#delivery .mp-actions .mp-primary {background:var(--nx-lime);color:var(--nx-bg)}
+#delivery .mp-primary svg {width:16px;height:16px}
+#delivery #briefing h1 {font-size:clamp(19px,1.5vw,25px)}
+#delivery #briefing #speech {color:var(--nx-text)}
+#delivery #handoff {gap:12px}
+#delivery #handoff .mp-chat:empty {display:none}
+body:has(.mp-chat #lanConversation[open]) {overflow:auto}
+#delivery .mp-chat:not(:empty) {position:relative;min-height:400px;flex:1}
+#delivery .mp-chat #lanConversation {position:absolute;inset:0;margin:0;width:100%;height:100%;border-radius:20px;background:var(--nx-glass);box-shadow:var(--nx-edge)}
+#delivery .mp-chat .lan-shell {padding:0;display:block}
+#delivery .mp-chat .lan-portrait {display:none}
+#delivery .mp-chat .lan-room {height:100%;padding:16px;gap:10px;box-sizing:border-box;display:flex;border-radius:20px;overflow:auto}
+#delivery .mp-chat .lan-head {padding-left:84px;min-height:36px}
+#delivery .mp-chat .lan-fold {top:14px;left:12px;padding:8px;gap:4px}
+#delivery .mp-chat .lan-log {min-height:125px}
+#delivery .mp-chat .lan-turn p {color:var(--nx-text);font-size:14px}
+#delivery .mp-chat .lan-hint:empty {display:none}
+#delivery .mp-chat:not(:empty) ~ #briefing {display:none}
+#delivery:not([data-reader]) #handoff:has(.mp-chat:not(:empty)) #stations {flex:0;min-height:100px}
+#delivery:not([data-reader]) #handoff:has(.mp-chat:not(:empty)) #stations .art {height:76px}
+#delivery:not([data-reader]) #handoff:has(.mp-chat:not(:empty)) .relay-station-body {padding:6px;text-align:center}
+#delivery:not([data-reader]) #handoff:has(.mp-chat:not(:empty)) .relay-station-body :is(strong,span,em) {display:none}
+#delivery .work-columns {transition:grid-template-columns .42s cubic-bezier(.2,.8,.2,1)}
+#delivery .evidence-tools {flex-wrap:wrap;gap:6px}
+#delivery .evidence-tools #workHeading {margin-right:auto}
+#delivery .evidence-tools button {font-size:13px;padding:6px 10px}
+@media(min-width:901px) {
+  .wb-co[data-month-room=true] {gap:10px}
+  .wb-co[data-month-room=true] > .co-stats {padding:9px 16px}
+  .wb-co[data-month-room=true] > .co-stats div {display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .wb-co[data-month-room=true] > .co-stats dd {font-size:15px;margin:0}
+  .wb-co #delivery .work-columns {min-height:max(568px,calc(100svh - 266px));grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+  .wb-co #delivery #stations {gap:10px;min-height:185px}
+  .wb-co #delivery .relay-station-body {padding:10px}
+  .wb-co #delivery .relay-station-body :is(b,strong) {font-size:clamp(14px,1.1vw,18px)}
+  .wb-co #delivery #stations .art {height:clamp(94px,13vh,160px)}
+  #delivery:not([data-reader]) .work-columns:has(.mp-chat:not(:empty)) {grid-template-columns:minmax(0,53fr) minmax(0,47fr)}
+  #delivery[data-reader] .work-columns {grid-template-columns:80px minmax(0,1fr)}
+  #delivery[data-reader] #handoff > :not(#commandLine,#stations) {display:none}
+  #delivery[data-reader] #handoff #commandLine {display:flex;justify-content:center}
+  #delivery[data-reader] #commandLine :is(#myNode,#briefState,small,b) {display:none}
+  #delivery[data-reader] #secretaryNode {padding:6px}
+  #delivery[data-reader] #stations {display:flex;flex-direction:column;justify-content:center;gap:16px}
+  #delivery[data-reader] #stations .art {height:62px;width:76px}
+  #delivery[data-reader] #stations .relay-station-body {padding:6px;text-align:center}
+  #delivery[data-reader] #stations .relay-station-body :is(small,strong,span,em) {display:none}
+}
+@media(max-width:900px) {
+  #delivery[data-reader] #handoff {display:none}
+  #delivery[data-reader] .work-columns > #evidence {height:86svh}
+  #delivery .mp-chat:not(:empty) {min-height:clamp(430px,65svh,620px)}
+  #delivery .mp-chat .lan-head span {font-size:12px}
+  #delivery .mp-chat .lan-room {padding:10px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #delivery .work-columns {transition:none}
+}
+#delivery .mp-chat .lan-write textarea {
+  min-height:26px;max-height:104px;resize:none;line-height:1.55;background:transparent;
+  border:none;box-shadow:none;outline:none;padding:2px 6px;
+}
+#delivery .mp-chat .lan-write:focus-within {box-shadow:inset 0 0 0 1px var(--nx-lime)}
+[data-directory=clients] .wb-list :is(.wb-client,.wb-columns) {grid-template-columns:1.25fr .9fr 1fr 1.15fr 210px}
+[data-directory=clients] .wb-cardset .wb-client {grid-template-columns:minmax(0,1fr) auto}
+[data-directory=clients] .wb-cardset .wb-config {grid-area:1/2}
+[data-directory=clients] .wb-actions {flex-wrap:wrap}
+[data-directory=clients] .mp-more {color:var(--nx-muted);letter-spacing:2px;padding:7px}
+[data-directory=clients] .mp-secondary {order:5;display:flex;justify-content:flex-end;width:100%;border-top:1px solid var(--nx-line);gap:20px;padding-top:8px}
+[data-directory=clients] .wb-footer:not(:has(button)) {display:none}

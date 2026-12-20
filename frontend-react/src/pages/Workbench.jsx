@@ -75,8 +75,8 @@ const metrics = [
 ];
 
 export function showClients(filter, issuesFirst) {
-  saveView({ ...initial, cards:readView().cards, filter, sort:issuesFirst ? "issues" : "default" });
-  Office.board();
+  saveView({ ...initial, cards:readView("clients").cards, filter, sort:issuesFirst ? "issues" : "default" }, "clients");
+  Office.clients();
 }
 
 // "处理中" covers both source recognition and payroll calculation.
@@ -136,7 +136,7 @@ function Metrics({ rows, month, pick }) {
       const width = missing ? 1.1 : digits * .85 - .13 + (value.length - digits) * .31;
       return <button key={id} aria-pressed={active === id} data-alert={alert} data-metric={id}
         aria-label={ui(label + " " + value + " " + unit + (id === "due" && overdue ? "，" + overdue + " 家逾期" : ""))}
-        title={ui(title)} onClick={() => focusMetric(id)} aria-controls="wb-clients">
+        title={ui(title)} onClick={() => focusMetric(id)} >
         <span className="wb-metric-label">{ui(label)}</span>
         <strong data-wide={digits >= 4} data-triple={digits === 3} data-empty={missing}
           style={{ "--digits":width }}>
@@ -171,7 +171,7 @@ function MonthlyProgress({ rows, filter, pick }) {
     if (segment && !n) return null;
     const title = label + " " + n + " 家";
     return <button key={id} type="button" title={ui(title)} aria-label={ui(title)}
-      data-stage={id} aria-controls="wb-clients" aria-pressed={active}
+      data-stage={id}  aria-pressed={active}
       style={{ "--stage-color":`var(--stage-${id},${color})`, flexGrow:segment ? n : undefined }}
       onClick={() => pick(stageFilter(id))}
       onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}
@@ -231,9 +231,9 @@ function Select({ options, label, icon, value, onChange }) {
   </label>;
 }
 
-function CompanyLabel({ row, cards }) {
+function CompanyLabel({ row, cards, open }) {
   const ui = useText();
-  const label = <button className="wb-company" title={ui(row.name)} onClick={() => Office.company(row.code)}>
+  const label = <button type="button" className="wb-company" title={ui(row.name)} onClick={open}>
     {!cards && <span className="wb-letter" aria-hidden="true">{Array.from(ui(row.name))[0]}</span>}
     <span><strong>{ui(row.name)}</strong><small>{ui(row.count ? row.count + " 人" : "—")}</small></span>
   </button>;
@@ -249,7 +249,7 @@ function CompanyLabel({ row, cards }) {
       aria-haspopup="dialog" onClick={preview}>
       <ClientFolder row={row}/>
     </button>
-    {ui(label)}
+    {label}
   </div>;
 }
 
@@ -265,12 +265,13 @@ function Progress({ row }) {
   </span>;
 }
 
-function Client({ row, cards, month, checked, change, payroll, onStart, onDelete }) {
+function Client({ row, cards, month, checked, change, payroll, onDelete }) {
   const ui = useText();
   const account = useAccount();
   const custom = account.id === "sales" && /^X[0-9]+$/.test(row.code);
   const tasks = tasksFor(row, account);
   const task = tasks[0];
+  const [more, setMore] = useState(false);
   const rules = row.ruleDraft?.stage === "review";
   const ruleAction = account.id === "manager" ? (tasks.find(t => t.section === "rules")?.action || "") :
     rules ? "查看规则" : row.ruleDraft?.stage === "returned" ? "修改规则" : row.versions.length || (custom && row.setup) ? "更改规则" :
@@ -280,16 +281,21 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
     const edit = row.versions.length && !row.ruleDraft;
     Office.setup(row.code,row.setup || row.versions.length ? 1 : 0,edit?"edit":undefined);
   };
-  const open = () => Office.company(row.code, row.first ? "payroll" : undefined);
+  function open(event) {
+    const selection = window.getSelection();
+    if (event.detail && selection && !selection.isCollapsed && selection.containsNode(event.currentTarget, true)) return;
+    Office.company(row.code, payroll ? "payroll" : undefined);
+  }
+  function openRow(event) {
+    // The company name is the keyboard entry. Keep preview, actions and batch selection independent.
+    if (event.defaultPrevented || event.target.closest("button,input,label,a,select,textarea")) return;
+    open(event);
+  }
   const deadline = dueState(row);
-  const flow = !!row.project && !row.project.awaitingSource && row.action !== "进入公司" && !row.gate;
-  const inspect = () => Office.flow(row.code);
-  const canStart = row.canStart;
-  const action = row.first ? (tasks.find(t => t.section === "payroll")?.action || (row.state === "idle" && account.id === "sales" ? "导入资料" : "查看当期")) : canStart ? "发起算薪" : row.issue ? tasks.find(t => t.section === "payroll")?.action || "查看进度" : row.action;
-  const proceed = canStart ? () => onStart([row.code]) : flow ? inspect : open;
-  return <article className="wb-client" data-phase={row.state} data-alert={hasException(row)} data-code={row.code} data-selected={account.id === "sales" && checked}>
-    <input className="wb-check" type="checkbox" disabled={account.id !== "sales"} checked={account.id === "sales" && checked} aria-label={ui("选择" + row.name)} onChange={change} />
-    <CompanyLabel row={row} cards={cards}/>
+  const manage = account.id === "sales" && (custom || row.hasRecords);
+  return <article className="wb-client" onClick={openRow} data-phase={row.state} data-alert={hasException(row)} data-code={row.code} data-selected={payroll && account.id === "sales" && checked}>
+    {payroll && <input className="wb-check" type="checkbox" disabled={account.id !== "sales"} checked={account.id === "sales" && checked} aria-label={ui("选择" + row.name)} onChange={change} />}
+    <CompanyLabel row={row} cards={cards} open={open}/>
     <div className="wb-rule" title={ui(row.rule)}>
       {cards && <small>{ui("规则 / 标准 / 员工")}</small>}
       <span data-complete={row.configured}>{row.payroll && !row.payroll.blocker && !row.ruleDraft ? "V" + row.payroll.version + " · " : ""}{ui(row.rule)}</span>
@@ -306,21 +312,17 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
           {ui(deadline === "overdue" ? "已逾期" : "临近截止")} · {row.dueLabel} {row.dueDate}
         </span>}
     </div>
-    <div className="wb-actions">
-      {payroll ? <>
-        {(canStart || flow) && <button onClick={open}>{ui("公司详情")}</button>}
-        <button className="wb-action" onClick={proceed}>{ui(action)}<Mark name="forward"/></button>
-      </> : <>
-        <button type="button" className="wb-materials-link" onClick={() => Office.materials(row.code)}>
-          <Icon name="folder"/>{ui("客户资料")}
-        </button>
-        {flow && <button onClick={inspect}>{ui(row.issue && !task ? "查看进度" : row.action)}</button>}
-        {row.project?.awaitingSource && <button onClick={open}>{ui("继续选择")}</button>}
-        {ruleAction && <button onClick={setup} title={ui(rules && custom ? "审核中，仅可查看" : undefined)}>{ui(ruleAction)}</button>}
-        {account.id==="sales" && (custom || row.hasRecords) && <button className={row.hasRecords ? "" : "wb-delete"} onClick={() => onDelete(row)} aria-haspopup="dialog">{ui(row.hasRecords ? "停用" : "删除")}</button>}
-        <button className="wb-action" onClick={open}>{ui("进入公司")}<Mark name="forward"/></button>
-      </>}
-    </div>
+    {!payroll && <div className="wb-actions">
+      <button type="button" className="wb-materials-link" onClick={() => Office.materials(row.code)}>
+        <Icon name="folder"/>{ui("客户资料")}
+      </button>
+      {(ruleAction || manage) && <button type="button" className="mp-more"
+        aria-label={ui("更多操作")} aria-expanded={more} onClick={()=>setMore(!more)}>•••</button>}
+      {more && <div className="mp-secondary">
+        {ruleAction && <button onClick={setup}>{ui(ruleAction)}</button>}
+        {manage && <button className={row.hasRecords ? "" : "wb-delete"} onClick={() => onDelete(row)} aria-haspopup="dialog">{ui(row.hasRecords ? "停用" : "删除")}</button>}
+      </div>}
+    </div>}
   </article>;
 }
 
@@ -335,10 +337,10 @@ function Todos({ rows, month }) {
     {waiting.length === 0 && <div className="wb-empty glass"><Mark name="done"/>{month} {ui("暂无待处理问题")}</div>}
     {waiting.map(({row, section, owner, issue, detail, action}) =>
       <article className="wb-todo glass" key={row.code + section} data-code={row.code}>
-        <div><CompanyLabel row={row}/><small>{section==="rules"? "V"+(row.ruleDraft.version+1)+" · "+ui(row.ruleDraft.submittedBy || row.ruleDraft.reviewer) : month+" · "+ui(owner)}</small></div>
+        <div><CompanyLabel row={row} open={()=>Office.company(row.code,section)}/><small>{section==="rules"? "V"+(row.ruleDraft.version+1)+" · "+ui(row.ruleDraft.submittedBy || row.ruleDraft.reviewer) : month+" · "+ui(owner)}</small></div>
         <h2>{ui(issue)}</h2>
         <p>{section==="rules" && <>{ui(describeRules(row.ruleDraft))} · {row.ruleDraft.effectiveDate} {ui("起")}<br/></>}{ui(detail)}</p>
-        <button className="wb-action" onClick={() => action === "继续处理" ? Office.flow(row.code) : Office.company(row.code, section)}>
+        <button className="wb-action" onClick={() => Office.company(row.code,section,{collaborate:true,submittedAt:row.ruleDraft?.submittedAt})}>
           {ui(action)}<Mark name="forward"/></button>
       </article>)}
   </section>;
@@ -358,6 +360,24 @@ function DirectoryHeading({ page, count, children }) {
   </div>;
 }
 
+function ActiveProjects({projects}) {
+  const ui = useText();
+  const active = projects.filter(row => row.project?.started && !row.project.archived && !row.project.groupId ||
+    row.first && !["idle","done"].includes(row.state));
+  if (!active.length && projects.some(row=>row.project?.groupId)) return null;
+  return <section className="mp-summary glass">
+    <div className="mp-line"><h2>{ui("当期项目")} <small>{active.length}</small></h2>
+      <button onClick={Office.payroll}>{ui("薪资核算")} <Mark name="forward"/></button>
+    </div>
+    {active.slice(0,4).map(row => <button className="mp-project" key={row.code}
+      onClick={() => Office.company(row.code, "payroll")}>
+      <strong>{ui(row.name)}</strong><span>{ui(row.owner)}</span><span>{ui(row.status)}</span>
+      <Mark name="forward"/>
+    </button>)}
+    {!active.length && <p>{ui("暂无进行中的项目")}</p>}
+  </section>;
+}
+
 function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
   const ui = useText();
   const dashboard = page === "board";
@@ -368,7 +388,8 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
   const payroll = page === "payroll";
   const { month } = board;
   const projects = board.rows.filter(row => row.project || row.first);
-  const rows = payroll ? projects : board.rows;
+  const groupId = payroll && projects.find(row=>row.project?.groupId)?.project.groupId;
+  const rows = payroll ? projects.filter(row=>!groupId || row.project?.groupId !== groupId) : board.rows;
   const options = payroll ? payrollFilters : filters;
   const toolbar = useRef(null);
   const {query, filter, sort, cards, selected, offset} = view;
@@ -389,12 +410,18 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
     toolbar.current?.scrollIntoView({ block:"start" });
   }
   function pick(id, scroll = true) {
+    if (dashboard) {
+      if (!scroll) return;
+      showClients(id);
+      return;
+    }
     change({ filter:filter === id ? "all" : id, query:"", sort:"default" });
     if (scroll && toolbar.current.getBoundingClientRect().top > window.innerHeight - 225)
       toolbar.current.scrollIntoView({block:"start"});
   }
   const projectsInView = visible.filter(r => r.project);
   const chooseAll = () => select(all ? [] : visible.map(row => row.code));
+  if (payroll && groupId && !rows.length) return <section className="wb-directory"><DirectoryHeading page={page}/><BatchQueue board={board}/></section>;
   if (payroll && !rows.length) return <section className="wb-directory">
     <div className="wb-heading"><h1>{ui("薪资核算")}</h1></div>
     <div className="wb-empty glass">
@@ -402,11 +429,26 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
       <button className="wb-button" onClick={() => board.setMonth(DEMO_MONTH)}>{ui("查看 2026 年 8 月")}</button>
     </div>
   </section>;
-  return <section className="wb-directory">
+  if (dashboard) return <section className="wb-directory">
+    <DirectoryHeading page={page}/>
+    <div className="wb-dashboard">
+      <RuleInbox rows={rows}/>
+      <Metrics rows={rows} month={month} pick={pick}/>
+      <BatchQueue board={board} compact/>
+      <div className="wb-stats">
+        <MonthlyProgress rows={projects} filter="all" pick={pick}/>
+        <Achievements rows={rows} month={month}/>
+      </div>
+      <MonthlyUpdates rows={rows} key={month}/>
+      <Decisions rows={rows} month={month}/>
+      <ActiveProjects projects={projects}/>
+    </div>
+  </section>;
+  return <section className="wb-directory" data-directory={page}>
     <DirectoryHeading page={page} count={visible.length}>
       {sales && <div className="bq-start">
-        {!selected.length && projectsInView.length > 1 && projectsInView.some(row => row.canStart) &&
-          <button type="button" className={"wb-button" + (payroll ? " wb-primary" : "")}
+        {payroll && !selected.length && projectsInView.length > 1 && projectsInView.some(row => row.canStart) &&
+          <button type="button" className="wb-button wb-primary"
             onClick={() => onBatch(projectsInView.map(row => row.code))}><Mark name="sum"/>{ui("批量算薪")}</button>}
         {!payroll && <button className="wb-button wb-primary" onClick={onCreate}><Mark name="plus"/>{ui("创建公司")}</button>}
       </div>}
@@ -417,26 +459,15 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
       update({ selected:remaining, offset:shown.length === 1 ? Math.max(0, start - pageSize) : start });
       setRemoving(null);
     }}/>}
-    {dashboard && <div className="wb-dashboard">
-      <RuleInbox rows={rows}/>
-      <Metrics rows={rows} month={month} pick={pick}/>
-      <BatchQueue board={board} compact/>
-      <div className="wb-stats">
-        <MonthlyProgress rows={projects} filter={filter} pick={pick}/>
-        <Achievements rows={rows} month={month}/>
-      </div>
-      <MonthlyUpdates rows={rows} key={month}/>
-      <Decisions rows={rows} month={month}/>
-    </div>}
     {payroll && <BatchQueue board={board}/>}
-    {payroll && <MonthlyProgress rows={projects} filter={filter} pick={pick}/>}
+    {payroll && !groupId && <MonthlyProgress rows={projects} filter={filter} pick={pick}/>}
     <div id="wb-clients" ref={toolbar} className="wb-bar">
-      {page !== "clients" && <h2>{ui(payroll ? "当期项目" : "我的公司")} <small>{visible.length}</small></h2>}
+      {payroll && <h2>{ui("当期项目")} <small>{visible.length}</small></h2>}
       {filter !== "all" && <button className="wb-chip" onClick={() => change({ filter:"all" })}>
         {ui(filters.find(([id]) => id === filter)?.[1])}<Mark name="close"/>
       </button>}
       <div className="wb-controls">
-        {(page==="clients" || dashboard && board.inactive.length>0) && <button className="wb-button" onClick={()=>showRetired(true)}>{ui("已停用")} · {board.inactive.length}</button>}
+        {page==="clients" && board.inactive.length>0 && <button className="wb-button" onClick={()=>showRetired(true)}>{ui("已停用")} · {board.inactive.length}</button>}
         <label className="wb-query"><Mark name="search"/><input type="search" placeholder={ui("搜索公司名称")} aria-label={ui("搜索公司名称")}
           value={query} onChange={e => change({query:e.target.value})}/></label>
         <Select options={options} value={filter} label="筛选" icon="filter" onChange={filter => change({filter})}/>
@@ -453,23 +484,22 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
       <>
         <div className={cards ? "wb-cardset" : "wb-list glass"}>
           {!cards && <div className="wb-columns">
-            <input className="wb-check" type="checkbox" aria-label={ui("全选筛选结果")} disabled={!sales} checked={sales && all}
-              ref={el => {if (el) el.indeterminate = sales && !!selected.length && !all;}} onChange={chooseAll}/>
-            <span>{ui("客户公司")}</span><span>{ui("当期规则")}</span><span>{ui("算薪进度")}</span><span>{ui("需要我做什么")}</span><span>{ui("操作")}</span>
+            {payroll && <input className="wb-check" type="checkbox" aria-label={ui("全选筛选结果")} disabled={!sales} checked={sales && all}
+              ref={el => {if (el) el.indeterminate = sales && !!selected.length && !all;}} onChange={chooseAll}/>}
+            <span>{ui("客户公司")}</span><span>{ui("当期规则")}</span><span>{ui("算薪进度")}</span><span>{ui("需要我做什么")}</span>{!payroll && <span>{ui("操作")}</span>}
           </div>}
-          {shown.map(row => <Client key={row.code} row={row} cards={cards} month={month} payroll={payroll} onDelete={setRemoving} onStart={onStart} checked={selected.includes(row.code)}
+          {shown.map(row => <Client key={row.code} row={row} cards={cards} month={month} payroll={payroll} onDelete={setRemoving} checked={selected.includes(row.code)}
             change={() => select(selected.includes(row.code) ? selected.filter(id => id !== row.code) : selected.concat(row.code))} />)}
-          {sales && cards && !payroll && <button className="wb-new" onClick={onCreate}><Mark name="plus"/>{ui("创建新公司")}</button>}
         </div>
         <div className="wb-footer">
-          {sales && <button onClick={chooseAll}>{ui(all ? "取消全选" : "全选")}</button>}
-          {sales && selected.length > 0 && <span>{ui("已选")} {selected.length} {ui("家")}</span>}
+          {sales && payroll && cards && <button onClick={chooseAll}>{ui(all ? "取消全选" : "全选")}</button>}
+          {sales && payroll && selected.length > 0 && <span>{ui("已选")} {selected.length} {ui("家")}</span>}
           {visible.length > pageSize && <div className="wb-pages">
             <button disabled={!start} onClick={() => goToPage(start-pageSize)} aria-label={ui("上一页")}><Mark name="prev"/></button>
             {start/pageSize+1} / {Math.ceil(visible.length/pageSize)}
             <button disabled={start+pageSize>=visible.length} onClick={() => goToPage(start+pageSize)} aria-label={ui("下一页")}><Mark name="next"/></button>
           </div>}
-          {sales && <button className={"wb-button"+(selected.length?" wb-primary":"")} disabled={!selected.length} onClick={() => onStart(selected)}>
+          {sales && payroll && selected.length>0 && <button className="wb-button wb-primary" onClick={() => onStart(selected)}>
             <Mark name="sum"/>{ui(selected.length > 1 ? "批量算薪" : "发起算薪")}</button>}
         </div>
       </>}
@@ -585,7 +615,7 @@ export default function Workbench({ page, code }) {
       const [started] = await board.start(codes);
       if (started) {
         update({ selected: [] });
-        Office.flow(started);
+        if (page !== "company") Office.company(started, "payroll",{collaborate:true});
       }
     } else setBatch(codes);
   }
@@ -612,7 +642,7 @@ export default function Workbench({ page, code }) {
         const started = await board.start(codes);
         update({ selected: [] });
         setBatch(null);
-        if (started.length === 1) Office.flow(started[0]);
+        if (started.length === 1) Office.company(started[0], "payroll",{collaborate:true});
         else if (started.length && page !== "payroll") Office.payroll();
       }}/>}
   </div>;

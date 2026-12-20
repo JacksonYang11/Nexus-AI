@@ -93,11 +93,17 @@ export const Conversation =  (() => {
     b.view?.options();
   }
 
+  // Use the reader's own close action so its follow lock and the zoom label
+  // are restored together, including when a conversation is already open.
+  function restoreChatPane(b) {
+    b.inlineHost?.closest("#delivery[data-reader]")?.querySelector("#expandSource")?.click();
+  }
+
   function bind(b) {
     b.period = Office.projects[b.code]?.period || "2026-08";
     const { panel, input, form, reply, choices } = b;
     // Keep the original demo account's existing home history and drafts.
-    if (b.context === "home" && getAccount().id !== "sales") b.topic = topic(b) + ":" + getAccount().id;
+    if (getAccount().id !== "sales") b.topic = topic(b) + ":" + getAccount().id;
     b.data = historyFor(b);
     b.setUnread?.(b.data.unread || 0);
     input.value = b.data.draft || input.value;
@@ -107,7 +113,15 @@ export const Conversation =  (() => {
     const mic = form.querySelector(".lan-toggle");
     mic.innerHTML = micPath;
     const open = event => {
-      if (b.view?.isExpanded() || !panel.isConnected) return;
+      if (!panel.isConnected) return;
+      if (b.view?.isExpanded()) {
+        if (node?.contains(event.target) && (event.type==="click" || ["Enter"," "].includes(event.key))) {
+          event.preventDefault();
+          restoreChatPane(b);
+          b.inlineHost?.querySelector("textarea")?.focus();
+        }
+        return;
+      }
       if (event.target === input || event.target === form || event.target.closest(".lan-inbox") || mic.contains(event.target)) {
         b.view = expand(b, targets, true);
         if (mic.contains(event.target)) b.view.startVoice();
@@ -609,6 +623,11 @@ export const Conversation =  (() => {
       draft.focus();
     };
     const suspend=()=>{if(document.hidden)endVoice();};
+    function escapeInline(event) {
+      if(event.defaultPrevented || event.key !== "Escape" || document.querySelector("dialog:modal")) return;
+      event.preventDefault();
+      close();
+    }
     function destroy(routeChange=false){
       if(disposed)return;
       disposed=true;
@@ -619,13 +638,19 @@ export const Conversation =  (() => {
       document.removeEventListener("visibilitychange",suspend);
       window.removeEventListener("pagehide",destroy);
       targets.forEach(el=>el.setAttribute("aria-expanded","false"));
+      document.removeEventListener("keydown",escapeInline);
       stopPortrait?.();
-      restorePortrait();
+      if (!b.inlineHost) restorePortrait();
       dialog.close();
       dialog.remove();
       b.view=null;
     }
     function zoom(out){
+      if (b.inlineHost) {
+        animation=dialog.animate([{opacity:0,transform:"translateY(12px)"},{opacity:1,transform:"none"}],
+          {direction:out?"reverse":"normal",duration:out?160:260,easing:"ease-out"});
+        return;
+      }
       if (fromComposer) {
         animation = animateChat(dialog, b.form.getBoundingClientRect(), out);
         return;
@@ -668,10 +693,19 @@ export const Conversation =  (() => {
     document.addEventListener("visibilitychange",suspend);
     window.addEventListener("pagehide",destroy);
     function show(){
-      movePortrait();
+      if (!b.inlineHost) movePortrait();
       targets.forEach(el=>el.setAttribute("aria-expanded","true"));
-      document.body.append(dialog);
-      dialog.showModal();
+      if (b.inlineHost) {
+        restoreChatPane(b);
+        b.inlineHost.append(dialog);
+        dialog.show();
+        document.addEventListener("keydown",escapeInline);
+        if (matchMedia("(max-width:900px)").matches)
+          b.inlineHost.scrollIntoView({block:"nearest"});
+      } else {
+        document.body.append(dialog);
+        dialog.showModal();
+      }
       if (b.setUnread && b.data.unread) {
         b.data.unread = 0;
         b.setUnread(0);
@@ -679,7 +713,7 @@ export const Conversation =  (() => {
       }
       b.prompts.setHost(find(".lan-prompts"));
       render();options();status();sync();
-      stopPortrait=followConversation(find(".lan-portrait"),log,actor);
+      if (!b.inlineHost) stopPortrait=followConversation(find(".lan-portrait"),log,actor);
       if(!reduced.matches && dialog.animate)zoom(false);
       if(fromComposer || innerWidth>680)draft.focus({preventScroll:true});
       if(fromComposer)draft.setSelectionRange(b.input.selectionStart, b.input.selectionEnd);

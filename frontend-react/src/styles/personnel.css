@@ -1,0 +1,16 @@
+.wb-co .staff-list {min-width:0;align-content:start}
+.staff-list input {max-width:100%}
+.staff-scroll {overflow:auto;max-height:65dvh;scroll-padding:48px 0 0 90px}
+.staff-scroll table {border-spacing:0;border-collapse:separate;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+.staff-scroll :is(td,th) {padding:0;text-align:left;border-bottom:1px solid var(--nx-line)}
+.staff-scroll [data-money=true] {text-align:right}
+.staff-scroll th {position:sticky;top:0;padding:13px 10px;background:var(--nx-panel);font-weight:500;color:var(--nx-muted);z-index:2}
+.staff-scroll td:first-child {position:sticky;left:0;background:var(--nx-panel);z-index:1}
+.staff-scroll th:first-child {left:0;z-index:3}
+.staff-scroll td:not(:last-child) button {width:100%;min-height:44px;text-align:inherit;padding:10px;font:inherit}
+.staff-scroll :is(td,th):last-child {padding-inline:16px 8px;text-align:right}
+.staff-scroll tbody tr:hover button {background:#ffffff08}
+.staff-scroll tr[data-selected=true] button {background:color-mix(in srgb,var(--nx-lime) 9%,transparent)}
+.staff-scroll td[data-selected=true] button,.staff-scroll td button:hover {color:var(--nx-lime);box-shadow:inset 0 0 0 1px var(--nx-lime);border-radius:8px}
+.wb-co .co-record dd button {text-align:left;color:inherit;font:inherit}
+.wb-co .co-record dd button:hover {color:var(--nx-lime)}

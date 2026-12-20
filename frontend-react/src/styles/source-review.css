@@ -1,4 +1,4 @@
-body:has(.as-review[open]) {overflow:hidden}
+body:has(.as-modal[open]) {overflow:hidden}
 .as-review {
   --as-soft:color-mix(in srgb,var(--nx-lime) 9%,transparent);
   --as-edge:color-mix(in srgb,var(--nx-lime) 32%,transparent);
@@ -8,10 +8,10 @@ body:has(.as-review[open]) {overflow:hidden}
   border:1px solid var(--nx-line);border-radius:24px;backdrop-filter:blur(38px);
   font:400 14px/1.6 var(--nx-font,sans-serif);font-variant-numeric:tabular-nums;
 }
-.as-review[open] {animation:as-open .3s cubic-bezier(.22,.7,.25,1)}
+.as-review {animation:as-open .3s cubic-bezier(.22,.7,.25,1)}
 @keyframes as-open {from {transform:translateY(10px) scale(.98);opacity:.2}}
-.as-review::backdrop {background:color-mix(in srgb,var(--nx-bg) 70%,transparent);backdrop-filter:blur(10px)}
-.as-review[data-compare=true][open]{width:min(1110px,96vw);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:min(88dvh,760px)}
+.as-modal::backdrop {background:color-mix(in srgb,var(--nx-bg) 70%,transparent);backdrop-filter:blur(10px)}
+.as-review[data-compare=true]{width:min(1110px,96vw);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:min(88dvh,760px)}
 .as-review :is(header,footer,.as-filter,.as-step,.as-method,.as-editor label,.as-choices b) {display:flex;align-items:center;gap:10px}
 .as-review header {padding:var(--as-pad) var(--as-pad) 15px}
 .as-review h2 {font-size:clamp(18px,2vw,23px);font-weight:520;margin:0}
@@ -96,4 +96,47 @@ body:has(.as-review[open]) {overflow:hidden}
   .as-review footer button:disabled:last-child {display:none}
   .as-review .as-method button {flex:1;padding:6px 3px;font-size:12px;white-space:nowrap}
 }
-@media(prefers-reduced-motion:reduce) {.as-review[open]{animation:none}}
+@media(prefers-reduced-motion:reduce) {.as-review{animation:none}}
+
+.as-modal {margin:auto;padding:0;border:none;max-width:none;max-height:96dvh;background:none;color:inherit}
+[data-source-host]:has(#intakeOriginal) .as-review {display:none!important}
+#evidence:has(>[data-source-host]) > :not([data-source-host]) {display:none!important}
+#evidence > [data-source-host] {
+  grid-area:1/1/-1/-1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);outline:none;container:source / inline-size;
+}
+#evidence .as-review {
+  --as-pad:clamp(12px,3cqi,26px);width:100%;height:100%;min-height:0;max-height:none;overflow:auto;
+  border:0;border-radius:0;background:radial-gradient(ellipse at 0 0,var(--as-soft),transparent 72%),var(--nx-panel);
+}
+#evidence .as-review[data-compare=false] {display:grid;grid-template-rows:auto minmax(min-content,1fr)}
+#evidence .as-review[data-compare=false] .as-choices {align-content:center}
+#evidence .as-choices button {padding:clamp(12px,4cqi,38px);min-height:clamp(190px,28vh,330px)}
+#evidence .as-choices button>svg {width:36px;height:36px}
+#evidence .as-choices b {margin-top:auto;padding-top:20px}
+#evidence .as-history {align-content:start}
+@container source (max-width:900px) {
+  .as-review .as-split {grid-template-columns:164px minmax(0,1fr)}
+  .as-review :is(.as-filter,footer) {flex-wrap:wrap;gap:6px}
+  .as-review :is(.as-filter,.as-method,footer,aside) :is(button,select) {padding:6px 9px}
+  .as-review .as-editor {gap:12px;padding:14px}
+  .as-review .as-proof {padding:8px}
+  .as-review .as-proof button {font-size:13px;padding-inline:0;min-height:30px;gap:5px}
+  .as-review .as-proof :is(td,th) {height:28px;padding:1px}
+}
+@container source (max-width:740px) {
+  .as-review .as-split {display:grid;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+  .as-review .as-split aside {display:flex;overflow:auto;border-right:none;padding:6px 10px}
+  .as-review .as-split aside button {min-width:138px}
+  .as-review .as-editor {overflow:auto}
+  .as-review .as-evidence {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container source (max-width:550px) {
+  .as-review .as-evidence,.as-choices {grid-template-columns:minmax(0,1fr)}
+  #evidence .as-choices button {min-height:0}
+  #evidence .as-choices b {padding-top:10px}
+  .as-review .as-filter span {order:2}
+  .as-review .as-editor {padding:10px}
+  .as-review footer button {font-size:12px;gap:3px;padding:5px}
+  .as-review footer button:disabled:last-child {display:none}
+}

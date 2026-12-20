@@ -4,7 +4,7 @@ import { getAccount } from "../accounts.js";
 import { byId, safe } from "./ui.js";
 import { Office } from "./office.js";
 import { IntakeData, attendanceCorrections } from "./intake-data.js";
-import { RawRecognition } from "./raw-recognition.js";
+import { RawRecognition, intakeStep, intakeHeader } from "./raw-recognition.js";
 import { ProjectFlow } from "./flow.js";
 import { Docs } from "./documents.js";
 import { openPreview } from "./file-preview.jsx";
@@ -51,7 +51,7 @@ export const Intake =  (() => {
   let reviewed = false;
   try { reviewed = tabStore.getItem(reviewedKey) === "1"; } catch {}
   function labelOriginal(button) {
-    const action = reviewed ? "回看" : "识别";
+    const action = reviewed && button.dataset.rawA !== "picker" ? "回看" : "识别";
     button.querySelector("em").textContent = action;
     button.setAttribute("aria-label", action + " A 公司原始资料");
     button.title = action + " A 公司原始资料 · 仅供查看，不影响算薪";
@@ -60,33 +60,26 @@ export const Intake =  (() => {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.rawA = place;
-    button.setAttribute("aria-haspopup", "dialog");
+    if (place !== "picker") button.setAttribute("aria-haspopup", "dialog");
     button.innerHTML = scanGlyph + '<span>A 公司原始资料' +
       (place === "picker" ? '<small>6 张影像 · 4 张月度表 · 只读</small>' : "") +
       '</span><em></em>' + branchGlyph;
     labelOriginal(button);
     button.onclick = () => {
       const release = ProjectFlow.holdPreview("A");
-      const restore = onOpen?.();
-      let closed = false;
-      function onClose() {
-        if (closed) return;
-        closed = true;
-        release();
-        restore?.();
-      }
       try {
-        if (!RawRecognition?.open({
-          results: reviewed,
-          onClose,
+        onOpen?.();
+        RawRecognition.open({
+          results: reviewed && place !== "picker",
+          onClose:release,
           onComplete() {
             reviewed = true;
             try { tabStore.setItem(reviewedKey, "1"); } catch {}
             document.querySelectorAll("[data-raw-a]").forEach(labelOriginal);
           },
-        })) onClose();
+        });
       } catch (error) {
-        onClose();
+        release();
         throw error;
       }
     };
@@ -181,7 +174,7 @@ export const Intake =  (() => {
     input.id = "intakeFiles";
     input.setAttribute("aria-label", "选择上传资料");
     const first = toolbar.querySelector("#resumeFollow");
-    if (!flow) first.before(upload, input);
+    first.before(upload, input);
     first.before(toggle);
     let previousActive = false,
       previousWaiting = false,
@@ -191,12 +184,7 @@ export const Intake =  (() => {
     const activeSample = () => live().active && file()?.sample;
     let entry;
     if (code === "A") {
-      entry = originalEntry(flow ? "flow" : "desk", () => {
-        clearTimeout(clock);
-        return () => {
-          if (!closed && !root.hidden && sheet()) schedule(playback());
-        };
-      });
+      entry = originalEntry(flow ? "flow" : "desk", launch);
       toggle.before(entry);
     }
 
@@ -457,6 +445,7 @@ export const Intake =  (() => {
     }
     function sync(allow, force = false) {
       const state = live();
+      upload.hidden = flow && project.started && !project.awaitingInput;
       if (force) pinned = false;
       if (!state.active && previousActive) {
         const sample = room.files[0];
@@ -537,12 +526,7 @@ export const Intake =  (() => {
     const wizard = document.createElement("dialog");
     wizard.id = "intakeDialog";
     wizard.setAttribute("aria-labelledby", "intakeTitle");
-    wizard.innerHTML = `<header>
-      <div><h2 id="intakeTitle">上传资料</h2><small>${text(code)} 公司　/　小文</small></div>
-      <ol><li>选文件</li><li>识别</li><li>结果</li></ol>
-      <button aria-label="关闭上传资料" data-wizard="close">${glyph("M6 6l12 12M6 18 18 6")}</button>
-    </header>
-    <div id="intakePick">
+    wizard.innerHTML = intakeHeader(code) + `    <div id="intakePick">
       <button id="fileDrop" data-wizard="select" aria-label="拖入文件或点击选择">
         ${folderArtwork()}
         <b class="drop-idle">将文件拖到这里，或<span>选择文件</span></b>
@@ -556,11 +540,12 @@ export const Intake =  (() => {
     </div>
     <div id="intakeReading" hidden role="status"></div>
     <footer hidden><button data-wizard="restart">${glyph("M9 7H3V1M3 7a10 10 0 1 1 0 10")}重新选择</button><button data-wizard="replay">回看过程</button><button data-wizard="done">返回工位</button></footer>`;
-    if (!flow) pane.append(wizard);
+    wizard.querySelector("h2").id = "intakeTitle";
+    pane.append(wizard);
     const picker = wizard.querySelector("#intakePick"),
       loading = wizard.querySelector("#intakeReading"),
       actions = wizard.querySelector("footer");
-    if (!flow && code === "A")
+    if (code === "A")
       picker.querySelector(".pick-example").after(originalEntry("picker"));
     let requestId = 0, releasePicker;
     function restorePickerPause() {
@@ -571,33 +556,27 @@ export const Intake =  (() => {
       wizard.querySelector('[data-wizard="' + name + '"]');
     let recoverTable = false;
     function page(next) {
-      wizard.dataset.step = next;
       const select = next === "pick",
         wait = next === "load",
         process = next === "read";
       picker.hidden = !select;
       loading.hidden = !wait;
       actions.hidden = select || wait;
-      const i = select ? 0 : process || wait ? 1 : 2;
-      wizard
-        .querySelectorAll("li")
-        .forEach((el, n) =>
-          el.setAttribute("aria-current", n === i ? "step" : "false"),
-        );
-      wizard.querySelector("h2").textContent = {
+      intakeStep(wizard,next, {
         pick: "上传资料",
         load: "读取文件",
         read: "识别整理",
         result: "整理结果",
         view: "文件预览",
         error: "读取失败",
-      }[next];
+      }[next]);
       action("replay").hidden = next !== "result";
       action("done").textContent =
         next === "result" ? "带回工位" : process ? "在工位继续" : "返回工位";
       if (!select && !wait && !wizard.contains(root)) actions.before(root);
     }
     function launch() {
+      RawRecognition.close(wizard);
       if (!wizard.open) {
         recoverTable = root.hidden;
         wizard.showModal();
@@ -611,6 +590,7 @@ export const Intake =  (() => {
     }
     function dismiss() {
       if (!wizard.open) return;
+      RawRecognition.close(wizard);
       const pending = ["pick", "load"].includes(wizard.dataset.step);
       ++requestId;
       wizard.close();
@@ -660,12 +640,11 @@ export const Intake =  (() => {
         load(Array.from(e.dataTransfer.files));
       };
     }
-    if (!flow) {
-      dropTarget(wizard);
-      dropTarget(pane);
-    }
+    dropTarget(wizard);
+    dropTarget(pane);
     async function load(files) {
-      if (!files.length || flow) return;
+      if (!files.length || upload.hidden || pane.querySelector("[data-source-host]")) return;
+      RawRecognition.close(wizard);
       const job = ++requestId;
       if (!wizard.open) launch();
       page("load");
@@ -961,7 +940,7 @@ export const Intake =  (() => {
       if (
         closed ||
         root.hidden ||
-        (wizard.open && ["pick", "load"].includes(wizard.dataset.step))
+        (wizard.open && (wizard.hasAttribute("data-original") || ["pick", "load"].includes(wizard.dataset.step)))
       )
         return;
       clearTimeout(clock);
@@ -1028,7 +1007,7 @@ export const Intake =  (() => {
           html = filesBar + batchHTML(state, step, true);
         }
 
-        if (code==="A" && local && !flow && step===4) html += correctionBar(s);
+        if (code==="A" && local && step===4) html += correctionBar(s);
         if (joined && joined.includes("intake-joined")) html += joined;
         else
           html +=
@@ -1217,13 +1196,14 @@ export const Intake =  (() => {
       leave,
       close() {
         closed = true;
+        RawRecognition.close(wizard);
         if (wizard.open) wizard.close();
         restorePickerPause();
         clearTimeout(clock);
         // A document remount can reuse the same pane (period / record changed).
         // Clean up imperative widgets so the obsolete reader cannot handle clicks.
         for (const el of [root, wizard, upload, input, toggle, entry]) el?.remove();
-        if (!flow) pane.ondragover = pane.ondragleave = pane.ondrop = null;
+        pane.ondragover = pane.ondragleave = pane.ondrop = null;
         delete pane.dataset.intake;
       },
     };

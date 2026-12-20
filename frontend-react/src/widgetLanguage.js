@@ -2,7 +2,7 @@ import { english } from "./english.js";
 
 // These controllers populate their hosts after React has mounted them. Translate
 // only their rendered labels, never the underlying sheet, form values or messages.
-const hosts = "#sourceTable,#evidence,#evidenceDetail,#sourceModal,#cabContents,#cabViewer,[data-raw-a],#badges,#lanConversation,#intakeDialog,#rawRecognition,.intake,#toggleIntake,#uploadIntake";
+const hosts = "#sourceTable,#evidence,#evidenceDetail,#sourceModal,#cabContents,#cabViewer,[data-raw-a],#badges,#lanConversation,#intakeDialog,#intakeOriginal,.intake,#toggleIntake,#uploadIntake";
 const skip = "script,style,textarea,option:not([value]),[contenteditable=true],[translate=no],.lan-turn.mine,.pay-doc tbody td:not(.pd-issue)";
 const attributes = ["aria-label","placeholder","title","alt"];
 export function localizeWidgets() {

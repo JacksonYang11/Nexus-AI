@@ -229,6 +229,13 @@ function Choices({ code, answer, evidence, desk }) {
   const sales = useAccount().id === "sales";
   const revised = code === "A" && p.journal?.some(item => item.type === "更正");
   const openRevision = () => {
+    const scope = document.querySelector(".mp-extra");
+    if (scope && Office.page==="company") {
+      scope.open = true;
+      scope.scrollIntoView({block:"nearest"});
+      document.querySelector(".mp-chat .lan-fold")?.click();
+      return;
+    }
     Office.changePeriod(p.period);
     Office.company(code,"payroll",{batch:readA(p.period).batch});
   };
@@ -254,7 +261,7 @@ function Choices({ code, answer, evidence, desk }) {
       <button onClick={() => answer(p.awaitingInput ? "确认识别结果" : "确认归档")}>
         {ui(p.awaitingInput ? "确认资料并计算" : "确认结果并归档")}
       </button>
-      <button onClick={revised ? openRevision : () => reviewCompany(code)}>{ui(p.awaitingInput ? "核对识别结果" : "复核与归档")}</button>
+      {desk && <button onClick={revised ? openRevision : () => reviewCompany(code)}>{ui(p.awaitingInput ? "核对识别结果" : "复核与归档")}</button>}
     </>}
     <button onClick={() => p.awaitingInput ? evidence.current.reveal("attendance") : evidence.current.revealSteps(3)}>
       {ui(p.awaitingInput ? "查看考勤表" : "核算报告")}

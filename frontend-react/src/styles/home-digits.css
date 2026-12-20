@@ -62,30 +62,6 @@
 }
 
 /* Keep customer onboarding in the title row. The three batches keep their slots. */
-#officeHome .projects-title:has(.setup-picker) {min-width:0;flex-wrap:wrap}
-#officeHome .setup-picker {
-  display:flex;align-items:center;gap:clamp(6px,.7vw,12px);
-  flex:0 0 100%;min-width:0;padding:9px 10px 9px 14px;
-  background:#b5d49810;border-radius:16px;box-shadow:var(--nx-edge);
-}
-#officeHome .setup-picker select {
-  flex:1;min-width:0;max-width:100%;text-overflow:ellipsis;
-  font:500 14px var(--nx-font);color:var(--nx-text);
-  color-scheme:dark;background:transparent;border:none;cursor:pointer;
-}
-#officeHome .setup-picker span {color:var(--nx-muted);font-size:12px}
-#officeHome .setup-picker button {
-  border-radius:10px;background:var(--nx-control);font-size:12px;
-  padding:8px 10px;white-space:nowrap;
-}
-#officeHome .setup-picker button:last-child {background:#c9d99620;color:var(--nx-lime)}
-#officeHome .setup-picker button:hover {background:#c9d99633}
 #officeHome .setup-name {
   display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;
-}
-@media(max-width:480px),(min-width:901px) and (max-width:1100px) {
-  #officeHome .setup-picker {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px 7px}
-  #officeHome .setup-picker select {grid-column:1;grid-row:1;width:100%}
-  #officeHome .setup-picker span {grid-column:1;grid-row:2}
-  #officeHome .setup-picker button {grid-row:1/3;padding:10px 8px}
 }

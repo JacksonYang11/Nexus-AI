@@ -10,7 +10,7 @@
 
 /* Header, company search and task cards. */
 :root :is(#openFiles,#openBoard):is(:hover,:focus-visible,[aria-pressed=true]),
-#officeHome :is(.projects-title,.office-results,.setup-picker,#officeChoices) button:enabled:is(:hover,:focus-visible,:active),
+#officeHome :is(.projects-title,.office-results,#officeChoices) button:enabled:is(:hover,:focus-visible,:active),
 #badges :is(#exitAlbum,.album-controls button,.album-tabs button:not([aria-pressed=true])):enabled:is(:hover,:focus-visible,:active),
 :root .work-page :is(.work-bar,.task-line,.work-choices) button:enabled:is(:hover,:focus-visible,:active),
 #historyPanel :is(.history-link,.history-tabs button:not([aria-pressed=true])):enabled:is(:hover,:focus-visible,:active),
@@ -21,7 +21,6 @@
   color:var(--nx-text); background:var(--office-hover);
   box-shadow:var(--office-ring); border-color:var(--office-edge);
 }
-#officeHome .setup-picker {background:var(--soft,#b5d49810)}
 :root[data-palette] #portraitLight stop {stop-color:var(--nx-lime)}
 :root[data-palette] #portraitLight stop:nth-child(-n+2) {stop-color:var(--alt)}
 :root[data-palette] #officeHome .station::before {

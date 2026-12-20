@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Office } from "./office.js";
 import { getAccount } from "../accounts.js";
 import { RawAData } from "./raw-a-data.js";
 import { RawRecognition } from "./raw-recognition.js";
@@ -21,6 +22,15 @@ function Icon({name}) {
 const type = item => [item.raw,item.table].includes("年") ? "leave" :
   [item.raw,item.table].includes("夜") ? "night" : [item.raw,item.table].includes("休") ? "rest" : "day";
 
+function showStage(stage) {
+  window.dispatchEvent(new CustomEvent("office:source-stage",{detail:stage}));
+}
+
+// The reader temporarily replaces the current step, preserving its filters and draft.
+function openReader(options) {
+  return RawRecognition.open({...options, host:document.querySelector("[data-source-host]")});
+}
+
 function Evidence({item,photo}) {
   const t = labels();
   const rows = photo ? RawAData.proofs[0].rows : RawAData.sheets[0].rows;
@@ -28,7 +38,7 @@ function Evidence({item,photo}) {
   const start = Math.max(1,Math.min(item.day-2,27));
   const first = Math.min(Math.max(index-1,0),rows.length-3);
   return <section className="as-proof">
-    <button onClick={()=>RawRecognition.open(photo ? {focusCell:item.cell} : {key:"attendance",tableCell:item.cell})}>
+    <button onClick={()=>openReader(photo ? {focusCell:item.cell} : {key:"attendance",tableCell:item.cell})}>
       <Icon name={photo?"photo":"table"}/>{photo?t("考勤影像","Image"):t("月度表","Worksheet")}
       <span>{photo?item.position:item.cell}</span><Icon name="expand"/>
     </button>
@@ -94,7 +104,7 @@ function Review({decisions,setDecisions,readOnly,onConfirm,goBack}) {
         <option value="">{t("全部差异","Differences")}</option>{Object.entries(groups).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select>
       <span>{t("已核实","Reviewed")} <b>{done.size}</b> / {conflicts.length}</span>
-      <button onClick={()=>RawRecognition.open({results:true})}>{t("查看全部凭证","All records")}<Icon name="expand"/></button>
+      <button onClick={()=>openReader({results:true})}>{t("查看全部凭证","All records")}<Icon name="expand"/></button>
     </div>
     <div className="as-split">
       <aside>
@@ -138,15 +148,28 @@ function Review({decisions,setDecisions,readOnly,onConfirm,goBack}) {
   </>;
 }
 
-function SourceDialog({draft,review,finish}) {
+function SourcePanel({draft,review,finish,saveDraft}) {
   const t = labels();
   const [compare,setCompare] = useState((review || draft)?.mode==="images");
   const [decisions,setDecisions] = useState(review?.decisions || draft?.decisions || []);
-  const ref=useRef();
-  useEffect(()=>{ref.current.showModal();},[]);
-  const close=()=>finish(false,compare || decisions.length ? {mode:"images",decisions}:null);
+  useLayoutEffect(()=>{
+    saveDraft(compare || decisions.length ? {mode:"images",decisions}:null);
+  },[compare,decisions,saveDraft]);
+  useEffect(()=>{
+    if (!review) showStage(compare ? "compare" : "choose");
+  },[compare,review]);
+  function scan() {
+    if (decisions.length) return setCompare(true);
+    openReader({
+      onScan:()=>showStage("scan"),
+      onComplete:()=>showStage("compare"),
+      onScanned:()=>setCompare(true),
+      onClose:()=>showStage("choose"),
+    });
+  }
+  const close=()=>finish(false);
   const confirm=mode=>finish(true,sourceResult(mode,decisions,getAccount().name));
-  return <dialog className="as-review" data-compare={compare} ref={ref} aria-labelledby="as-title" onCancel={e=>{e.preventDefault();close();}}>
+  return <section className="as-review" data-compare={compare} aria-labelledby="as-title">
     <header>
       <div><small>{t("小文 · A 公司","Wen · A Company")}　2026.08</small>
       <h2 id="as-title">{compare?t("核对考勤差异","Attendance review"):review?t("已采用整理后资料","Prepared records"):t("本月用哪套资料？","Which records should I use?")}</h2></div>
@@ -154,28 +177,77 @@ function SourceDialog({draft,review,finish}) {
     </header>
     {compare ? <Review decisions={decisions} setDecisions={setDecisions} readOnly={!!review} goBack={()=>review?close():setCompare(false)} onConfirm={()=>confirm("images")}/> :
       review ? <section className="as-history"><p>{review.by}　{new Date(review.at).toLocaleString()}</p>
-        {RawAData.sheets.map(s=><button key={s.key} onClick={()=>RawRecognition.open({key:s.key})}>{s.source}<Icon name="expand"/></button>)}
+        {RawAData.sheets.map(s=><button key={s.key} onClick={()=>openReader({key:s.key})}>{s.source}<Icon name="expand"/></button>)}
       </section> :
       <div className="as-choices">
         <button onClick={()=>confirm("tables")}><Icon name="table"/><strong>{t("整理后资料","Prepared files")}</strong>
           <span>{t("员工名册 · 4 张月度表","Roster · 4 worksheets")}</span><b>{t("开始整理","Start")}<Icon name="next"/></b></button>
-        <button onClick={()=>decisions.length ? setCompare(true) : RawRecognition.open({onScanned:()=>setCompare(true)})}>
+        <button onClick={scan}>
           <Icon name="photo"/><strong>{t("原始资料","Original records")}</strong>
           <span>{t("6 张影像 · 4 张月度表","6 images · 4 worksheets")}</span><b>{decisions.length?t("继续核对","Continue"):t("先识别影像","Scan images")}<Icon name="next"/></b></button>
       </div>}
-  </dialog>;
+  </section>;
 }
+
 export function showSource(props) {
-  if (document.querySelector("[data-source-host]")) return;
+  if (document.querySelector("[data-source-host]")) return props.onCancel?.(props.draft);
   const host=document.createElement("div");
   host.dataset.sourceHost="";
-  document.body.append(host);
+  // Keep the reader in the same workspace as the conversation. A stand-alone
+  // archive preview can use one dialog, shared by all steps of the reader.
+  const pane=Office.getSnapshot().code==="A" && document.querySelector("#evidence");
+  const modal=pane ? null : document.createElement("dialog");
+  if (modal) {
+    modal.className="as-modal";
+    modal.setAttribute("aria-label",labels()("核对原始资料","Review records"));
+    document.body.append(modal);
+  }
+  (pane || modal).append(host);
   const root=createRoot(host);
-  function finish(confirmed,value) {
-    host.querySelector("dialog")?.close();
+  let draft=props.draft;
+  const saveDraft=value=>{draft=value;};
+  let disposed=false;
+  const cancel=()=>finish(false);
+  const unsubscribe=Office.subscribe(cancel);
+  // Company tabs may unmount the host without routing.
+  const detached=new MutationObserver(()=>{if (!host.isConnected) cancel();});
+  for (let node=pane?.parentElement;node;node=node.parentElement) detached.observe(node,{childList:true});
+  const events=new AbortController();
+  const listen=(el,name,fn)=>el.addEventListener(name,fn,{signal:events.signal});
+  listen(window,"nexus:account",cancel);
+  listen(window,"office:period",cancel);
+  listen(host,"click",e=>e.stopPropagation());
+  listen(host,"keydown",e=>{
+    if (e.key==="Escape" && !e.defaultPrevented) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    }
+  });
+  if (modal) {
+    listen(modal,"cancel",cancel);
+    modal.showModal();
+  }
+  function finish(confirmed,value=draft) {
+    if (disposed) return;
+    disposed=true;
+    unsubscribe();
+    detached.disconnect();
+    events.abort();
+    if (host.querySelector("#intakeOriginal")) RawRecognition.close();
     root.unmount();
     host.remove();
-    if (!props.review) (confirmed ? props.onConfirm : props.onCancel)?.(value);
+    modal?.close();
+    modal?.remove();
+    if (!props.review) {
+      showStage("closed");
+      (confirmed ? props.onConfirm : props.onCancel)?.(value);
+    }
   }
-  root.render(<SourceDialog {...props} finish={finish}/>);
+  root.render(<SourcePanel {...props} saveDraft={saveDraft} finish={finish}/>);
+  if (pane) {
+    host.tabIndex=-1;
+    host.focus({preventScroll:true});
+    pane.scrollIntoView({block:"nearest"});
+  }
 }

@@ -74,7 +74,7 @@ export async function handleRuleTurn({row,account,text,attachment,pending,defaul
       summary:batchClauses(row).join("\n"),evidence:[text],changeReason:text,checking:true};
   } else plan=propose(row,defaults,turns,file);
   await step("适用与资料 · 核实生效日期和人员范围");
-  if(plan.ask) return {answer:plan.ask,pending:{turns,file,options:plan.options,at:d?.at}};
+  if(plan.ask) return {answer:plan.ask,pending:{turns,file,preview:plan.preview,options:plan.options,at:d?.at}};
   const {items,validation}=inspectPlan(row,plan);
   await step("整版核对 · "+items.length+" 条记录，"+validation.checks.length+" 项试算");
 

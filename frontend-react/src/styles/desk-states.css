@@ -68,8 +68,7 @@
 }
 :root :is(.pay-doc,.salary-step,.rd-reader,.au-sheet,.as-review,.file-preview)
   :is(button,select):enabled:is(:hover,:focus-visible,:active),
-:root .sd-panel .sd-expand:is(:hover,:focus-visible,:active),
-:root #rawRecognition :is([data-rr],[data-origin],footer nav button):enabled:is(:hover,:focus-visible,:active) {
+:root .sd-panel .sd-expand:is(:hover,:focus-visible,:active) {
   background-color:var(--desk-hover);
   color:var(--nx-text);
   box-shadow:inset 0 0 0 1px var(--desk-edge);
@@ -86,7 +85,6 @@
 /* Pair foreground and fill even on hover, pressed and focus. The cobalt
    gradient takes light text while the other two take dark text. */
 :root #evidence .evidence-tools #uploadIntake:enabled,
-:root #rawRecognition button:is([data-rr=result],[data-playing=false] [data-rr=toggle]):enabled,
 :root :is(.rd-reader,.salary-step,.au-sheet,.as-review) button:is(
     nav [aria-current=location],.pay-track [aria-current=step],
     [data-pay-toggle],[data-pay-decision],[data-pay-audit],.au-primary,.as-primary
@@ -99,11 +97,11 @@
   transition:filter .16s,box-shadow .16s;
   &:enabled:is(:hover,:focus-visible) {filter:brightness(1.06)}
 }
-:root :is(#evidence,#rawRecognition,.rd-reader,.salary-step,.au-sheet,.as-review,.file-preview,.sd-panel) :is(button,select):focus-visible {
+:root :is(#evidence,#intakeOriginal,.rd-reader,.salary-step,.au-sheet,.as-review,.file-preview,.sd-panel) :is(button,select):focus-visible {
   outline:2px solid var(--desk-ring);outline-offset:1px;
 }
 :root #evidence .evidence-tools #uploadIntake:disabled,
-:root :is(#evidence,#rawRecognition,.rd-reader,.salary-step,.au-sheet,.as-review,.file-preview) :is(button,select):disabled {
+:root :is(#evidence,#intakeOriginal,.rd-reader,.salary-step,.au-sheet,.as-review,.file-preview) :is(button,select):disabled {
   background:var(--nx-panel);
   color:var(--nx-muted);
   border-color:var(--nx-line);

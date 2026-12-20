@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setAccount } from "../src/accounts.js";
-import { firstErrors,firstNotices,firstPlan,firstSample,firstStatus,firstTrial,parseFirstSheet,readFirst,stepFirst } from "../src/firstPayroll.js";
+import { continueFirst,firstErrors,firstNotices,firstPlan,firstSample,firstStatus,firstTrial,parseFirstSheet,readFirst,stepFirst } from "../src/firstPayroll.js";
 
 const storage = new Map();
 Object.defineProperty(globalThis,"localStorage",{value:{
@@ -55,7 +55,8 @@ test("建档员工优先，上传按表头映射，月份、工号和出勤错�
 test("业务员退回、更正重算、归档防改；跨月可查通知且数据独立",()=>{
   start();
   assert.throws(()=>send("audit",{rows:readFirst(row).rows}));
-  confirm();send("trial");
+  confirm();
+  send("trial");
   assert.equal(readFirst(row).results[0].amount,4640);
   send("submit");
   setAccount("manager");
@@ -63,6 +64,8 @@ test("业务员退回、更正重算、归档防改；跨月可查通知且数�
   setAccount("sales");
   assert.throws(()=>send("return",{reason:" "}));
   send("return",{reason:"请核对第一人夜班次数"});
+  assert.throws(()=>send("submit"),/退回/);
+  assert.equal(firstStatus(row).assignee,"sales");
   setAccount("sales");
   send("correct");
   const rows = readFirst(row).rows;
@@ -104,4 +107,28 @@ test("固定标准和应出勤天数以发布规则为准，不以示例金额�
   assert.equal(firstTrial(rows,active)[0].amount,5340);
   rows[1].due = "22";
   assert.throws(()=>firstTrial(rows,active));
+});
+
+test("自动交接只跑已授权的版本，退回或规则变化时不会推进到归档",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  storage.set("nexus:client-profiles:v1", JSON.stringify([{code:row.code,name:"客户"}]));
+  storage.set("nexus:setup:v1:X1",JSON.stringify(row.setup));
+  storage.set("nexus:rules:v1:X1",JSON.stringify(row.versions));
+  start();confirm();
+  assert.equal(firstStatus(row).state,"waiting");
+  continueFirst(row,readFirst(row).at);
+  assert.equal(firstNotices(row).length,0);
+  t.mock.timers.tick(2600);
+  assert.equal(firstStatus(row).owner,"小财");
+  t.mock.timers.tick(2600);
+  assert.equal(firstStatus(row).owner,"小审");
+  t.mock.timers.tick(2500);
+  assert.equal(firstStatus(row).stage,"review");
+  send("return",{reason:"重新核对"});
+  assert.throws(()=>continueFirst(row,readFirst(row).at));
+  send("correct");confirm();continueFirst(row,readFirst(row).at);
+  storage.set("nexus:rules:v1:X1",JSON.stringify([{...version,version:2}]));
+  t.mock.timers.tick(2600);
+  assert.equal(readFirst(row).stage,"audit");
+  assert.equal(firstStatus(row).state,"waiting");
 });

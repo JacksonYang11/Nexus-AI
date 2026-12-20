@@ -5,7 +5,7 @@ import { changeIntent } from "./rule-parse.js";
 // One ephemeral hand-off. An instruction cannot be applied to another company
 // or follow the next user after the editor consumes it.
 let request;
-export const pendingRuleRequest = code => request?.code === code ? request : null;
+export const pendingRuleRequest = code => request?.code === code && request.account===getAccount().id ? request : null;
 export function consumeRuleRequest(code) {
   const current = pendingRuleRequest(code);
   if (current) request = null;
@@ -17,11 +17,8 @@ export function sendRuleRequest(row, text, origin = "小规对话") {
   if (account.id !== "sales") return "请由业务员起草规则，您可以核对已提交的版本。";
   if (row.ruleDraft?.stage === "review") return "本版已经提交，请先完成审核或退回修改。";
   if (!row.versions.length && !row.setup) return "请先让小文登记这家公司的资料。";
-  request = {code:row.code, text, origin, at:Date.now()};
-  const route = Office.getSnapshot();
-  if (route.page === "setup" && route.role === 1 && route.code === row.code) {
-    window.dispatchEvent(new Event("rule:request"));
-  } else Office.setup(row.code, 1);
+  request = {code:row.code, account:account.id, text, origin, at:Date.now()};
+  Office.company(row.code,"rules",{collaborate:true});
   return "";
 }
 

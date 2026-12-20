@@ -3,9 +3,19 @@ import { gateForProject } from "../boardState.js";
 import { flowPrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { byId, Conversation, Docs, Office, ProjectFlow, reduced, roles } from "../runtime.js";
+import { monthlyView, openMonthlyView } from "../monthly-intent.js";
+import { routeChange } from "./rule-request.js";
+import { useBoard } from "../board.js";
+import { useAccount } from "../accounts.js";
+import { viewASource } from "../shared/a-source.js";
+import "../styles/month-room.css";
 import Icon from "../Icon.jsx";
 import { WorkBar, WorkReply, ProjectCheck, EvidencePane, usePortrait, useWorkroom } from "./Workspace.jsx";
 import { observeHandoffs } from "./flowLayout.js";
+
+function sourceLabel(stage) {
+  return stage === "scan" ? "识别原始资料" : stage === "compare" ? "核对考勤差异" : "";
+}
 
 function progressLabel(project, intake, rules, work) {
   if (!project.started) return "待安排";
@@ -121,37 +131,90 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
   </button>;
 }
 
-function Briefing({ code, room, prompts, revealBasis }) {
+function Briefing({ code, room, prompts, revealBasis, company, onStart, sourceStage }) {
   const ui = useText();
   const { project, session, evidence } = room;
+  const manager = useAccount().id === "manager";
+  const {rows} = useBoard();
+  function answer(text) {
+    const view = monthlyView(text,code,rows);
+    if (view) {
+      if (!view.text && view.code === code && view.section === "payroll" &&
+          (!view.period || view.period === project.period) && view.key &&
+          Docs.list(code).some(doc=>doc.key === view.key)) {
+        evidence.current.reveal(view.key);
+        session.current.report(text, "已打开" + Docs.list(code).find(doc=>doc.key===view.key).title + "。", {key:view.key});
+      } else {
+        const reply = openMonthlyView(view,Office,Docs);
+        if (reply) session.current.report(text,reply.text);
+      }
+      return;
+    }
+    if (/规则|制度|补助|补贴|津贴|单价|条款/.test(text) && !/G13|餐费|夜班次数|夜班数|漏记|漏算|少算|多算|考勤/.test(text)) {
+      const request = routeChange(text,code,rows,"阿岚转达");
+      if (request) {
+        if (!request.sent) session.current.report(text,request.text);
+        return;
+      }
+    }
+    session.current.answer(text);
+  }
   const latest = project.messages.at(-1);
   const note = ProjectFlow.stepNote(code);
   const blocked = ProjectFlow.waitingFor(project);
-  const text = latest?.direct && latest.from === "阿岚" && !note ? latest.text : blocked ? (project.done ? project.count + " 人的核算结果已提交，" : "") + blocked + "。" :
+  const sourceNote = project.awaitingSource && ({
+    choose:"请选用整理后的月度表，或让小文先核对原始影像。",
+    scan:"小文正在逐张识别原件，随后会对照当月表格。",
+    compare:"请核对影像与表格中的差异，确认后小文会继续整理。",
+  })[sourceStage];
+  const text = sourceNote || (latest?.direct && latest.from === "阿岚" && !note ? latest.text : blocked ? (project.done ? project.count + " 人的核算结果已提交，" : "") + blocked + "。" :
     project.done && !project.archived ? "请您复核 " + project.count + " 人的工资明细和交接记录，确认无误后再归档。" :
-    note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
+    note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code)));
   return <section id="briefing">
     <div className="task-line">
       <b>{ui("阿岚")} <small>{ui("总秘书")}</small></b>
-      <button id="relatedDesk" onClick={() => Office.desk(code, project.role, ProjectFlow.primary(code))}>
-        {ui("进入")}{ui(roles[project.role][1])}{ui("工位")} <Icon name="arrow" />
-      </button>
+      {!company && <button onClick={()=>Office.company(code,"payroll")}>{ui("公司详情")} <Icon name="arrow"/></button>}
     </div>
-    <h1>{ui(ProjectFlow.title(code))}</h1>
+    <h1>{ui(sourceLabel(sourceStage) || ProjectFlow.title(code))}</h1>
     <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{ui(text)}
       {!note && <LanBasis basis={projectBasis(project)} reveal={revealBasis}/>}
     </p>
-    {project.awaitingSource && <button className="co-btn primary" onClick={ProjectFlow.resumeSource}>{ui("选择算薪资料")}</button>}
+    <div className="mp-actions">
+      {company?.canStart && !project.started && <button className="mp-primary" onClick={onStart}>{ui("识别本月资料")} <Icon name="arrow"/></button>}
+      {project.awaitingSource && !sourceStage && !manager && <button className="mp-primary" onClick={ProjectFlow.resumeSource}>{ui("选择算薪资料")}</button>}
+      {manager && !project.active && !project.archived && (project.awaitingInput || project.waiting || (project.done && project.takenBy)) &&
+        <button onClick={()=>ProjectFlow.takeOver(code,!project.takenBy)}>{ui(project.takenBy ? "交还业务员" : "接管本次核对")}</button>}
+      {!blocked && !project.archived && !project.active && (project.awaitingInput || project.waiting || project.done) &&
+        <button className="mp-primary" disabled={!!company?.payroll?.blocker} onClick={() => byId("workInput").querySelector("input").click()}>
+          {ui(project.awaitingInput ? "核对识别结果" : project.done ? "复核与归档" : "处理差异")} <Icon name="arrow"/>
+        </button>}
+      {project.sourceReview && !project.active && <button onClick={()=>viewASource(project.sourceReview)}>{ui("查看资料核对记录")}</button>}
+    </div>
     {project.archived && <button className="co-btn" onClick={()=>Office.company(code,"history")}>{ui("查看归档记录")} <Icon name="arrow"/></button>}
-    <WorkReply leading={<LanMic/>} code={code} answer={text => session.current.answer(text)} evidence={evidence}>{prompts.bar}</WorkReply>
+    <WorkReply leading={<LanMic/>} code={code} answer={answer} evidence={evidence}>{prompts.bar}</WorkReply>
   </section>;
 }
 
-export default function Flow({ code, request }) {
+export default function Flow({ code, request, company, onStart }) {
+  const [sourceStage, setSourceStage] = useState("");
+  const inline = useRef(null);
+  const account = useAccount();
   const [initialSheet] = useState(() => ProjectFlow.primary(code));
   const room = useWorkroom(code, undefined, initialSheet);
   const { project, revision, evidence } = room;
   const { role, started, done } = project;
+  const wasStarted = useRef(started);
+  const wasWaiting = useRef(false);
+  useLayoutEffect(() => {
+    if (project.awaitingSource && Office.getSnapshot().focus?.resumeSource && account.id==="sales")
+      ProjectFlow.resumeSource();
+  }, [code, account.id]);
+  useLayoutEffect(() => {
+    if (code !== "A") return;
+    const change = e => setSourceStage(e.detail === "closed" ? "" : e.detail);
+    window.addEventListener("office:source-stage", change);
+    return () => window.removeEventListener("office:source-stage", change);
+  }, [code]);
   const intake = ProjectFlow.intake(code);
   const rules = ProjectFlow.rules(code);
   const work = role >= 2 && !project.prechecking && !project.awaitingInput ? ProjectFlow.work(code, role) : null;
@@ -181,38 +244,50 @@ export default function Flow({ code, request }) {
     };
   }, [code, reveal]);
   useLayoutEffect(() => {
+    if (wasStarted.current !== started) {
+      byId("resumeFollow").click();
+      wasStarted.current = started;
+    }
     evidence.current.follow(target.key, target.focus);
+    if (project.waiting && !wasWaiting.current && target.focus) {
+      evidence.current.reveal(target.key, target.focus, "decision");
+    }
+    wasWaiting.current = project.waiting;
     layout.current.sync(focus);
-  }, [revision, target.key, target.focus, focus, evidence]);
+  }, [revision, started, project.waiting, target.key, target.focus, focus, evidence]);
   useLayoutEffect(() => {
     // App restores the route scroll position in its own layout effect.
     // Focus the referenced row afterwards so it stays in view on a phone.
     if (!request?.basis) return;
-    const frame = requestAnimationFrame(() => revealBasis(request.basis));
+    const frame = requestAnimationFrame(() => {
+      if (request.basis.focus) revealBasis(request.basis);
+      else evidence.current.reveal(request.basis.key);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [request, revealBasis]);
+  }, [request?.basis, revealBasis]);
   useLayoutEffect(() => {
     const panel = byId("briefing");
     const form = byId("workInput");
     return Conversation.bind({
-      panel, form, input: form.elements[0], reply: byId("speech"),
+      panel, form, inlineHost:inline.current, input: form.elements[0], reply: byId("speech"),
       choices: panel.querySelector(".work-choices"), code, context: "project", prompts, reveal:revealBasis,
     });
-  }, [code]);
-  return <section id="delivery" className="work-page"
+  }, [code, account.id]);
+  return <section id="delivery" data-embedded={!!company} className="work-page"
     data-rules={rules.active ? rules.ready ? "ready" : "draft" : ""} data-state={state}>
-    <WorkBar code={code} evidence={evidence} />
+    {!company && <WorkBar code={code} evidence={evidence} />}
     <div className="work-columns">
       <div id="handoff">
         <SecretaryNode project={project} busy={started && !done && !intake.paused && !work?.paused}
-          label={progressLabel(project, intake, rules, work)} />
+          label={sourceLabel(sourceStage) || progressLabel(project, intake, rules, work)} />
         <div id="stations">
           {summaries.map((summary, index) =>
             <Station key={index} index={index} project={project} summary={summary} />)}
         </div>
         <svg id="signals" aria-hidden="true" />
         <HandoffNote {...{ project, summaries, intake, rules, work, target, evidence, reveal }} />
-        <Briefing code={code} room={room} prompts={prompts} revealBasis={revealBasis} />
+        <div ref={inline} className="mp-chat" />
+        <Briefing company={company} onStart={onStart} sourceStage={sourceStage} code={code} room={room} prompts={prompts} revealBasis={revealBasis} />
       </div>
       <EvidencePane />
     </div>

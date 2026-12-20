@@ -1180,6 +1180,10 @@ export const ProjectFlow =  (() => {
     window.addEventListener("office:progress", onProgress);
     return {
       render: draw,
+      report(text, response, basis) {
+        record(code, {}, [message("我",text), {...message("阿岚",response,basis),direct:true}]);
+        draw();
+      },
       answer(text) {
         const before = project(code).active;
         answer(code, text);

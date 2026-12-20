@@ -126,3 +126,48 @@ html:has(.sn-modal[open]) { overflow:hidden }
   .sn-chat {animation:sn-show .24s ease-out;transform-origin:bottom left}
   @keyframes sn-show {from{opacity:0;transform:translateY(9px) scale(.96)}}
 }
+
+/* Keep the specialist mounted while using Lan in the same company pane. */
+#companyAssistantHost:not(:empty) + .co-business .rc-split {grid-template-columns:minmax(0,1fr)}
+#companyAssistantHost:not(:empty) + .co-business .rc-split .rc-compact {display:none}
+
+/* The assistant shares the company workspace with the selected worksheet.
+   The navigation rail and document toolbar remain available while chatting. */
+.co-workspace:has(> #companyAssistantHost:not(:empty)) {
+  grid-template-columns:clamp(285px,25vw,370px) minmax(0,1fr);
+}
+#companyAssistantHost {position:sticky;top:14px;min-width:0}
+#companyAssistantHost .sn-chat {
+  position:static;display:flex;flex-direction:column;min-width:0;width:100%;
+  height:clamp(470px,calc(100dvh - 260px),850px);max-height:calc(100dvh - 28px);
+  background:var(--nx-glass);box-shadow:var(--nx-edge);
+}
+.sn-chat .sn-log {
+  flex:1 1 auto;min-height:80px;overflow:auto;scrollbar-width:thin;
+  margin:12px 0;overscroll-behavior:contain;
+}
+.sn-chat .sn-log p {color:var(--nx-text);font-size:14px;line-height:1.75;margin:10px 0;white-space:pre-wrap}
+.sn-chat .sn-log .sn-question {
+  width:fit-content;max-width:90%;margin:16px 0 0 auto;padding:7px 12px;
+  background:var(--nx-control);border-radius:14px 14px 3px 14px;
+}
+.sn-log small {display:block;color:var(--nx-muted);font-size:13px}
+.sn-chat .sn-log .sn-source {color:var(--nx-lime);text-decoration:underline;text-underline-offset:4px;background:none;padding:0}
+.sn-chat .sn-log .sn-source svg {display:inline;vertical-align:middle}
+.sn-chat .sn-cell {display:flex;align-items:center;margin-bottom:10px;gap:4px}
+.sn-chat .sn-cell span {color:var(--nx-lime);font-size:13px;padding:4px 9px;border-radius:10px;background:var(--nx-control)}
+.sn-chat .sn-cell button {display:grid;place-items:center;flex:none;color:var(--nx-muted);padding:4px;min-height:26px}
+.sn-chat :is(.sn-choices,form,select) {flex-shrink:0}
+.sn-chat .sn-choices button {padding:6px 9px}
+#companyAssistantHost textarea {border:none;outline:none;background:none;box-shadow:none;padding:3px;min-height:0}
+#companyAssistantHost select {font-size:14px}
+#companyAssistantHost .sn-chat-title strong {white-space:nowrap}
+.co-docs .pd-scroll td.sn-picked {box-shadow:inset 0 0 0 1px var(--nx-lime);background:var(--nx-control)}
+.co-docs .pd-scroll td {cursor:pointer}
+@container wb-mid (max-width:850px) {
+  .co-workspace:has(> #companyAssistantHost:not(:empty)) {grid-template-columns:minmax(0,1fr)}
+  #companyAssistantHost {position:static}
+  #companyAssistantHost .sn-chat {height:auto;padding:14px}
+  #companyAssistantHost .sn-log {min-height:48px;max-height:170px;margin:6px 0}
+  #companyAssistantHost .sn-chat select {margin-top:8px}
+}

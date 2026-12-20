@@ -103,7 +103,7 @@ export default function Decisions({ rows, month }) {
       const [matter, scope, action] = section === "rules"
         ? [task.issue, row.count ? row.count + " 人" : "—", task.action] : describe(row);
       return <button key={row.code + section} className="wb-decision" data-code={row.code}
-        onClick={() => Office.company(row.code, section)}>
+        onClick={() => Office.company(row.code, section,{collaborate:true})}>
         <strong title={ui(row.name)}>{ui(row.name)}</strong>
         <span className="wd-owner">{ui(owner)}</span>
         <span className="wd-matter">{matter}</span>

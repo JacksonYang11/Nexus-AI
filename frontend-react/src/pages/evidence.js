@@ -349,7 +349,8 @@ export function workEvidence(code, role, initialKey) {
     pane.classList.toggle("enlarged", expanded);
     full.innerHTML = icon(expanded ? "close" : "expand") + (expanded ? "收起" : "放大");
     full.setAttribute("aria-expanded", expanded);
-    if (expanded) manual();
+    if (expanded) manual("reader");
+    else if (lock === "reader") resume.click();
   }, () => {
     // The specialist readers know how to hold their own step timers.
     if (disposeSteps && workPane.querySelector('[data-pay-expand],[data-au="expand"]')) {
@@ -387,6 +388,9 @@ export function workEvidence(code, role, initialKey) {
         ? initialKey
         : ProjectFlow.reports(code)[role][2];
   open(chosen);
+  if (code === "A") listen(window, "a:changed", () => {
+    if (key) open(key, automatic, true);
+  });
   const api = {
     open,
     signal: signal.signal,

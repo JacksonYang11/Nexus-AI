@@ -1,22 +1,23 @@
-import RuleChat from "./RuleChat.jsx";
+import RuleBook from "./RuleBook.jsx";
 import { useText } from "./Appearance.jsx";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Docs, Office, ProjectFlow, RawRecognition, Intake, money } from "../runtime.js";
 import { accounts, useAccount } from "../accounts.js";
 import { confirmInput, archive, setDelivery } from "../board.js";
-import { RuleRecord, ReviewBrief } from "./RuleReview.jsx";
-import { ruleItems } from "../ruleEngine.js";
-import RuleRelay from "./RuleRelay.jsx";
+import { month as selectedMonth } from "../boardState.js";
+import { RuleRecord } from "./RuleReview.jsx";
 
 import Icon from "../Icon.jsx";
 import ArchiveHistory from "./ArchiveHistory.jsx";
 import PayrollTemplates from "./PayrollTemplates.jsx";
 import { viewASource } from "../shared/a-source.js";
+import Flow from "./Flow.jsx";
 import FirstPayroll from "./FirstPayroll.jsx";
 import BatchAction from "./BatchAction.jsx";
 import BatchReport from "./BatchReport.jsx";
 import { AMaterials } from "./MonthlyUpdates.jsx";
-import { openContract } from "../open-contract.js";
+import Personnel from "./Personnel.jsx";
+import MonthlyForms, { FirstForms } from "./MonthlyForms.jsx";
 import "../styles/company.css";
 
 const tabs = ["当期算薪", "规则与标准", "员工档案", "输出模板", "交接记录"];
@@ -32,8 +33,6 @@ function useViewState(field, fallback) {
   return [value, setValue];
 }
 
-
-
 function stamp(time) {
   if (!time || !Number.isFinite(new Date(time).getTime())) return "时间未记录";
   return new Date(time).toLocaleString("zh-CN", { hour12: false });
@@ -46,42 +45,6 @@ function clauses(code, item) {
   return Docs.data(code, "rules").rows.map(row => row.join("　")).join("\n");
 }
 
-function RuleBook({row}) {
-  const ui=useText();
-  const account=useAccount();
-  const {versions,code,ruleDraft:d}=row;
-  const latest=versions.at(-1);
-  const focus=Office.getSnapshot().focus;
-  const [selected,select]=useState(focus?.version);
-  const current=versions.find(v=>v.version===selected) || latest;
-  const showDraft=d && !selected;
-  const stale=!!(focus?.submittedAt && d?.stage==="review" && focus.submittedAt!==d.submittedAt);
-  const data=showDraft ? d : current;
-  return <div className="rc-split">
-    <section className="co-panel rc-book">
-      <div className="co-line"><h2>{ui("规则与标准")}</h2>
-        <nav className="co-tabs" aria-label={ui("规则版本")}>
-          {d && <button aria-pressed={!!showDraft} onClick={()=>select(null)}>{ui(row.rule)}</button>}
-          {[...versions].reverse().map(v=><button key={v.version} aria-pressed={!showDraft && v===current}
-            title={(v.operator || "初始导入")+" · "+(v.at ? stamp(v.at) : "初始导入")}
-            onClick={()=>select(v.version)}>V{v.version}{v===latest?" · 最新":""}</button>)}
-        </nav>
-      </div>
-      <RuleRelay row={row}/>
-      {showDraft && d.stage==="review" && <ReviewBrief row={row}/>}
-      {showDraft && d.stage==="returned" && <p className="rr-opinion">{d.reviewer} · {d.reason}</p>}
-      {showDraft && latest && d.stage!=="review" && <ClauseDiff current={latest.summary} draft={d.summary} version={latest.version}/>}
-      {data ? <>
-        {!showDraft && <div className="co-meta">{data.source} · {data.operator || "初始导入"} {data.at?stamp(data.at):""}</div>}
-        <Clauses text={clauses(code,data)} items={data.items}/>
-        <RuleRecord data={data} review={showDraft && d.stage==="review"}/>
-        {row.project && <button className="co-link" onClick={()=>Office.desk(code,1,"rules")}>{ui("查看算薪依据")} <Icon name="arrow"/></button>}
-      </> : <p>{ui("等待小规起草薪资规则")}</p>}
-    </section>
-    <RuleChat key={account.id+code} row={row} compact stale={stale} restore={!d && current!==latest ? current.version : null}/>
-  </div>;
-}
-
 function Clauses({ text, items }) {
   const ui = useText();
   const active = items?.filter(item => item.kind !== "removed");
@@ -91,19 +54,6 @@ function Clauses({ text, items }) {
       {ui("已核实 ·")} {active[i].resolution}　{active[i].by} · {stamp(active[i].at)}
     </p>}
   </li>)}</ol>;
-}
-
-function ClauseDiff({ current, draft, version }) {
-  const ui = useText();
-  const changes = ruleItems(draft, "", {summary:current,version}).filter(item => item.kind !== "unchanged");
-  return <section className="co-diff">
-    <h3>{ui("对比当前版本")} {versionName(version)} · {changes.length} {ui("处变更")}</h3>
-    {changes.map(({ id,before,text }) => <div className="co-compare" key={id}>
-      <div><b>{ui("改前")}</b>{before || ui("无此条款")}</div>
-      <div><b>{ui(!before ? "新增" : !text ? "删除" : "改后")}</b>{text || ui("已移除")}</div>
-    </div>)}
-
-  </section>;
 }
 
 // The existing upload wizard and table own their DOM. Keep their hosts stable
@@ -175,6 +125,20 @@ function Month({ row, board, onStart, rules }) {
     {Docs.list(code).length ? <button className="co-btn" onClick={() => board.setMonth("2026-08")}>{ui("查看 2026 年 8 月")}</button> :
       <button className="co-btn" onClick={rules}>{ui(row.versions?.length ? "查看规则版本" : "导入规则")}</button>}
   </section>;
+  // The office and web entry points mount the same live project. Batch
+  // exceptions retain their scoped review actions and company-specific gates.
+  if (!project.groupId && !row.batchGate) {
+    const focus = Office.getSnapshot().focus;
+    return <>
+      <Flow key={code + board.month} code={code} company={row} request={focus?.key ? {basis:focus} : null}
+        onStart={() => onStart([code])} />
+      {row.payroll && <details className="mp-extra" open={!!focus?.batch}>
+        <summary>{ui("本期核算依据")} · {ui("夜班明细")} / {ui("更正资料")}</summary>
+        <AMaterials row={row} rules={rules}/>
+      </details>}
+      <ArchiveHistory row={row}/>
+    </>;
+  }
   const question = project.waiting && !gate ? ProjectFlow.question(code) : null;
   const target = question ? ProjectFlow.evidence(code) : {
     key:project.done ? "salary" : row.batchGate?.kind === "rule" ? "rules" : row.batchGate ? "onsite" : "attendance"
@@ -370,65 +334,6 @@ function Outputs({ row }) {
   </section>;
 }
 
-// In months without payroll, show the roster without carrying over pay figures.
-function personnelSheet(row) {
-  if (row.project) return Docs.data(row.code, "salary");
-  const monthly = row.first?.people;
-  const roster = monthly?.length ? monthly : row.roster;
-  if (roster?.length) return {
-    title:monthly?.length ? "当期员工表" : "基础档案", source:monthly?.length ? row.month : row.name,
-    columns:["序号","员工编号","岗位"], rows:roster.map(({id,job},i)=>[i+1,id,job])
-  };
-  if (!Office.projects[row.code]) return null;
-  const source = Docs.data(row.code, "salary");
-  const width = source.columns[2] === "岗位" ? 3 : 2;
-  return {
-    title:"基础档案", source:row.name, columns:["序号","员工编号","岗位"].slice(0,width),
-    rows:source.rows.map((entry,i)=>[i+1,...entry.slice(1,width)])
-  };
-}
-
-function Personnel({ row }) {
-  const ui = useText();
-  const [q, search] = useViewState("employeeSearch", "");
-  const [limit, more] = useViewState("employeeLimit", 20);
-  const [employeeId, view] = useViewState("employeeId", new URLSearchParams(location.search).get("contract"));
-  const sheet = personnelSheet(row);
-  const record = sheet?.rows.find(r => r[1] === employeeId);
-  const start = () => openContract(row.code, record[1], row.code === "C" ? "" : record[2], row.name);
-  useLayoutEffect(() => {
-    const url = new URL(location.href);
-    if (!url.searchParams.has("contract")) return;
-    url.searchParams.delete("contract");
-    history.replaceState(history.state, "", url);
-    if (record) start();
-  }, []);
-  if (!sheet) return <section className="co-panel">{ui("暂无本期员工档案。")}</section>;
-  const members = sheet.rows.filter(r => String(r[1]).toUpperCase().includes(q.trim().toUpperCase()));
-  if (record) return <>
-    <button className="co-link" onClick={() => view(null)}><Icon name="back"/>{ui("员工档案")}</button>
-    <section className="co-panel">
-      <div className="co-line">
-        <h2>{ui(record[1])}{row.code !== "C" && " · " + record[2]}</h2>
-        <button className="co-btn primary" onClick={start} aria-haspopup="dialog"><Icon name="list"/>{ui("生成劳动合同")}</button>
-      </div>
-      <p className="co-meta">{ui(sheet.title)} · {ui(sheet.source)}</p>
-      <dl className="co-record">{sheet.columns.map((field,i) =>
-        <div key={i}><dt>{ui(field)}</dt><dd>{record[i] ?? "—"}</dd></div>)}</dl>
-    </section>
-  </>;
-  return <section className="co-panel">
-    <div className="co-line"><h2>{ui("员工档案 ·")} {members.length}</h2>
-      <input aria-label={ui("搜索员工编号")} placeholder={ui("搜索员工编号")} value={q} onChange={e => {search(e.target.value);more(20);}}/>
-    </div>
-    <p className="co-meta">{ui("来自《")}{ui(sheet.title)}{ui("》的员工档案")}</p>
-    <div className="co-people">{members.slice(0,limit).map(r =>
-      <button className="co-btn" key={r[1]} onClick={() => view(r[1])}><Icon name="person"/>{ui(r[1])}<Icon name="arrow"/></button>)}</div>
-    {!members.length ? <p className="co-note">{ui("未找到匹配的员工。")}</p> : limit < members.length &&
-      <button className="co-link" onClick={() => more(limit+20)}>{ui("加载更多")}</button>}
-  </section>;
-}
-
 const deliveryDates = [
   ["input", "资料截止"], ["payroll", "算薪截止"],
   ["confirm", "客户确认"], ["pay", "发放日期"],
@@ -544,25 +449,74 @@ function InactiveHistory({row, board}) {
   </div>;
 }
 
+const sectionIndex = {payroll:0, rules:1, people:2, templates:3, history:4};
 function Detail({ row,board,onStart }) {
   const ui = useText();
   const [settings, showSettings] = useState(false);
   const [filter, setFilter] = useViewState("journalFilter", "全部");
-  const [tab, switchTab] = useViewState("tab", { rules:1, people:2, templates:3, history:4 }[Office.getSnapshot().section] ?? 0);
+  const {section,focus} = Office.getSnapshot();
+  const view = useContext(CompanyView);
+  const account = useAccount();
+  const [tab, setTab] = useViewState("tab", sectionIndex[section] ?? 0);
+  const [sheet, setSheet] = useViewState("sheet", view.changedMonth || section==="people" ? undefined : focus);
+  const [personFocus, setPersonFocus] = useViewState("personFocus", !view.changedMonth && section==="people" ? focus : undefined);
+  const [working, setWorking] = useViewState("working", !view.changedMonth && !!(focus?.collaborate || focus?.resumeSource));
+  const launch = useRef(!view.changedMonth && focus?.start);
   const { project,code } = row;
   const profile = !Object.hasOwn(Office.projects, code);
-  const doc = project?.done ? Docs.data(code,"salary") : null;
-  const amount = doc ? money(doc.rows.reduce((sum,r) => sum + Number(r[doc.total] || 0),0)) : "—";
-  const amountLabel = { A:"预计应发", B:"参考应发", C:"预计基础工资" }[code] || "应发工资";
+  const blocked = row.payroll?.blocker || row.batchGate || project?.waiting;
+  const doc = project && !blocked ? Docs.data(code,"salary") : null;
+  const total = doc?.rows.length && doc.total != null ? doc.rows.reduce((sum,r) => sum + Number(r[doc.total]),0) : null;
+  const amount = Number.isFinite(total) ? "¥" + total.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2}) : "—";
+  const amountLabel = code==="C" ? "预计基础工资" : code==="B" ? "参考应发" : project?.done ? "应发合计" : "试算预览";
   const periodRule = row.payroll && !row.payroll.blocker && !row.ruleDraft;
   const info = [["员工人数",row.count || "—"],[amountLabel,amount],[periodRule ? "当月适用规则" : "规则状态",periodRule ? "V" + row.payroll.version + " · " + row.rule : row.rule],["当前经办",row.owner || "—"]];
   if (profile) info[1] = row.first?.total != null ? ["预计应发",money(row.first.total)] : ["计薪方式", row.setup?.period || "—"];
-  return <div className="wb-co">
+  const available = !!project || (profile && (row.configured || row.first));
+  const canCollaborate = account.id === "sales" || project?.started || (row.first && row.first.stage !== "idle");
+  const collaboration = tab === 0 && working && available && !!canCollaborate;
+  useLayoutEffect(() => {
+    if (collaboration && project?.awaitingSource && account.id==="sales") ProjectFlow.resumeSource();
+  },[collaboration,project,account.id]);
+  function switchTab(index) {
+    setWorking(false);
+    setTab(index);
+  }
+  function enter(start) {
+    if (!available || !canCollaborate) return;
+    window.dispatchEvent(new Event("company:collaborating"));
+    setTab(0);
+    setWorking(true);
+    if (start && account.id === "sales" && row.canStart && !project?.started) onStart([code]);
+  }
+  useLayoutEffect(() => {
+    if (launch.current && available) {
+      launch.current = false;
+      enter(true);
+    }
+    const matches = data => data?.code === code && (!data.month || data.month === board.month);
+    function show({detail}) {
+      if (!matches(detail)) return;
+      if (detail.section==="people") setPersonFocus(detail);
+      else if (!detail.section || detail.section==="payroll") setSheet(detail);
+      switchTab(sectionIndex[detail.section] ?? 0);
+    }
+    function run({detail}) {
+      if (matches(detail)) enter(detail.start);
+    }
+    window.addEventListener("company:sheet",show);
+    window.addEventListener("company:collaborate",run);
+    return () => {
+      window.removeEventListener("company:sheet",show);
+      window.removeEventListener("company:collaborate",run);
+    };
+  },[row,account.id,board.month]);
+  const run = canCollaborate ? () => enter(true) : null;
+  return <div className="wb-co" data-month-room={!!collaboration}>
     <header className="co-line">
-      <button className="co-btn" onClick={Office.customerList}><Icon name="back"/>{ui(Office.getSnapshot().zoomParent === "materials" ? "资料视图" : "客户列表")}</button>
+      <button className="co-btn" onClick={history.state?.office ? Office.back : Office.customerList}><Icon name="back"/>{ui("返回")}</button>
       {project?.groupId && <button className="co-btn" onClick={Office.payroll}>{ui("批量算薪")} <Icon name="arrow"/></button>}
       <h1>{ui(row.name)}</h1>
-      <span>{board.month}</span>
       <strong data-state={row.state}>{ui(row.status)}</strong>
       <button type="button" className="co-btn" onClick={() => Office.materials(code)}>
         <Icon name="folder"/>{ui("客户资料")}
@@ -573,12 +527,26 @@ function Detail({ row,board,onStart }) {
     </header>
     {settings && <DeliverySettings row={row} month={board.month} close={() => showSettings(false)}/>}
     <dl className="co-stats">{info.map(([label,val]) => <div key={label}><dt>{ui(label)}</dt><dd>{ui(val)}</dd></div>)}</dl>
+    <div className="co-workspace">
+    <div id="companyAssistantHost"/>
+    <div className="co-business">
     <nav className="co-tabs" aria-label={ui("公司资料")}>{tabs.map((name,i) =>
       <button key={name} aria-pressed={tab === i} onClick={() => switchTab(i)}>{ui(profile && i === 0 && !row.configured && !row.first ? "公司资料" : name)}</button>)}
+      {collaboration && <button className="co-return-forms" onClick={()=>switchTab(0)}><Icon name="back"/>{ui("返回表单")}</button>}
       {profile && (row.configured || row.first) && <button aria-pressed={tab===5} onClick={()=>switchTab(5)}>{ui("公司资料")}</button>}
     </nav>
     {tab===5 && <CompanyProfile row={row}/>}
-    {tab===0 && (profile ? (row.configured || row.first ? <FirstPayroll key={code+board.month} row={row} board={board}/> : <CompanyProfile row={row}/>) : <Month {...{row,board,onStart}} rules={() => switchTab(1)}/>)}
+    {tab===0 && available && !collaboration && (profile
+      ? <FirstForms row={row} onRun={run}/>
+      : <>
+        <MonthlyForms row={row} focus={sheet} onSheet={setSheet} onRun={run}/>
+        {row.payroll && <details className="mp-extra" open={!!sheet?.batch}>
+          <summary>{ui("本期核算依据")} · {ui("夜班明细")} / {ui("更正资料")}</summary>
+          <AMaterials row={row} rules={()=>switchTab(1)}/>
+        </details>}
+        <ArchiveHistory row={row}/>
+      </>)}
+    {tab===0 && (!available || collaboration) && (profile ? (row.configured || row.first ? <FirstPayroll key={code+board.month} row={row} board={board}/> : <CompanyProfile row={row}/>) : <Month {...{row,board,onStart}} rules={() => switchTab(1)}/>)}
     {tab===1 && row.batchGate?.kind === "rule" && row.batchGate.stage !== "existing" &&
       <div className="co-line co-task" data-alert="true">
         <div><h2>{ui(row.batchGate.title)}</h2><p>{ui(row.batchGate.message)}</p></div>
@@ -586,10 +554,12 @@ function Detail({ row,board,onStart }) {
       </div>}
     {tab===1 && (profile && !row.setup && !row.versions.length ?
       <CompanyProfile row={row}/> : <RuleBook row={row}/>)}
-    {tab===2 && <Personnel row={row}/>}
+    {tab===2 && <Personnel row={row} useViewState={useViewState} focus={personFocus}/>}
     {tab===3 && <>{row.payroll&&<PayrollTemplates row={row}/>}<Outputs row={row}/></>}
     {tab===4 && <ArchiveHistory row={row} history/>}
     {tab===4 && <Journal row={row} filter={filter} setFilter={setFilter}/>}
+    </div>
+    </div>
   </div>;
 }
 
@@ -599,16 +569,27 @@ export default function Company(props) {
 
 function ActiveCompany(props) {
   const { section,focus } = Office.getSnapshot();
-  const scope = [props.board.month,props.row.code,section,focus?.version,focus?.batch,focus?.submittedAt].join(":");
+  const account = useAccount();
+  const previous = useRef(null);
+  // A notification or a spoken request may change the period just before
+  // navigation. Wait for that snapshot before consuming its launch or cell.
+  const pendingPeriod = !previous.current && props.board.month !== selectedMonth;
+  const scope = [account.id,props.board.month,props.row.code,section,focus?.version,focus?.batch,focus?.submittedAt].join(":");
   const view = useMemo(() => {
+    const last = previous.current;
+    if (last && last.account === account.id && last.code === props.row.code && last.month !== props.board.month)
+      return {tab:last.view.tab, sheet:{key:last.view.sheet?.key}, changedMonth:true};
     const returning = ["home", "materials"].includes(Office.getSnapshot().returningFrom);
     return returning && returnView?.scope === scope ? returnView.view : {};
   }, [scope]);
   useLayoutEffect(() => {
+    if (pendingPeriod) return;
+    previous.current = {account:account.id,code:props.row.code,month:props.board.month,view};
     returnView = null;
     return () => {
       if (["home", "materials"].includes(Office.page)) returnView = { scope, view };
     };
-  }, [scope, view]);
+  }, [scope, view, pendingPeriod]);
+  if (pendingPeriod) return null;
   return <CompanyView.Provider value={view}><Detail key={scope} {...props}/></CompanyView.Provider>;
 }

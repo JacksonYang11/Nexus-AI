@@ -109,8 +109,9 @@ export function propose(row,defaults,turns,file) {
   if(!summary?.trim()) throw Error("未找到可以采用的薪资条款。");
   if(/\d{1,2}[月./-]\d{1,2}(?:日|号|起|生效|$)/.test(words) && !parsed.effectiveDate && !restore)
     throw Error("生效日期无效或存在冲突，请写明一个有效的日期。");
-  if(!plan.effectiveDate) return {ask:"从哪一天开始执行？请写明生效日期。",options:[row.month+"-01 起生效"]};
-  if(!plan.scope) return {ask:"新标准适用哪些人？",options:["适用范围不变","全体员工"]};
+  const preview={summary,scope:plan.scope,effectiveDate:plan.effectiveDate,source:plan.source};
+  if(!plan.effectiveDate) return {preview,ask:"从哪一天开始执行？请写明生效日期。",options:[row.month+"-01 起生效"]};
+  if(!plan.scope) return {preview,ask:"新标准适用哪些人？",options:["适用范围不变","全体员工"]};
   if(nightClause.test(summary) && !plan.materials.some(s=>/考勤/.test(s)&&/夜班/.test(s))) plan.materials=[...plan.materials,nightMaterial];
   if(summary===original && first && !restore && parsed.night && !file) throw Error("新旧标准一致，请核对变更内容。");
   return {...plan,summary};

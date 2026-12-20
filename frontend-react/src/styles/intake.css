@@ -9,6 +9,7 @@
   margin-left: 0;
 }
 #evidence,
+#intakeOriginal,
 #intakeDialog {
   --iw-surface: var(--nx-panel, #1c1e1e);
   --iw-control: var(--nx-control, #262828);
@@ -173,7 +174,7 @@ button[data-raw-a] em {
   min-width: 0;
 }
 .intake :is(button, select, input),
-#intakeDialog [data-wizard] {
+:is(#intakeDialog,#intakeOriginal) [data-wizard] {
   font: 400 13px/1.55 var(--iw-font);
   color: var(--iw-text);
   border: 1px solid var(--iw-line);
@@ -187,12 +188,12 @@ button[data-raw-a] em {
     color 0.2s;
 }
 .intake :is(button, select),
-#intakeDialog [data-wizard] {
+:is(#intakeDialog,#intakeOriginal) [data-wizard] {
   white-space: nowrap;
   cursor: pointer;
 }
 .intake :is(button, select):hover:enabled,
-#intakeDialog [data-wizard]:hover {
+:is(#intakeDialog,#intakeOriginal) [data-wizard]:hover {
   background: color-mix(in srgb,var(--iw-control) 85%,var(--iw-accent));
   color: var(--iw-text);
   border-color: #ffffff29;
@@ -502,7 +503,7 @@ button[data-raw-a] em {
   color: var(--iw-accent);
 }
 
-#intakeDialog {
+:is(#intakeDialog,#intakeOriginal) {
   color-scheme: dark;
   color: var(--iw-text);
   background: linear-gradient(130deg, #ffffff04, transparent 55%), #181a1bf7;
@@ -521,23 +522,23 @@ button[data-raw-a] em {
   backdrop-filter: blur(30px);
   -webkit-backdrop-filter: blur(30px);
 }
-#intakeDialog::backdrop {
+:is(#intakeDialog,#intakeOriginal)::backdrop {
   background: #060708b0;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
-#intakeDialog[open] {
+:is(#intakeDialog,#intakeOriginal)[open] {
   display: flex;
   flex-direction: column;
 }
-#intakeDialog:is([data-step="pick"], [data-step="load"]) {
+:is(#intakeDialog,#intakeOriginal):is([data-step="pick"], [data-step="load"]) {
   width: min(660px, 94vw);
   height: fit-content;
   max-height: 94dvh;
   overflow: auto;
 }
-#intakeDialog > header,
-#intakeDialog > footer,
+:is(#intakeDialog,#intakeOriginal) > header,
+:is(#intakeDialog,#intakeOriginal) > footer,
 .pick-example {
   display: flex;
   align-items: center;
@@ -545,23 +546,23 @@ button[data-raw-a] em {
   gap: 13px;
   flex: none;
 }
-#intakeDialog > header {
+:is(#intakeDialog,#intakeOriginal) > header {
   padding: 21px 24px 18px;
   border-bottom: 1px solid var(--iw-line);
 }
-#intakeDialog[data-step="pick"] > header {
+:is(#intakeDialog,#intakeOriginal)[data-step="pick"] > header {
   border-bottom: none;
 }
-#intakeDialog h2 {
+:is(#intakeDialog,#intakeOriginal) h2 {
   font: 500 23px/1.5 var(--iw-font);
   letter-spacing: 0.015em;
   margin: 0 0 1px;
 }
-#intakeDialog small {
+:is(#intakeDialog,#intakeOriginal) small {
   color: var(--iw-muted);
   font-size: 12px;
 }
-#intakeDialog > header ol {
+:is(#intakeDialog,#intakeOriginal) > header ol {
   display: flex;
   align-items: center;
   gap: 0;
@@ -569,13 +570,13 @@ button[data-raw-a] em {
   margin: 0 6px 0 auto;
   padding: 0;
 }
-#intakeDialog > header li {
+:is(#intakeDialog,#intakeOriginal) > header li {
   display: flex;
   align-items: center;
   color: var(--iw-muted);
   font-size: 12px;
 }
-#intakeDialog > header li + li:before {
+:is(#intakeDialog,#intakeOriginal) > header li + li:before {
   content: "";
   display: block;
   width: 18px;
@@ -583,16 +584,16 @@ button[data-raw-a] em {
   background: #ffffff2b;
   margin: 0 10px;
 }
-#intakeDialog > header li[aria-current="step"] {
+:is(#intakeDialog,#intakeOriginal) > header li[aria-current="step"] {
   color: var(--iw-accent);
 }
-#intakeDialog [data-wizard] {
+:is(#intakeDialog,#intakeOriginal) [data-wizard] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
 }
-#intakeDialog [data-wizard="close"] {
+:is(#intakeDialog,#intakeOriginal) [data-wizard="close"] {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -600,10 +601,10 @@ button[data-raw-a] em {
   background: #ffffff05;
   color: var(--iw-text);
 }
-#intakeDialog [data-wizard="close"]:hover {
+:is(#intakeDialog,#intakeOriginal) [data-wizard="close"]:hover {
   background: #ffffff0c;
 }
-#intakeDialog [data-wizard="done"],
+:is(#intakeDialog,#intakeOriginal) [data-wizard="done"],
 .intake [data-intake="start"],
 .intake [data-playing="false"] [data-intake="play"] {
   background: var(--iw-primary);
@@ -614,7 +615,7 @@ button[data-raw-a] em {
   padding: 8px 14px;
   border-color: transparent;
 }
-#intakeDialog [data-wizard="done"]:hover,
+:is(#intakeDialog,#intakeOriginal) [data-wizard="done"]:hover,
 .intake [data-intake="start"]:enabled:hover,
 .intake [data-playing="false"] [data-intake="play"]:enabled:hover {
   color: var(--iw-on-primary);
@@ -914,7 +915,7 @@ button[data-raw-a] em {
   color: var(--iw-text);
 }
 
-#intakeDialog[data-step="read"] > header ol {
+#intakeDialog[data-step="read"]:not([data-original]) > header ol {
   display: none;
 }
 .intake .intake-now {
@@ -1168,11 +1169,11 @@ button[data-raw-a] em {
     max-width: 97vw;
     border-radius: 17px;
   }
-  #intakeDialog > header {
+  :is(#intakeDialog,#intakeOriginal) > header {
     padding: 13px 15px;
     gap: 6px;
   }
-  #intakeDialog h2 {
+  :is(#intakeDialog,#intakeOriginal) h2 {
     font-size: 20px;
   }
   #intakeDialog > header ol {
@@ -1198,7 +1199,7 @@ button[data-raw-a] em {
     gap: 6px;
     flex-wrap: wrap;
   }
-  #intakeDialog [data-wizard] {
+  :is(#intakeDialog,#intakeOriginal) [data-wizard] {
     font-size: 12px;
     padding: 9px 11px;
   }

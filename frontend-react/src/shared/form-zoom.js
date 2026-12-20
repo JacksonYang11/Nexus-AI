@@ -57,6 +57,29 @@ export function readerZoom(panel, selector, context = () => panel) {
 }
 
 export function bindFormZoom(pane, modal, trigger, onChange, openReader) {
+  const workspace = pane.closest("#delivery");
+  if (workspace) {
+    // Keep the document mounted so the selected cell and live handoff survive resizing.
+    const controller = new AbortController();
+    const options = {signal:controller.signal};
+    function toggle(expand) {
+      workspace.toggleAttribute("data-reader", expand);
+      onChange(expand);
+      if (innerWidth <= 900) (expand ? pane : workspace).scrollIntoView({block:"nearest"});
+    }
+    pane.addEventListener("click", event => {
+      if (!event.composedPath().includes(trigger) && contentClick(event, pane) && !event.target.closest("[data-source-host],.intake") &&
+          !workspace.hasAttribute("data-reader")) toggle(true);
+    },options);
+    trigger.addEventListener("click", () => toggle(!workspace.hasAttribute("data-reader")),options);
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && workspace.hasAttribute("data-reader") && !document.querySelector("dialog:modal")) {
+        event.preventDefault();
+        toggle(false);
+      }
+    },options);
+    return {dispose:()=>controller.abort()};
+  }
   let scrollY, animation;
   const resize = readerZoom(pane, "article,nav,textarea,.co-panel,#sourceTable,.pd-scroll,.pd-origin,.intake-scroll",
     () => pane.querySelector(".pd-scroll tbody,.sd-steps [aria-current=step],.co-panel") || pane);

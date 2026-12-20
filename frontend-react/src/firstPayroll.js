@@ -1,6 +1,6 @@
 import { sharedStore } from "./dataStore.js";
 import { calculateRule, nightRate, selectRuleVersion } from "./ruleEngine.js";
-import { isInactive } from "./boardState.js";
+import { boardRows, isInactive, readProfiles } from "./boardState.js";
 import { getAccount } from "./accounts.js";
 
 const key = ({code,month = ""}) => "nexus:first:v1:" + code + ":" + month;
@@ -14,8 +14,8 @@ const periods = {
 const stages = {
   idle:["未开始","idle","小文",null],
   check:["资料识别待确认","waiting","小文","sales"],
-  audit:["算前核对","running","小审","sales"],
-  trial:["试算待复核","waiting","小财","sales"],
+  audit:["算前核对","running","小审",null],
+  trial:["逐人试算","running","小财",null],
   review:["待确认归档","waiting","业务员","sales"],
   archived:["已归档","done","小审",null],
 };
@@ -145,6 +145,52 @@ export function readFirst(row) {
   try { return JSON.parse(sharedStore.getItem(key(row))); } catch { return null; }
 }
 
+// A confirmed job belongs to its company/month, not the mounted page.
+// Browsing a task (including after reload) never starts a job.
+const schedules = new Map();
+function stop(key) {
+  const job = schedules.get(key);
+  if (!job) return;
+  clearTimeout(job.timer);
+  schedules.delete(key);
+}
+const updateBoard = () => globalThis.window?.dispatchEvent?.(new Event("office:board"));
+globalThis.window?.addEventListener?.("nexus:account",()=>{
+  for (const id of schedules.keys()) stop(id);
+});
+
+export function continueFirst(row, expected) {
+  const id = key(row);
+  const data = readFirst(row);
+  if (getAccount().id!=="sales" || !data || data.at!==expected || data.reason ||
+      !["audit","trial"].includes(data.stage) || firstStatus(row)?.stale || isInactive(row.code))
+    throw new Error("请重新核对办理账号和当期资料。");
+  stop(id);
+  const job = {at:expected};
+  schedules.set(id,job);
+  function advance() {
+    if (schedules.get(id)!==job) return;
+    try {
+      const profile = readProfiles().find(p=>p.code===row.code);
+      if (!profile) return stop(id);
+      const [current] = boardRows(row.month, {}, [profile]);
+      if (data.stage==="trial" && !job.rechecking) {
+        job.rechecking = true;
+        job.timer = setTimeout(advance,2500);
+        updateBoard();
+        return;
+      }
+      stepFirst(current,expected,data.stage==="audit"?"trial":"submit");
+      if (data.stage==="audit") continueFirst(current,readFirst(current).at);
+    } catch (error) {
+      job.error = error.message;
+      updateBoard();
+    }
+  }
+  job.timer = setTimeout(advance,2600);
+  updateBoard();
+}
+
 export function firstStatus(row) {
   if (!row.setup || row.project) return null;
   const data = readFirst(row);
@@ -153,6 +199,8 @@ export function firstStatus(row) {
   const {stage = "idle", at, events = [], rows, plan} = data || {};
   const stale = stage !== "archived" && plan && (active.error || active.version !== plan.version || active.revision !== plan.revision);
   let [status,state,owner,assignee] = stages[stage];
+  const scheduled = schedules.get(key(row));
+  const job = scheduled?.at===at ? scheduled : null;
   let issue = "";
   if (stale) {
     [status,state,owner,assignee] = ["规则已变更","waiting","小文","sales"];
@@ -160,8 +208,18 @@ export function firstStatus(row) {
   } else if (stage === "check") {
     issue = "还有 " + rows.filter(r => !r.confirmed).length + " 行待确认";
   } else if (stage === "trial" && data.reason) {
-    status = "审核退回";
+    [status,state,owner,assignee] = ["退回更正","waiting","小财","sales"];
     issue = data.reason;
+  } else if (stage==="trial" || stage==="audit") {
+    if (!job || job.error) {
+      status="核算已暂停";
+      assignee="sales";
+      state="waiting";
+      issue=job?.error || "继续核算";
+    } else if (job.rechecking) {
+      status="结果复核";
+      owner="小审";
+    }
   } else if (stage === "review") issue = rows.length + " 人的试算结果待确认归档";
   return {stage,state,status,owner,assignee,issue,month:row.month,at,events,count:rows?.length ?? active.count,
     people:rows?.map(({id,job}) => ({id,job})) || [],total:stale ? undefined : data?.total,archivedAt:data?.archivedAt,
@@ -227,6 +285,7 @@ export function stepFirst(row, expected, action, input = {}) {
     if (changes.length) log(actor.name,"小文","更正资料",changes.join("；"));
     if (action === "audit") {
       if (!data.rows.every(r => r.confirmed)) throw new Error("请完成逐行确认。");
+      data.reason = "";
       data.stage = "audit";
       log(actor.name,"小文","确认资料",data.rows.length + " 人");
       log("小文","阿岚","交回已确认的工资标准与考勤",data.file);
@@ -248,6 +307,7 @@ export function stepFirst(row, expected, action, input = {}) {
     log("阿岚","小文","重新整理资料",data.file);
   }
   if (action === "submit") {
+    if (data.reason) throw new Error("请先更正退回的资料并重新试算。");
     data.stage = "review";
     data.reviewSubmittedAt = at;
     data.reason = "";
@@ -274,5 +334,6 @@ export function stepFirst(row, expected, action, input = {}) {
   }
   try { sharedStore.setItem(key(row),JSON.stringify({...data,at,events})); }
   catch { throw new Error("保存失败，请检查浏览器可用空间。"); }
-  globalThis.window?.dispatchEvent?.(new Event("office:board"));
+  stop(key(row));
+  updateBoard();
 }

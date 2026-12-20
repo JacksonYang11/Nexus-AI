@@ -150,3 +150,44 @@
   .wb-co .co-delivery .co-dates {grid-template-columns:minmax(0,1fr);gap:10px}
   .wb-co .co-delivery input {height:40px;margin-top:6px}
 }
+
+/* Read-only monthly sheets and the optional in-page assistant share one area. */
+.co-workspace,.co-business {
+  display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:inherit;align-items:start;
+}
+#companyAssistantHost:empty {display:none}
+.wb-co .co-docs {
+  min-width:0;border-radius:20px;box-shadow:var(--nx-edge);
+  background:var(--nx-glass);overflow:hidden;
+}
+.co-docs-header,.co-docs-header nav,.co-docs-header nav button {
+  display:flex;gap:8px;align-items:center;
+}
+.co-docs-header {padding:13px 16px;flex-wrap:wrap;border-bottom:1px solid var(--nx-line)}
+.co-docs-header nav {
+  flex:1 1 420px;min-width:0;gap:4px;overflow:auto;scrollbar-width:thin;
+}
+.co-docs-header nav button {
+  flex:none;padding:9px 13px;border-radius:10px;font-size:14px;color:var(--nx-muted);
+}
+.co-docs-header nav button:is(:hover,[aria-pressed=true]) {
+  background:var(--active,var(--nx-control));color:var(--nx-text)
+}
+.co-docs-header nav button[aria-pressed=true] {
+  box-shadow:inset 0 0 0 1px var(--rim,var(--nx-line));color:var(--nx-lime)
+}
+.co-doc-status {font-size:13px;color:var(--nx-muted);margin-right:5px}
+.co-docs-table {height:clamp(465px,calc(100svh - 399px),850px);min-width:0}
+.co-docs .pd-bar .pd-file {display:none}
+.co-docs .pd-bar .pd-basis {margin-left:auto}
+@container wb-mid (max-width:740px) {
+  .co-docs-header nav {flex-basis:100%}
+  .co-docs-header .primary {margin-left:auto}
+}
+.wb-co .co-tabs .co-return-forms {
+  margin-left:auto;white-space:nowrap;flex:none;color:var(--nx-lime);background:var(--nx-control)
+}
+.wb-co .co-tabs .co-return-forms svg {width:16px;height:16px;flex:none}
+@container wb-mid (max-width:740px) {
+  .wb-co .co-tabs .co-return-forms {order:-1;margin-left:0}
+}

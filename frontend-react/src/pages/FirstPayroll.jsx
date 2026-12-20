@@ -1,8 +1,15 @@
 import { useText } from "./Appearance.jsx";
-import { Fragment, useState, useRef } from "react";
-import { Office, roles, deskTextures, secretaryGreeting } from "../runtime.js";
+import { Fragment, useLayoutEffect, useState, useRef } from "react";
+import { Office, roles, secretary, deskActors } from "../runtime.js";
+import { usePortrait } from "./Workspace.jsx";
+import { Thinking } from "./CompanyTeam.jsx";
+import { portraitTrails } from "../shared/chat-zoom.js";
+import lan from "../portraits/avatar-lan.png";
+import wen from "../portraits/avatar-wen.png";
+import cai from "../portraits/avatar-cai.png";
+import shen from "../portraits/avatar-shen.png";
 import { useAccount } from "../accounts.js";
-import { hasRoster, firstPlan, firstStatus, readFirst, firstSample, firstErrors, parseFirstSheet, stepFirst } from "../firstPayroll.js";
+import { hasRoster, firstPlan, firstStatus, readFirst, firstSample, firstErrors, parseFirstSheet, continueFirst, stepFirst } from "../firstPayroll.js";
 import Icon from "../Icon.jsx";
 import "../styles/setup-desk.css";
 import "../styles/first-payroll.css";
@@ -11,24 +18,47 @@ const money = n => "¥" + n.toLocaleString("zh-CN",{minimumFractionDigits:2,maxi
 const time = at => new Date(at).toLocaleString("zh-CN",{hour12:false});
 const pause = () => new Promise(resolve => setTimeout(resolve,matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 850));
 
-function Path({stage}) {
-  const ui = useText();
-  const positions = {idle:0,check:0,audit:1,trial:2,review:3,archived:3};
-  const index = positions[stage];
-  return <div className="fp-path" key={stage} aria-label={ui("算薪交接")}>
-    {[[0,"资料整理"],[3,"算前核对"],[2,"逐人试算"],[null,stage === "archived" ? "已归档" : "复核归档"]].map(([role,title],i) => {
-      const [id,name] = role === null ? [0,"阿岚"] : roles[role];
-      return <Fragment key={i}>
-        {i > 0 && <div className="sd-path" data-linked={i <= index} data-moving={i === index} aria-hidden="true">
-          <span className="sd-trace"><span>1 0 1 1 0 1</span><i/></span>
-        </div>}
-        <div className="fp-node" aria-current={i === index ? "step" : undefined} data-future={i > index}>
-          <img src={id ? deskTextures[id-1].talk : secretaryGreeting} alt=""/>
-          <div>{ui(name)}<small>{ui(title)}</small></div>
-        </div>
-      </Fragment>;
-    })}
+const personas = {0:wen, 2:cai, 3:shen, 4:lan};
+
+function Portrait({role,working}) {
+  const portrait = usePortrait(role,working ? "working" : "waiting",true);
+  const holder = useRef(null);
+  useLayoutEffect(()=>{
+    const actor = deskActors.get(role);
+    if (working) actor.until = 0;
+    return portraitTrails(holder.current,actor);
+  },[role,working]);
+  return <div className="nc-agent" ref={holder}>
+    <div className="lan-face" {...portrait}/>
   </div>;
+}
+
+function Team({role,working,stage}) {
+  const ui = useText();
+  const handoff = stage === "review" || stage === "archived";
+  const team = handoff ? [3,4] : [4,role];
+  return <div className="fp-path" key={stage + role} aria-label={ui("算薪交接")}>
+    {team.map((id,i) => <Fragment key={id}>
+      {i > 0 && <div className="sd-path" data-linked="true" data-moving={working || stage!=="idle"} aria-hidden="true">
+        <span className="sd-trace"><span>1 0 1 1 0 1</span><i/></span>
+      </div>}
+      <div className="fp-node" aria-current={i ? "step" : undefined}>
+        <img src={personas[id]} alt=""/>{ui((roles[id] || secretary)[1])}
+      </div>
+    </Fragment>)}
+  </div>;
+}
+
+function Report({stage,plan,data,working,rechecking}) {
+  const ui = useText();
+  if (stage==="idle") return ui(working ? "我在核对表头、人数和工资所属月份" : "把本月的工资标准和考勤表发给我，我来整理。");
+  if (stage==="check") return ui("我已整理好 "+plan.count+" 人的资料。请核对表格，确认后我会请阿岚安排核算。");
+  if (stage==="review") return ui("小审已核对逐人明细，"+plan.count+" 人应发合计 "+money(data.total)+"。请确认是否归档。");
+  if (stage==="archived") return ui("本月工资已归档。你可以下载工资表和交接记录。");
+  if (data.reason) return ui("这次核算已退回，请先更正资料。");
+  if (!working) return ui("已保留当前进度，随时可以继续核算。");
+  if (stage==="audit") return ui("我在核对工号、工资标准和出勤范围");
+  return ui(rechecking ? "我在复算每笔工资，对照应发合计" : "我在按 V"+plan.version+" 的标准逐人核算工资");
 }
 
 async function workbook(row,plan,data) {
@@ -52,7 +82,7 @@ async function workbook(row,plan,data) {
   XLSX.writeFile(book,row.name + "-" + row.month + (data ? "-应发工资" : "-算薪导入示例") + ".xlsx");
 }
 
-function CheckRows({data,save,editable}) {
+function CheckRows({data,save,editable,confirm}) {
   const ui = useText();
   const [rows,setRows] = useState(data.rows);
   const errors = firstErrors(rows,data.plan);
@@ -83,14 +113,13 @@ function CheckRows({data,save,editable}) {
       <button className="co-btn" onClick={() => save("save",{rows})}>{ui("保存核对进度")}</button>
       <button className="co-btn" disabled={blocked} onClick={() => setRows(rows.map(r => ({...r,confirmed:count !== rows.length})))}>
         {ui(count === rows.length ? "取消全选" : "确认全部无误")}</button>
-      <button className="co-btn primary" disabled={blocked || count !== rows.length} onClick={() => save("audit",{rows})}>{ui("交给小审核对")}</button>
+      <button className="co-btn primary" disabled={blocked || count !== rows.length} ref={confirm} onClick={() => save("audit",{rows})}>{ui("确认资料并计算")}</button>
     </div>}
   </>;
 }
 
-function Results({data}) {
+function Results({data,index,select}) {
   const ui = useText();
-  const [index,select] = useState(0);
   const {rows,results,plan} = data;
   const person = rows[index], value = results[index];
   return <>
@@ -113,8 +142,12 @@ function Results({data}) {
 }
 
 export default function FirstPayroll({row}) {
-  const ui = useText();
   const account = useAccount();
+  return <MonthlyRun key={account.id+row.code+row.month} row={row} account={account}/>;
+}
+
+function MonthlyRun({row,account}) {
+  const ui = useText();
   const data = readFirst(row);
   const active = firstPlan(row);
   const status = firstStatus(row);
@@ -125,15 +158,63 @@ export default function FirstPayroll({row}) {
   const [reason,setReason] = useState("");
   const [drag,setDrag] = useState(false);
   const [,refresh] = useState(0);
+  const [focus,setFocus] = useState(false);
+  const [index,select] = useState(0);
+  const [prompt,write] = useState("");
+  const [response,reply] = useState("");
   const input = useRef(null);
+  const confirm = useRef(null);
   const editable = (status?.assignee || "sales") === account.id;
+  const resumable = (stage==="audit" || stage==="trial") && !data.reason;
+  const running = resumable && status?.state==="running";
+  const rechecking = running && stage==="trial" && status.owner==="小审";
+  const importing = busy.startsWith("小文");
+  const working = running || importing;
+  const role = stage==="audit" || (running && rechecking) ? 3 : stage==="trial" ? 2 :
+    stage==="review" || stage==="archived" ? 4 : 0;
   function save(action,values) {
     try {
-      stepFirst(row,data?.at,action,values);
+      if (action==="resume") continueFirst(row,data.at);
+      else stepFirst(row,data?.at,action,values);
       setMessage(action === "save" ? "核对进度已保存" : "");
+      if (action==="audit") continueFirst(row,readFirst(row).at);
+      if(action==="import" || action==="correct") select(0);
+      reply("");
       setReason("");
       refresh(n => n+1);
-    } catch (err) { setMessage(err.message); }
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+  function converse(e) {
+    e.preventDefault();
+    const q = prompt.trim();
+    if (!q) return;
+    write("");
+    if (editable && stage==="check" && q==="确认资料并计算") {
+      if (!confirm.current || confirm.current.disabled) return reply("请先核对并确认每一行。");
+      return confirm.current.click();
+    }
+    if (editable && stage==="review") {
+      if (q==="确认结果并归档") return save("archive");
+      const match = q.match(/^退回更正[：:， ]+(.+)$/);
+      if (match) return save("return",{reason:match[1]});
+    }
+    if (editable && resumable && !running && q==="继续核算") return save("resume");
+    if (editable && (stage==="trial" || stage==="audit") && q==="返回小文更正") return save("correct");
+    if (/规则|标准|依据/.test(q)) return reply("本月采用 V"+plan.version+"，"+plan.basis+"。"+(plan.rate ? "每个夜班补贴 "+plan.rate+" 元。" : ""));
+    if (/人数|多少人/.test(q)) return reply(row.month+" 的计薪范围是 "+plan.count+" 人。");
+    if (stage!=="idle" && data?.results) {
+      const i = data.rows.findIndex(r=>r.id.toLowerCase()===q.toLowerCase());
+      if (i>=0 || /怎么算|明细|合计|应发/.test(q)) {
+        const n = i>=0 ? i : index;
+        select(n);
+        const result = data.results[n];
+        return reply(/合计/.test(q) ? "应发合计 "+money(data.total)+"。" :
+          data.rows[n].id+" 的出勤工资 "+money(result.wages)+"，夜班补贴 "+money(result.bonus)+"，应发 "+money(result.amount)+"。");
+      }
+    }
+    reply("可以问我本月的计薪标准或人数。试算完成后，输入工号就能查明细。");
   }
   async function run(text,fn) {
     if (busy) return;
@@ -159,12 +240,40 @@ export default function FirstPayroll({row}) {
   }
   const rules = <button className="co-link" onClick={() => Office.company(row.code,"rules")}>{ui("查看规则")} <Icon name="arrow"/></button>;
   if (plan.error) return <section className="co-panel"><h2>{ui("请先核对当月规则")}</h2><p>{ui(plan.error)}</p>{rules}</section>;
-  return <section className="co-panel fp">
-    <Path stage={stage}/>
+  const report = <Report {...{stage,plan,data,working,rechecking}}/>;
+  const name = (roles[role] || secretary)[1];
+  return <div className="fp-space" data-focus={focus} onKeyDown={e=>{
+    if(e.key==="Escape" && focus) {e.stopPropagation();setFocus(false);}
+  }}>
+    <aside className="co-panel fp-desk" hidden={focus}>
+      <Team {...{stage,role,working}}/>
+      <Portrait key={role} {...{role,working}}/>
+      <section className="fp-chat">
+        <h3>{ui(name)}</h3>
+        <div aria-live="polite">{working ? <Thinking>{report}</Thinking> : report}</div>
+        {response && <p role="status">{ui(response)}</p>}
+        <form onSubmit={converse}>
+          <input aria-label={ui("回复"+name)} maxLength={240} value={prompt} onChange={e=>write(e.target.value)}
+            placeholder={ui("回复"+name+"…")}/>
+          <button disabled={!prompt.trim()} aria-label={ui("发送")}><Icon name="send"/></button>
+        </form>
+      </section>
+    </aside>
+    <section className="co-panel fp">
+    <div className="co-line">
+      <h3>{ui(status?.status || "当期算薪")}</h3>
+      <button className="co-btn" aria-pressed={focus} onClick={()=>setFocus(!focus)}>
+        <Icon name={focus ? "back" : "expand"}/>{ui(focus ? "返回协作" : "放大表单")}
+      </button>
+    </div>
     <div className="co-line"><h2>{row.month} · {plan.period} · {plan.count} {ui("人")}</h2>
       <span className="co-meta">V{plan.version} · {plan.effectiveDate} {ui("起 ·")} {plan.scope}</span>{rules}</div>
     {status?.stale && <p role="alert">{ui("本月规则已变更，原结果已暂停使用。重新导入后按 V")}{plan.version} {ui("试算。")}</p>}
     {message && <p role={message === "核对进度已保存" ? "status" : "alert"}>{ui(message)}</p>}
+    {resumable && editable && !running && <div className="co-actions">
+      {status.issue!=="继续核算" && <p role="alert">{status.issue}</p>}
+      <button className="co-btn primary" onClick={()=>save("resume")}>{ui("继续核算")}</button>
+    </div>}
     {busy ? <div className="co-scanning" role="status">{busy}</div> : <>
       {editable && (stage === "idle" || stage === "check") && <input hidden type="file" ref={input} accept=".xlsx,.xls,.csv" onChange={e => { const file = e.target.files[0]; if (file) upload(file); e.target.value=""; }}/>}
       {stage === "idle" && <>
@@ -184,25 +293,24 @@ export default function FirstPayroll({row}) {
         </>}
       </>}
       {stage === "check" && <>
-        <CheckRows key={data.at} {...{data,save,editable}}/>
+        {data.reason && <p role="alert">{ui("退回原因")} · {data.reason}</p>}
+        <CheckRows key={data.at} {...{data,save,editable,confirm}}/>
         {editable && <button className="co-link" onClick={() => input.current.click()}>{ui("重新导入并替换当月资料")} <Icon name="folder"/></button>}
       </>}
       {stage === "audit" && <>
-        <h2>{ui("小审 · 算前核对通过")}</h2>
+        <h2>{ui("小审 · 算前核对")}</h2>
         <div className="fp-detail"><h3>{plan.count} {ui("人已确认 · 无重复工号")}</h3>
-          <p>{data.file} {ui("· 计薪标准、出勤范围已核对")}</p>
+          <p>{data.file} {ui("· 计薪标准、出勤范围")}</p>
           <p>{ui("出勤工资")}　{plan.basis}</p>{!!plan.rate && <p>{ui("夜班补贴　夜班数 ×")} {plan.rate} {ui("元")}</p>}
         </div>
         {editable && <div className="co-actions"><button className="co-btn" onClick={() => save("correct")}>{ui("返回小文更正")}</button>
-          <button className="co-btn primary" onClick={() => run("小财正在按 V"+plan.version+" 逐人试算",async () => {await pause();save("trial");})}>{ui("交给小财试算")}</button>
         </div>}
       </>}
       {data?.results && stage !== "idle" && <>
         {data.reason && <p role="alert">{ui("审核退回 ·")} {ui(data.reason)}</p>}
-        <Results data={data}/>
+        <Results {...{data,index,select}}/>
         {stage === "trial" && editable && <div className="co-actions">
           <button className="co-btn" onClick={() => save("correct")}>{ui("返回小文更正")}</button>
-          <button className="co-btn primary" onClick={() => save("submit")}>{ui("交给小审复核")}</button>
         </div>}
         {stage === "review" && editable && <div className="co-line">
           <input aria-label={ui("退回原因")} placeholder={ui("退回时请填写原因")} maxLength={240} value={reason} onChange={e => setReason(e.target.value)}/>
@@ -215,5 +323,6 @@ export default function FirstPayroll({row}) {
       </>}
       {!editable && stage !== "archived" && <p>{ui(stage === "review" ? "小审已复核，等待业务员确认归档。" : "等待业务员确认当月资料并提交核算结果。")}</p>}
     </>}
-  </section>;
+    </section>
+  </div>;
 }

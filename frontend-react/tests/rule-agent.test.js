@@ -63,3 +63,18 @@ test("追问时仅回复生效月份，保留前一条指令与适用范围",()=
   assert.match(change(first,"13月").ask,/生效日期/);
   assert.match(change(first,"下个月").ask,/生效日期/);
 });
+
+test("夜餐变更先展示拟修改条款，范围和日期齐全后再生成草案",()=>{
+  const text="把夜餐补助从每班15元改成20元";
+  const first=change(text);
+  assert.match(first.ask,/生效日期/);
+  assert.equal(first.summary,undefined);
+  assert.equal(first.preview.summary,original.replace("15 元","20 元"));
+  const dated=change(text,"9月1日生效");
+  assert.match(dated.ask,/适用/);
+  assert.equal(dated.preview.effectiveDate,"2026-09-01");
+  const ready=change(text,"9月1日生效","范围不变");
+  assert.equal(ready.summary,first.preview.summary);
+  assert.equal(ready.scope,"原有夜餐补助资格人员");
+  assert.equal(row.versions[0].summary,original);
+});
