@@ -141,6 +141,15 @@ export const Intake =  (() => {
   function files(code) {
     return Object.hasOwn(Office.projects,code) ? [...roomFor(code).files] : [];
   }
+  // Entering from the file list explicitly selects a source, or the working
+  // document (no doc). An ordinary desk visit keeps the previous selection.
+  function openAtDesk(code, key, doc, sheet = 0) {
+    const room = roomFor(code);
+    const file = doc ? room.files.indexOf(doc) : -1;
+    if (doc && file < 0) throw new Error("当前文件已移除");
+    room.requested = {file, sheet};
+    Office.desk(code, 0, key);
+  }
   function changed(code) {
     window.dispatchEvent(new CustomEvent("intake:files", { detail:{code} }));
   }
@@ -454,7 +463,18 @@ export const Intake =  (() => {
         startGroup([sample], 4, true);
       }
       const answering = project.waiting && !previousWaiting;
-      if (allow && answering) {
+      if (allow && room.requested && !flow && Office.page === "desk") {
+        const target = room.requested;
+        delete room.requested;
+        if (target.file < 0) leave();
+        else {
+          room.file = target.file;
+          room.sheet = target.sheet;
+          resetPosition();
+          room.manualSheet = true;
+          show();
+        }
+      } else if (allow && answering) {
         if (wizard.open) dismiss();
         if (flow) {
           root.hidden = true;
@@ -677,6 +697,8 @@ export const Intake =  (() => {
           return;
         }
       }
+      const uploadedAt = Date.now();
+      for (const doc of docs) doc.uploadedAt = uploadedAt;
       room.files.push(...docs);
       changed(code);
       const batch = docs.filter((doc) => doc.sheets.length);
@@ -1206,5 +1228,5 @@ export const Intake =  (() => {
       },
     };
   }
-  return { mount, originalEntry, files };
+  return { mount, originalEntry, files, openAtDesk };
 })();

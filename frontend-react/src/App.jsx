@@ -18,7 +18,7 @@ import './styles/transitions.css'
 import "./styles/desk-states.css"
 import "./styles/office-states.css"
 
-const pages = { board: Workbench, clients: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
+const pages = { board: Workbench, clients: Workbench, materials: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
 
 function Header({ screen, album }) {
   const ui = useText();
@@ -26,7 +26,7 @@ function Header({ screen, album }) {
   const business = pages[screen.page] === Workbench || screen.page === 'files'
   const openAlbum = () => album.current?.(screen.role ?? 4)
   const parent = screen.page === 'home' && screen.zoomParent
-  const label = { board: '返回工作台', clients: '返回我的客户', payroll: '返回薪资核算', company: '返回公司详情', files: '返回文件柜', todos: '返回待办' }[parent]
+  const label = { board: '返回工作台', clients: '返回客户中心', materials: '返回客户中心', payroll: '返回薪资核算', company: '返回公司详情', files: '返回客户资料', todos: '返回待办' }[parent]
   return (
     <header>
       {business && <SideNav screen={screen} openAlbum={openAlbum} accountRef={setAccountHost} />}
@@ -39,8 +39,8 @@ function Header({ screen, album }) {
         <button id="openBoard" title={ui(label || "打开工作台")} onClick={Office.switchBoard}>
           <Icon name={label ? 'back' : 'work'} />{ui("工作台")}
         </button>
-        {screen.page !== 'setup' && <button id="openFiles" onClick={() => Office.files()}>
-          <Icon name="folder" /> {ui("文件柜")}
+        {screen.page !== 'setup' && <button id="openFiles" onClick={() => Office.materials(Office.active)}>
+          <Icon name="folder" /> {ui("客户资料")}
         </button>}
       </nav>}
       {screen.page === 'files' && <button className="wb-secretary am-files-home" aria-label={ui("阿岚，进入数字员工办公室")} onClick={Office.switchHome}>

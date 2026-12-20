@@ -1,3 +1,5 @@
+import { useBoard } from "../board.js";
+import { visibleDocuments } from "../materials.js";
 import { tabStore } from "../dataStore.js";
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -36,18 +38,20 @@ function placeMenu(menu, toggle) {
   menu.style.top = Math.max(top + 8, Math.min(top + height - menu.offsetHeight - 8, y)) + "px";
 }
 
-function CompanyPicker({ code, onChoose }) {
+export function CompanyPicker({ code, onChoose, rows }) {
   const ui = useText();
   const toggle = useRef(null), menu = useRef(null), input = useRef(null), list = useRef(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(null);
-  const name = Office.projects[code].name || code;
-  const companies = useMemo(() => !open ? [] : Object.entries(Office.projects).map(([id, p]) => {
-    const name = p.name || id;
+  const options = useMemo(() => rows
+    ? [{ code: "", name: "全部公司" }, ...rows]
+    : Object.values(Office.projects), [rows]);
+  const name = options.find(p => p.code === code)?.name || code;
+  const companies = useMemo(() => !open ? [] : options.map(({code:id, name}) => {
     const label = normalize(name), key = normalize(id);
-    return { id, name, showCode: label !== key && label !== key + "公司", index: label + "\n" + key + "\n" + normalize(ui(name)) };
-  }), [open,ui]);
+    return { id, name, showCode: !!id && label !== key && label !== key + "公司", index: label + "\n" + key + "\n" + normalize(ui(name)) };
+  }), [open,options,ui]);
   const needle = normalize(query);
   const matches = companies.filter(p => p.index.includes(needle));
   const selected = matches.findIndex(p => p.id === code);
@@ -101,7 +105,7 @@ function CompanyPicker({ code, onChoose }) {
     toggle.current.focus({ preventScroll: true });
   }
   function choose(id) {
-    if (!Object.hasOwn(Office.projects, id)) return;
+    if (!options.some(item => item.code === id)) return;
     dismiss();
     if (id !== code) onChoose(id);
   }
@@ -164,7 +168,7 @@ function SourceFiles({ code }) {
   const [original, ...uploads] = Intake.files(code).filter(doc => doc.kind !== "error");
   if (!original) return null;
   return <section className="cab-files glass" aria-label={ui("客户资料")}>
-    <h2>{ui("原表")}</h2>
+    <h2>{ui(code === "A" && Office.projects.A.period !== "2026-08" ? "8 月原表" : "原表")}</h2>
     <div className="cab-preview-items">
       {original.sheets.map((sheet, index) =>
         <button key={sheet.key} type="button" aria-haspopup="dialog"
@@ -198,7 +202,7 @@ function OriginalEntry() {
   return <div ref={slot} style={{ display: "contents" }} />;
 }
 
-function DocumentViewer({ code, file, body, onSelect }) {
+function DocumentViewer({ code, file, body, onSelect, keys, revision }) {
   const ui = useText();
   const contents = useRef(null), viewer = useRef(null), zoom = useRef(null);
   const [expanded, expand] = useState(false);
@@ -239,9 +243,8 @@ function DocumentViewer({ code, file, body, onSelect }) {
     setReadout("");
     if (!key) return;
     const el = contents.current;
-    const displayed = el.querySelector(".pay-doc")?.dataset;
-    if (displayed?.code !== code || displayed?.key !== key) Docs.mount(el, code, role, key);
-  }, [code, key, role]);
+    Docs.mount(el, code, role, key, null, keys.split(","));
+  }, [code, key, role, keys, revision]);
 
   function resize(next) {
     const scroller = contents.current.querySelector(".pd-scroll");
@@ -260,13 +263,14 @@ function DocumentViewer({ code, file, body, onSelect }) {
   }
   function visitOwner() {
     if (expanded) resize(false);
-    Office.desk(code, role, key);
+    if (role === 0) Intake.openAtDesk(code, key);
+    else Office.desk(code, role, key);
   }
   return <>
     <dialog id="cabViewer" aria-label={ui("展开文件")} ref={viewer} onCancel={e => { e.preventDefault(); resize(false); }} />
     {createPortal(<>
       <div className="cab-doc-title">
-        <h2>{ui(Office.projects[code].name)}{ui(file && " · " + file.title)}</h2>
+        <h2>{ui(Office.projects[code].name)}{file && <> · {ui(file.title)}{file.preview && " · " + ui("资料预览")}</>}</h2>
         <button type="button" id="cabOwner" hidden={!file} onClick={visitOwner}>
           {ui(file && roles[role][1])}{ui("工位")} <Icon name="arrow" />
         </button>
@@ -295,7 +299,17 @@ export default function Cabinet({ code: initialCode, docKey }) {
   const [code, setCode] = useState(initialCode);
   const [key, select] = useState(docKey || remembered.current[initialCode]);
   const [, refresh] = useReducer(n => n + 1, 0);
-  const docs = Docs.list(code);
+  const board = useBoard();
+  const row = board.rows.find(item => item.code === code);
+  const docs = visibleDocuments(row);
+  // Bookmarked document links can still show an explicitly requested template.
+  // Never list a future calculation or review as a completed handoff.
+  if (row?.project && code === initialCode && docKey && !docs.some(d => d.key === docKey)) {
+    const preview = Docs.list(code).find(d => d.key === docKey);
+    if (preview) docs.push({...preview, preview:true, summary:"资料预览"});
+  }
+  const keys = docs.map(item => item.key).join(",");
+  const revision = [board.month,row?.payroll?.batch,row?.payroll?.version,row?.project?.onsiteSupplied,row?.project?.batchRuleVersion].join(":");
   const file = docs.find(d => d.key === key) || docs[0];
   const current = file?.key;
 
@@ -308,13 +322,9 @@ export default function Cabinet({ code: initialCode, docKey }) {
   }, [code, current]);
 
   useLayoutEffect(() => {
-    function update({ detail }) { if (detail.code === code) refresh(); }
-    window.addEventListener("office:progress", update);
+    function update({ detail }) { if (detail?.code === code) refresh(); }
     window.addEventListener("intake:files", update);
-    return () => {
-      window.removeEventListener("office:progress", update);
-      window.removeEventListener("intake:files", update);
-    };
+    return () => window.removeEventListener("intake:files", update);
   }, [code]);
 
   function chooseCompany(next) {
@@ -322,16 +332,19 @@ export default function Cabinet({ code: initialCode, docKey }) {
     select(remembered.current[next]);
   }
   return (
-    <section className="cabinet" aria-label={ui("文件柜")}>
+    <section className="cabinet" aria-label={ui("资料详情")}>
       <div className="cab-top">
         <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> {ui("返回")}</button>
-        <h1>{ui("文件柜")}</h1><span>{ui(code === "A" && Office.projects.A.period === "2026-09" ? "2026 年 9 月" : "2026 年 8 月")}</span>
+        <h1>{ui("资料详情")}</h1><span>{board.month}</span>
+        <button type="button" className="cab-list" onClick={() => Office.materials(code)}>
+          <Icon name="folder"/>{ui("资料视图")}
+        </button>
       </div>
-      <SourceFiles key={code} code={code}/>
+      {row?.project && <SourceFiles key={code} code={code}/>}
       <div className="cab-body" ref={body}>
         <aside className="glass">
           <CompanyPicker code={code} onChoose={chooseCompany} />
-          {code === "A" && <OriginalEntry />}
+          {code === "A" && row?.project && <OriginalEntry />}
           <div className="cab-index">
             {docs.map(d => <button key={d.key} type="button" data-key={d.key}
               aria-pressed={current === d.key} onClick={() => select(d.key)}>
@@ -344,7 +357,7 @@ export default function Cabinet({ code: initialCode, docKey }) {
           </button>
         </aside>
       </div>
-      <DocumentViewer code={code} file={file} body={body} onSelect={select} />
+      <DocumentViewer code={code} file={file} body={body} onSelect={select} keys={keys} revision={revision} />
     </section>
   );
 }

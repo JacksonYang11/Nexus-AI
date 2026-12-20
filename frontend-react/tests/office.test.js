@@ -27,6 +27,15 @@ test('customer directory and payroll queue refresh independently of project ids'
   }
 })
 
+test('client files can open for all clients, a payroll project or a newly created client', () => {
+  const profiles = [{code:'X2'}]
+  for (const route of [{page:'materials'}, {page:'materials',code:'A'}, {page:'materials',code:'X2'}]) {
+    assert.deepEqual(parseRoute(routeURL(route), PayrollRecords, profiles), route)
+  }
+  for (const hash of ['#materials/X2', '#materials/toString', '#materials/A/other'])
+    assert.deepEqual(parseRoute(hash, PayrollRecords), {page:'board'})
+})
+
 test('invalid or malformed links safely return to the customer board', () => {
   for (const hash of ['', '#files/D', '#desk/A/-1', '#desk/B/4', '#desk/%E0/0', '#flow/toString', '#unknown/A']) {
     assert.deepEqual(parseRoute(hash, PayrollRecords), {page: 'board'})

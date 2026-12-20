@@ -1,3 +1,4 @@
+import { ruleReminderAt } from "../officeTasks.js";
 import { payrollApi } from "../payrollApi.js";
 import { sharedStore } from "../dataStore.js";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -155,7 +156,16 @@ export default function AccountMenu({accountHost}) {
   const popup = useRef(null);
   const [seen, setSeen] = useState(() => Object.fromEntries(accounts.map(a => [a.id,readIds(a.id)])));
   const read = seen[account.id];
-  const notices = noticesFor(account, rows, Office.projects, periods);
+  const [,refreshNotices]=useState(0);
+  const now=Date.now();
+  const nextReminder=account.id==="sales" ? Math.min(...activeRows.map(row=>ruleReminderAt(row.ruleDraft))
+    .filter(at=>at>now)) : Infinity;
+  useLayoutEffect(()=>{
+    if(!Number.isFinite(nextReminder)) return;
+    const timer=setTimeout(()=>refreshNotices(n=>n+1),Math.max(0,nextReminder-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[nextReminder]);
+  const notices = noticesFor(account, rows, Office.projects, periods, now);
   const visibleNotices = notices.filter(item => scope === "all" || item.completed === (scope === "completed"));
   const count = notices.filter(item => unreadNotice(item,read)).length;
   const [challenge, setChallenge] = useState(null);

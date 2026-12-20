@@ -22,7 +22,7 @@ function anchorFor(target, next) {
       if (target.closest('.' + cls)) return `.${cls}[data-actor="${next.role}"]`
     }
   }
-  if (next.page === 'flow' || next.page === 'company') {
+  if (next.page === 'flow' || next.page === 'company' || next.page === 'materials') {
     for (const cls of ['project', 'wb-client', 'wb-todo', 'wb-decision']) {
       if (target.closest('.' + cls)) return `.${cls}[data-code="${CSS.escape(next.code)}"]`
     }
@@ -157,12 +157,14 @@ export const Office = (() => {
       return
     }
     if (mode === 'push' && location.hash === target && current === target) {
-      if (['board', 'todos', 'clients', 'payroll'].includes(route.page)) return
+      if (['board', 'todos', 'clients', 'materials', 'payroll'].includes(route.page)) return
       mode = 'replace'
     }
     const selector = mode === 'push' && anchorFor(click?.eventPhase ? click.target : null, next)
     // A client created from a dialog has no underlying company card yet.
-    const fromDirectory = next.page === 'company' && ['clients', 'payroll'].includes(route.page)
+    const fromDirectory = (next.page === 'company' && ['clients', 'payroll'].includes(route.page)) ||
+      (route.page === 'materials' && ['company', 'setup', 'desk', 'files'].includes(next.page)) ||
+      (next.page === 'materials' && route.page === 'company')
     const incoming = mode === 'pop' ? history.state?.opener : (selector || fromDirectory) ? {
       selector, from: current, page: route.page, y: scrollY, frame: measure(selector),
       listX: document.querySelector('.wb-list')?.scrollLeft,
@@ -227,16 +229,29 @@ export const Office = (() => {
     home()
   }
   function clients() { navigate({page: 'clients'}) }
+  function materials(code) {
+    const next = {page: 'materials', code: code || undefined}
+    if (parseRoute(routeURL(next), projects, readProfiles()).page === 'materials') navigate(next)
+  }
+  // Refining the company filter should not add a new history entry or reset the search.
+  function replaceMaterials(code) {
+    if (route.page !== 'materials' || route.code === (code || undefined)) return
+    if (code && !valid(code) && !readProfiles().some(item => item.code === code)) return
+    route = {page: 'materials', code: code || undefined}
+    if (valid(code)) { active = code; persist() }
+    history.replaceState(history.state, '', routeURL(route))
+  }
   function payroll() { navigate({page: 'payroll'}) }
   function customerList() {
-    if (route.page === 'company' && ['clients', 'payroll'].includes(opener?.page)) return back()
+    if (route.page === 'company' && ['clients', 'materials', 'payroll'].includes(opener?.page)) return back()
+    if (history.state?.directory === 'materials') return materials(route.code)
     if (history.state?.directory === 'clients') return clients()
     if (history.state?.directory === 'payroll') return payroll()
     board()
   }
-  function setup(code = 'new', role = 0, mode) {
+  function setup(code = 'new', role = 0, mode, request = '') {
     const next = {page: 'setup', code, role, editRules:role === 1 && mode === 'edit'}
-    if (parseRoute(routeURL(next), projects, readProfiles()).page === 'setup') navigate(next)
+    if (parseRoute(routeURL(next), projects, readProfiles()).page === 'setup') navigate(next, code === 'new' ? request : '', mode === 'resume' ? 'replace' : 'push')
   }
   function todos() { navigate({page: 'todos'}) }
   function company(code, section, focus) {
@@ -278,11 +293,12 @@ export const Office = (() => {
   }
   return {
     start, subscribe, getSnapshot: () => snapshot,
-    board, switchBoard, switchHome, clients, payroll, customerList, setup, todos, company, home, flow, desk, files, back, projects, save, intent, dispatch, syncPeriod,
+    board, switchBoard, switchHome, clients, materials, replaceMaterials, payroll, customerList, setup, todos, company, home, flow, desk, files, back, projects, save, intent, dispatch, syncPeriod,
     changePeriod(value) {
       if (rememberMonth(value)) {syncPeriod();window.dispatchEvent(new Event("office:board"))}
     },
     projectAt: period => period === nextPeriod ? september : august,
+    get materialCode() { return route.page === 'materials' ? route.code : undefined },
     get active() { return active },
     get page() { return route.page },
     get role() { return route.role },

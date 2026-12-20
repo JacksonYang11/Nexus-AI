@@ -1,0 +1,73 @@
+.rc-split {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(370px,1fr);gap:18px;align-items:start}
+.rc-split .rc-book {min-width:0;align-content:start;max-height:max(505px,calc(100dvh - 320px));overflow:auto;scrollbar-width:thin}
+.rc-split .rc-book .co-line {gap:8px}
+.rc-split .rc-book .co-tabs button {font-size:13px;padding:6px 10px}
+.rc-split .rc-book .rule-relay {width:100%;max-width:100%}
+.rc-split .rc-compact {display:block;height:max(505px,calc(100dvh - 320px));min-height:0;min-width:0;padding:0;font-size:14px}
+.rc-compact .nc-room {height:100%;padding:20px 22px;border-radius:20px}
+.rc-compact .nc-head {padding-bottom:12px}
+.rc-compact .nc-head h1 {font-size:18px}
+.rc-compact .nc-log {padding-top:16px}
+.rc-compact .nc-options {gap:6px}
+.rc-compact .nc-options button {padding:5px 9px;font-size:12px}
+.rc-compact .nc-message {gap:10px;margin-bottom:13px}
+.rc-compact .nc-message img {width:30px;height:30px}
+.rc-compact .nc-input {padding:9px 12px}
+.rc-compact .nc-input textarea {font-size:14px}
+.nc-head h1 small {font-size:14px;font-weight:400;color:var(--nx-muted);margin-left:14px;overflow-wrap:anywhere}
+.nc-head button {flex:none}
+.nc-page .nc-mine {white-space:pre-wrap}
+.nc-page .nc-input button:not(.nc-primary) {padding:5px;color:var(--nx-muted)}
+.nc-page .nc-input textarea {width:100%;min-width:0;background:none;color:var(--nx-text);border:none}
+.nc-page .nc-options button[data-action=true] {background:var(--nx-lime);color:var(--on-primary,var(--nx-bg));font-weight:550}
+.nc-page .nc-result .rc-pair {align-items:start;flex-direction:column;gap:4px;padding:7px 0}
+.nc-result .rc-pair del,.rc-base p {color:var(--nx-muted)}
+.nc-result .rc-pair span {color:var(--nx-lime);font-weight:550}
+.nc-log .rc-issue {color:var(--nx-red)}
+.rc-base p {font-size:14px;line-height:1.95}
+.nc-result strong {color:var(--nx-lime)}
+@media(max-width:1050px) {
+ .rc-split {grid-template-columns:minmax(0,1fr)}
+ .rc-split .rc-book {max-height:47dvh}
+ .rc-split .rc-compact {height:clamp(440px,68dvh,680px)}
+ .rc-compact .nc-room {min-height:0;padding:15px}
+}
+@media(max-width:800px){
+ .nc-head h1 small {display:block;margin:0;font-size:12px}
+ .nc-page .nc-input {padding:9px}
+}
+.wb-co .nc-page .nc-input textarea {min-height:0;height:48px;line-height:1.6;resize:none;padding:2px 0;border:0;box-shadow:none;background:none}
+.rc-split .rc-compact .nc-head h1 {display:flex;align-items:center;gap:9px}
+.rc-split .nc-head h1::before {content:"";width:8px;height:8px;background:#78e3a9;box-shadow:0 0 12px #78e3a951;border-radius:50%}
+.rc-split .rc-compact .nc-result {font-size:13px}
+.rc-split .rc-book .co-clauses {list-style:none;padding:0}
+.rc-split .rc-book .co-clauses li {padding-inline:0}
+.rc-split .nc-log .nc-message p {margin:5px 0}
+.nc-page .nc-log .rc-issue {white-space:pre-line}
+.rc-compact .nc-log .nc-result {overflow-wrap:anywhere}
+.nc-page .nc-reply button {overflow-wrap:anywhere}
+.nc-page .nc-head {min-width:0}
+.nc-page .nc-head h1 {min-width:0}
+
+/* Keep the composer within reach while the conversation grows. */
+@media(max-width:800px) {
+  .nc-page:not(.rc-compact) {height:calc(100dvh - var(--bar-height) - 10px);min-height:635px}
+  .nc-page:not(.rc-compact) .nc-stage {flex:none}
+  .nc-page:not(.rc-compact) .nc-room {min-height:0;flex:1}
+  .nc-page:not(.rc-compact) .nc-log {min-height:68px;max-height:none;flex:1;padding-block:10px}
+  .nc-page:not(.rc-compact) .nc-head {padding-bottom:10px}
+  .nc-page:not(.rc-compact) .nc-message {margin-bottom:12px}
+  .nc-page:not(.rc-compact) .nc-files {max-height:95px}
+  .nc-page:not(.rc-compact) .nc-form textarea {height:44px;margin:8px 0 0}
+  .nc-page:not(.rc-compact) .nc-form input:not([hidden]) {height:42px}
+  .nc-page:not(.rc-compact) .nc-form .nc-drop {min-height:75px}
+  .nc-page .nc-reply textarea,.nc-page .nc-form :is(textarea,input) {font-size:16px}
+}
+@media(max-width:800px) and (max-height:740px) {
+  .nc-page:not(.rc-compact) .nc-stage {grid-template-rows:120px 76px}
+  .nc-page:not(.rc-compact) .nc-team {height:120px}
+  .nc-page:not(.rc-compact) .nc-agent {height:76px}
+  .nc-page:not(.rc-compact) .nc-agent .lan-face {height:74px;width:76px}
+  .nc-page:not(.rc-compact) .nc-room {padding-block:10px}
+}
+.nc-page .nc-head .nc-back:disabled {opacity:.5;cursor:wait}

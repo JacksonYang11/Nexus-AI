@@ -195,13 +195,14 @@ export function BatchAction({row, className="", trigger, id}) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const item = task(row);
-  const visible = !!item && open;
+  const visible = !!item && item.gate?.kind!=="rule" && open;
   useLayoutEffect(()=>{
     if (!visible) { setOpen(false); return; }
     const dialog = ref.current;
     dialog.showModal();
     return ()=>dialog.close();
   },[visible]);
+  if (item?.gate?.kind==="rule") return <button id={id} className={id ? className : "ba-trigger "+className} onClick={()=>Office.setup(row.code,1)}>{ui(trigger || "与小规核对")}</button>;
   if (!item) return <button className={"ba-trigger "+className} onClick={()=>Office.flow(row.code)}>{ui("查看流转")}</button>;
   const editable = !row.project.archived && account.id===item.owner;
   const label = item.stage==="result" ? editable ? item.action : "查看结果" :

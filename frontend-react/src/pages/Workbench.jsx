@@ -14,6 +14,8 @@ import BatchQueue from "./BatchQueue.jsx";
 import Decisions, { RuleInbox } from "./Decisions.jsx";
 import Achievements from "./Achievements.jsx";
 import ClientFolder from "./ClientFolder.jsx";
+import CenterTabs from "./CenterTabs.jsx";
+import Materials from "./Materials.jsx";
 import DotNumber from "./DotNumber.jsx";
 import { openPreview } from "../shared/file-preview.jsx";
 import { workStages, stageOf, needsDecision, tasksFor, dueState } from "../insights.js";
@@ -309,6 +311,9 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
         {(canStart || flow) && <button onClick={open}>{ui("公司详情")}</button>}
         <button className="wb-action" onClick={proceed}>{ui(action)}<Mark name="forward"/></button>
       </> : <>
+        <button type="button" className="wb-materials-link" onClick={() => Office.materials(row.code)}>
+          <Icon name="folder"/>{ui("客户资料")}
+        </button>
         {flow && <button onClick={inspect}>{ui(row.issue && !task ? "查看进度" : row.action)}</button>}
         {row.project?.awaitingSource && <button onClick={open}>{ui("继续选择")}</button>}
         {ruleAction && <button onClick={setup} title={ui(rules && custom ? "审核中，仅可查看" : undefined)}>{ui(ruleAction)}</button>}
@@ -340,6 +345,18 @@ function Todos({ rows, month }) {
 }
 
 const payrollFilters = filters.filter(([id]) => !["configured","setup"].includes(id));
+
+function DirectoryHeading({ page, count, children }) {
+  const ui = useText();
+  const center = page === "clients" || page === "materials";
+  return <div className={center ? "wb-heading center-heading" : "wb-heading"}>
+    <h1>{ui(center ? "客户中心" : page === "board" ? "智能看板" : "薪资核算")}
+      {page === "clients" && <small>{count}</small>}
+    </h1>
+    {center && <CenterTabs page={page}/>}
+    {children}
+  </div>;
+}
 
 function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
   const ui = useText();
@@ -386,17 +403,14 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
     </div>
   </section>;
   return <section className="wb-directory">
-    <div className="wb-heading">
-      <h1>{ui(dashboard ? "智能看板" : payroll ? "薪资核算" : "我的客户")}
-        {page === "clients" && <small>{visible.length}</small>}
-      </h1>
+    <DirectoryHeading page={page} count={visible.length}>
       {sales && <div className="bq-start">
         {!selected.length && projectsInView.length > 1 && projectsInView.some(row => row.canStart) &&
           <button type="button" className={"wb-button" + (payroll ? " wb-primary" : "")}
             onClick={() => onBatch(projectsInView.map(row => row.code))}><Mark name="sum"/>{ui("批量算薪")}</button>}
         {!payroll && <button className="wb-button wb-primary" onClick={onCreate}><Mark name="plus"/>{ui("创建公司")}</button>}
       </div>}
-    </div>
+    </DirectoryHeading>
     {retired && <InactiveList board={board} close={()=>showRetired(false)}/>}
     {sales && removing && <DeleteCompany row={removing} onClose={() => setRemoving(null)} onDeleted={() => {
       const remaining = selected.filter(code => code !== removing.code);
@@ -586,6 +600,10 @@ export default function Workbench({ page, code }) {
     }}/>
     <div className="wb-mid">
       {page === "company" && current ? <Company row={current} board={board} onStart={onStart}/>
+        : page === "materials" ? <section className="wb-directory">
+          <DirectoryHeading page={page}/>
+          <Materials board={board}/>
+        </section>
         : page === "todos" ? <Todos rows={rows} month={month}/>
         : <Directory page={page} board={board} view={view} update={update} onStart={onStart} onBatch={setBatch} onCreate={create}/>}
     </div>

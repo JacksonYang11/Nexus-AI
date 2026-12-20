@@ -6,6 +6,7 @@
 }
 .cab-top {gap:18px;margin-bottom:18px}
 .cab-top h1 {font-size:26px}
+.cab-top .cab-list {margin-left:auto}
 .cab-top button,.cab-doc-title button{
   background:var(--doc-raised);padding:8px 13px;gap:6px;font-size:13px;border-radius:12px;white-space:nowrap
 }
@@ -113,9 +114,10 @@
   #cabContents {height:clamp(360px,calc(100svh - 285px),890px)}
 }
 @media(max-width:590px){
-  .cab-top {gap:12px;margin-bottom:11px}
+  .cab-top {gap:8px;margin-bottom:11px;flex-wrap:wrap}
+  .cabinet .cab-top button {padding:7px 9px}
   .cab-top h1 {font-size:21px}
-  .cab-top span {margin-left:auto}
+  .cab-top span {font-size:12px}
   .cabinet aside {gap:6px;flex-wrap:wrap}
   .cab-body aside [data-raw-a] {order:1;width:100%;padding-block:7px}
   #cabProject {font-size:12px;padding-inline:4px}

@@ -31,6 +31,14 @@ export function routeChange(text, active, rows, origin) {
     return {text:"这是考勤更正，请先让小文核实当月出勤，原单价不变。"};
   if (/(?:先别|暂不|不要|不用|取消|不必|别再).{0,8}(?:改|变更|调整)/.test(text))
     return {text:"保留现行规则。"};
+  const target=requestCompany(text,active,rows);
+  if (!target.row) return target;
+  const {row}=target;
+  const error = sendRuleRequest(row, text, origin);
+  return {sent:!error, text:error || "已交给小规核对" + row.name + "的规则。"};
+}
+
+export function requestCompany(text, active, rows) {
   const plain = text.normalize("NFKC").replace(/\s/g, "").toUpperCase();
   const names = rows.filter(row => plain.includes(row.name.replace(/\s/g, "").toUpperCase()));
   const codes = names.length ? names.map(row => row.code) : Office.intent(text).codes;
@@ -39,6 +47,5 @@ export function routeChange(text, active, rows, origin) {
     return {text:"没找到这家公司，请选择客户后再告诉我调整内容。"};
   const row = rows.find(item => item.code === (codes[0] || active));
   if (!row) return {text:"请先选择一家有档案的公司。"};
-  const error = sendRuleRequest(row, text, origin);
-  return {sent:!error, text:error || "已交给小规核对" + row.name + "的规则。"};
+  return {row};
 }

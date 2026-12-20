@@ -10,13 +10,6 @@
 .task-rail .project .source small {margin-left:0}
 .task-rail .projects-title {padding-block:5px}
 .task-rail .projects-title button {background:var(--nx-control);border-radius:12px;color:var(--nx-lime);padding:8px 12px;font-size:13px}
-.task-rail .projects-title .task-next {margin-left:auto;padding:8px}
-.task-next svg{transform:rotate(180deg);width:18px}
-.task-rail .recent-finished>h3 {font-size:14px;color:var(--nx-muted);font-weight:450;margin:15px 0}
-.task-rail .recent-finished .project {min-height:94px;margin-top:8px}
-.task-rail .recent-finished .project-id strong {font-size:18px}
-.task-rail .recent-finished .project-line {font-size:13px}
-
 #officeHome .office-search {position:relative;width:100%;z-index:2;display:flex;align-items:center;gap:4px;height:52px;padding:0 12px 0 18px;background:var(--nx-glass);box-shadow:var(--nx-edge);border-radius:16px}
 .office-search label {min-width:0;flex:1;display:flex;align-items:center;gap:12px;height:100%;cursor:text}
 #officeHome .office-search:has(input:focus) {box-shadow:inset 0 0 0 1px var(--nx-lime)}
@@ -40,3 +33,84 @@
 #officeHome .office-staff .station[data-rule=review] {--signal:var(--nx-lime)}
 #officeHome .task-rail .project[data-rule=review] .project-meter .past {background:color-mix(in srgb,var(--signal) 65%,transparent)}
 #officeHome #officeBrief[data-rule] p {-webkit-line-clamp:3;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+
+/* Only the employee grid contributes to the desktop row's intrinsic height. */
+@media(min-width:901px) {
+  #officeHome .task-rail {align-self:stretch;contain:size;min-height:0}
+}
+#officeHome .task-rail > :not(.task-list) {flex:none}
+.task-rail .projects-title {flex-wrap:wrap;gap:10px}
+.task-rail .wheel-controls {margin-left:auto;display:flex;gap:6px}
+.task-rail .wheel-controls button {padding:8px}
+.task-rail .wheel-controls svg {width:18px;transform:rotate(90deg)}
+.task-rail .task-next svg {transform:rotate(-90deg)}
+.task-rail .project-id strong {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-rail .project-id :is(svg,small,.stage-owner) {flex:none}
+
+/* The stack moves within the height set by the five portraits. */
+.task-rail .task-wheel {
+  flex:1;position:relative;isolation:isolate;container-type:size;
+  min-height:0;touch-action:pan-x pinch-zoom;user-select:none;-webkit-user-select:none;
+}
+.task-wheel:focus-visible {outline:1px solid var(--nx-lime);outline-offset:3px;border-radius:16px}
+.task-wheel[data-count="0"] {display:none}
+.task-wheel[data-count="1"] {touch-action:auto}
+.task-wheel[data-dragging] * {cursor:grabbing}
+#officeHome .task-wheel .project {
+  --step:clamp(28px,8cqh,46px);
+  --height:clamp(194px,45cqh,252px);
+  --center:50%;
+  position:absolute;left:0;top:var(--center);width:100%;height:var(--height);min-height:0;
+  z-index:calc(5 - var(--depth));
+  transform:translateY(calc(-50% + var(--slot)*var(--step) + var(--pull,0px))) scaleX(calc(1 - var(--depth)*.062));
+  background:radial-gradient(ellipse at 75% 0%,color-mix(in srgb,var(--tint,var(--nx-lime)) 24%,transparent),transparent 90%),var(--nx-panel);
+  box-shadow:inset 0 0 0 1px var(--office-edge),0 10px 28px #10112040,0 -5px 22px #1011202b;
+  transition:transform .38s cubic-bezier(.2,.78,.18,1),box-shadow .32s;
+}
+#officeHome .task-wheel:is([data-count="4"],[data-count="6"]) .project {--center:calc(50% - var(--step)*.5)}
+#officeHome .task-wheel .project.folded {
+  padding:0;
+  --glaze:color-mix(in srgb,var(--tint,var(--nx-lime)) calc(22% - var(--depth)*4%),var(--nx-panel));
+  background:linear-gradient(110deg,var(--glaze),color-mix(in srgb,var(--alt,var(--nx-muted)) 14%,var(--nx-panel)) 85%,var(--glaze));
+  box-shadow:inset 0 0 0 1px #ffffff20,0 4px 14px #1011214d,0 -3px 12px #10112140;
+}
+.task-wheel .wheel-tab {
+  position:absolute;top:0;left:0;width:100%;height:var(--step);padding:0 18px;
+  display:flex;justify-content:center;align-items:center;gap:10px;
+  font-size:15px;color:var(--nx-text);white-space:nowrap;
+  opacity:calc(1.12 - var(--depth)*.14);transition:opacity .2s,background .2s;
+}
+.task-wheel [data-side=below] .wheel-tab {top:auto;bottom:0}
+.task-wheel .wheel-tab:is(:hover,:focus-visible) {opacity:1;background:#ffffff12}
+.wheel-tab strong {font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wheel-tab small {font-size:13px;color:var(--nx-muted)}
+.wheel-tab span {font-size:12px;color:var(--signal)}
+#officeHome .task-wheel[data-count="1"] .project {--center:calc(var(--height)*.5 + 4px)}
+#officeHome .task-wheel[data-count="2"] .project {
+  --height:clamp(182px,46cqh,228px);
+  --step:calc(var(--height) + 12px);--center:calc(50% - var(--step)*.5)
+}
+#officeHome .task-wheel[data-dragging] .project {transition-duration:.14s}
+#officeHome:has(.task-wheel[data-dragging]) #assignmentWire {opacity:0}
+@container (height < 380px) {
+  #officeHome .task-wheel .project {--height:178px;--step:clamp(24px,calc((100cqh - 182px)/6),32px)}
+  #officeHome .task-wheel[data-count="2"] .project {--height:calc(50cqh - 8px)}
+  #officeHome .task-wheel .project-link {padding-block:6px;gap:3px}
+  #officeHome .task-wheel .project .source {padding-block:7px}
+  .task-wheel .wheel-tab {font-size:13px}
+}
+@media(max-width:900px) {
+  .task-rail .task-wheel {flex:none;height:460px}
+  .task-rail .task-wheel[data-count="1"] {height:204px}
+  .task-rail .task-wheel[data-count="3"] {height:320px}
+  .task-rail .task-wheel:is([data-count="4"],[data-count="5"]) {height:386px}
+}
+@media(max-width:530px) {
+  .task-rail .projects-title {gap:6px}
+  .task-rail .projects-title button {padding:8px;font-size:12px}
+  .task-rail .project-id {gap:7px}
+  .task-wheel .wheel-tab {font-size:14px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #officeHome .task-wheel .project,.task-wheel .wheel-tab {transition:none}
+}

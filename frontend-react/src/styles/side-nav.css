@@ -82,4 +82,47 @@ html:has(.sn-modal[open]) { overflow:hidden }
 @media (prefers-reduced-motion:reduce) {
   .sn-nav,.sn-caption,.sn-row { transition:none }
 }
-.sn-nav #sideAccount { margin-top:auto;padding-top:var(--gap);flex:none }
+.sn-nav #sideAccount { padding-top:var(--gap);flex:none }
+.sn-nav .sn-assist {margin-top:auto;flex:none;color:var(--nx-lime)}
+.sn-portrait {
+  position:relative;display:block;flex:none;width:36px;height:36px;border-radius:50%;
+  background:radial-gradient(ellipse at bottom,var(--nx-control),var(--nx-panel));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--nx-lime) 55%,transparent),0 0 19px color-mix(in srgb,var(--nx-lime) 19%,transparent);
+}
+.sn-portrait img {display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.sn-portrait::after {
+  content:"";position:absolute;bottom:1px;right:0;width:8px;height:8px;
+  background:#8be4b4;border-radius:50%;box-shadow:0 0 0 2px var(--nx-panel);
+}
+.sn-chat {
+  position:fixed;z-index:25;left:78px;bottom:max(18px,env(safe-area-inset-bottom));
+  width:min(396px,calc(100vw - 96px));max-height:calc(100dvh - 36px);overflow:auto;
+  padding:20px;border-radius:23px;color:var(--nx-text);font:14px/1.6 var(--nx-font);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--nx-lime) 9%,transparent),transparent 65%),var(--nx-panel);
+  box-shadow:var(--nx-edge),0 12px 50px #08091560;
+}
+.sn-chat-title,.sn-chat form,.sn-choices {display:flex;align-items:center;gap:10px}
+.sn-chat-title strong {font-size:18px;font-weight:500;color:var(--nx-lime)}
+.sn-chat-title>span:not(.sn-portrait) {color:var(--nx-muted);font-size:13px}
+.sn-chat button {border-radius:12px;min-height:34px;padding:6px 10px;color:var(--nx-text);background:#ffffff0c}
+.sn-chat button:enabled:hover {background:var(--nx-control);color:var(--nx-lime)}
+.sn-chat-title button,.sn-chat form button {margin-left:auto;display:grid;place-items:center;width:34px;padding:0;flex:none}
+.sn-chat svg {width:18px;height:18px}
+.sn-chat select {width:100%;border-radius:11px;padding:9px 12px;background:var(--nx-control);margin-top:18px}
+.sn-chat p {margin:15px 0;overflow-wrap:anywhere}
+.sn-choices {gap:6px;flex-wrap:wrap;font-size:13px}
+.sn-choices button {box-shadow:var(--nx-edge);border-radius:18px}
+.sn-chat form {margin-top:14px;padding:11px 12px;align-items:flex-end;background:var(--nx-bg);border-radius:16px}
+.sn-chat form:focus-within {box-shadow:0 0 0 1px color-mix(in srgb,var(--nx-lime) 50%,transparent)}
+.sn-chat textarea {min-width:0;flex:1;resize:none;outline:none}
+.sn-chat textarea::placeholder {color:var(--nx-muted)}
+.sn-chat form button,.sn-chat form button:enabled:hover {background:var(--primary,var(--nx-lime));color:var(--on-primary,var(--nx-bg))}
+.sn-chat button:disabled {opacity:.56}
+@media(max-width:800px),(hover:none) and (pointer:coarse) {
+  .sn-chat {left:12px;width:min(396px,calc(100vw - 24px));padding:16px}
+  .sn-chat textarea,.sn-chat select {font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .sn-chat {animation:sn-show .24s ease-out;transform-origin:bottom left}
+  @keyframes sn-show {from{opacity:0;transform:translateY(9px) scale(.96)}}
+}

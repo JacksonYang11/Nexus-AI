@@ -1,18 +1,18 @@
 import { useText } from "./Appearance.jsx";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { tasksFor } from "../insights.js";
 import { useAccount } from "../accounts.js";
 import { useBoard } from "../board.js";
 import { Office } from "../runtime.js";
+import QuickAssistant, { LanAvatar } from "./QuickAssistant.jsx";
 import NavIcon from "./NavIcon.jsx";
 import "../styles/side-nav.css";
 
 const links = [
   ["board", "工作台"],
-  ["clients", "我的客户"],
+  ["clients", "客户中心"],
   ["payroll", "薪资核算"],
   ["todos", "待办中心"],
-  ["files", "文件柜"],
 ];
 const compactMode = matchMedia("(max-width:800px), (hover:none) and (pointer:coarse)");
 
@@ -22,9 +22,18 @@ export default function SideNav({ screen, openAlbum, accountRef }) {
   const account = useAccount();
   const count = rows.reduce((n, row) => n + tasksFor(row, account).length, 0);
   const current = screen.page === "company"
-    ? (screen.zoomParent === "payroll" ? "payroll" : "clients") : screen.page;
+    ? (screen.zoomParent === "payroll" ? "payroll" : "clients")
+    : ["materials", "files"].includes(screen.page) ? "clients" : screen.page;
   const [compact, setCompact] = useState(compactMode.matches);
   const [open, setOpen] = useState(false);
+  const [assistant,setAssistant]=useState(null);
+  const launch=useRef(null);
+  const dismiss=useCallback(()=>{
+    setAssistant(null);
+    launch.current?.focus({preventScroll:true});
+    setOpen(false);
+  },[]);
+  useLayoutEffect(()=>setAssistant(null),[screen.serial,account.id]);
   const modal = useRef(null);
   const rail = useRef(null);
   const toggle = useRef(null);
@@ -92,11 +101,24 @@ export default function SideNav({ screen, openAlbum, accountRef }) {
         {page === "todos" && count > 0 && <b className="sn-badge">{count}</b>}
       </button>)}
     </div>
+    <button className="sn-row sn-assist" type="button" ref={compact ? null : launch}
+      aria-label={ui("与阿岚对话")} aria-haspopup="dialog" aria-expanded={!!assistant}
+      onClick={()=>{
+        setOpen(false);
+        const code = screen.page === "materials" ? Office.materialCode :
+          screen.page === "files" ? Office.active : screen.page === "company" ? screen.code : null;
+        setAssistant(assistant ? null : {code});
+      }}>
+      <span className="sn-icon"><LanAvatar/></span>
+      <span className="sn-caption">{ui("与阿岚对话")}</span>
+    </button>
     <div id="sideAccount" ref={accountRef}/>
   </nav>;
-  if (!compact) return panel;
+  const chat=assistant && <QuickAssistant initial={assistant.code} close={dismiss}/>;
+  if (!compact) return <>{panel}{chat}</>;
   return <>
-    <button type="button" className="sn-trigger" aria-label={ui("打开导航")} aria-controls="sideNav"
+    {chat}
+    <button type="button" ref={launch} className="sn-trigger" aria-label={ui("打开导航")} aria-controls="sideNav"
       aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(true)}>
       <NavIcon name="menu"/>
     </button>

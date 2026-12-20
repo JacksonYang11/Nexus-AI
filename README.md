@@ -30,5 +30,6 @@ backend/.venv/bin/python -B -m backend.local
 | frontend-react/ | React 工作台 |
 | frontend/ | 静态原型和[视觉规范](frontend/前端视觉规范.md) |
 | docs/ | 业务需求、流程指南、技术方案与[规则模板](docs/企业薪酬规则通用模板.md) |
+| 新建公司上传测试/ | 云杉设计有限公司脱敏建档示例，含员工、岗位工资和薪资制度 |
 | 测试用薪酬数据/ | A、B、C 单位试算资料 |
 | .agents/skills/ | 客户薪酬规则整理工具 |

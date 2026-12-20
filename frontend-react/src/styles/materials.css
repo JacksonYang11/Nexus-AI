@@ -1,0 +1,120 @@
+.mf-library {
+  --mf-hover:var(--hover-wash,color-mix(in srgb,var(--nx-lime) 9%,transparent));
+  --mf-alt:var(--alt,var(--nx-lime));
+  --mf-pad:clamp(16px,2vw,30px);
+}
+.mf-tools,.mf-tools #cabCompanyToggle,.mf-groups,.mf-groups button,
+.mf-file,.mf-owner,.mf-actions,.mf-actions button,.mf-status {
+  display:flex;align-items:center;gap:9px;min-width:0
+}
+.mf-tools {color:var(--nx-muted);scroll-margin-top:20px;flex-wrap:wrap;margin-bottom:15px}
+.mf-tools .mf-picker {padding:0;min-width:0;width:clamp(174px,19%,280px)}
+.mf-tools #cabCompanyToggle {height:38px;font-size:14px;padding:0 12px;box-shadow:var(--nx-edge);border-radius:11px}
+.mf-tools .wb-query {flex:1;min-width:145px}
+.mf-tools .wb-query input {flex:1;width:0}
+.mf-tools .wb-select {font-size:14px;width:auto;padding:0 13px}
+.mf-tools .wb-select select {color:var(--nx-text);background:var(--nx-panel)}
+.mf-body {min-width:0;overflow:hidden}
+.mf-groups {
+  gap:5px;flex-wrap:wrap;
+  padding:14px calc(var(--mf-pad) - 6px);border-bottom:1px solid var(--nx-line)
+}
+.mf-groups button {
+  flex:none;white-space:nowrap;border-radius:11px;padding:8px clamp(10px,1vw,16px);gap:8px;color:var(--nx-muted)
+}
+.mf-groups button small {font-size:12px;color:inherit;opacity:.84}
+.mf-groups button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--nx-text);background:var(--mf-hover)}
+.mf-groups button[aria-pressed=true] {box-shadow:var(--nx-edge);color:var(--nx-lime)}
+.mf-groups button[aria-pressed=true] small {opacity:1}
+.mf-list {margin:0;padding:0;list-style:none}
+.mf-row,.mf-head {
+  display:grid;align-items:center;gap:14px;
+  grid-template-columns:minmax(200px,2.3fr) minmax(96px,1fr) minmax(110px,.9fr) minmax(92px,.8fr) minmax(114px,1fr) 112px;
+  padding:13px var(--mf-pad)
+}
+.mf-head {font-size:13px;color:var(--nx-muted);padding-block:11px;background:color-mix(in srgb,var(--nx-control) 32%,transparent)}
+.mf-head span:last-child {justify-self:end}
+.mf-row {border-top:1px solid var(--nx-line);transition:background-color .16s;animation:mf-arrive .26s ease-out both}
+.mf-row:is(:hover,:focus-within) {background:var(--mf-hover)}
+.mf-file,.mf-client {text-align:left;overflow:hidden}
+.mf-file {gap:13px}
+.mf-icon {
+  display:grid;place-items:center;flex:none;width:37px;height:40px;
+  background:color-mix(in srgb,currentColor 9%,transparent);border-radius:11px;
+  color:var(--nx-lime);box-shadow:var(--nx-edge);transition:transform .2s
+}
+.mf-row[data-category=source] .mf-icon {color:var(--mf-alt)}
+.mf-row[data-category=base] .mf-icon {color:var(--tint,var(--nx-text))}
+.mf-row:hover .mf-icon {transform:translateY(-2px)}
+.mf-icon svg {width:20px;height:20px}
+.mf-text {min-width:0}
+.mf-text strong,.mf-text small,.mf-client {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mf-text strong {font-size:15px;font-weight:500}
+.mf-text small {font-size:12px;margin-top:3px}
+.mf-owner {gap:7px;justify-self:start;white-space:nowrap}
+.mf-owner img {width:28px;height:28px;border-radius:50%;background:radial-gradient(at 65% 20%,var(--nx-control),var(--nx-bg));box-shadow:var(--nx-edge)}
+.mf-owner svg {width:14px;height:14px;color:var(--nx-muted)}
+.mf-at,.mf-status {color:var(--nx-muted);font-size:13px}
+.mf-status {gap:7px;color:var(--mf-alt)}
+.mf-status[data-pending=true] {color:var(--nx-lime)}
+.mf-status::before {content:"";width:5px;aspect-ratio:1;border-radius:100%;background:currentColor;flex:none}
+.mf-actions {justify-content:flex-end;gap:7px}
+.mf-actions button {gap:5px;padding:8px;border-radius:10px;color:var(--nx-muted)}
+.mf-actions button:last-child {color:var(--nx-lime);padding-right:0}
+.mf-actions button:first-child:not(:last-child):hover {background:var(--mf-hover);color:var(--nx-text)}
+.mf-actions svg {width:16px;height:16px}
+.mf-actions button:last-child svg,.mf-owner svg {transition:transform .2s}
+.mf-actions button:last-child:hover svg,.mf-owner:hover svg {transform:translate(1px,-1px)}
+.mf-empty {display:grid;justify-items:center;align-content:center;gap:15px;min-height:270px;color:var(--nx-muted)}
+.mf-empty svg {width:36px;height:36px}
+.mf-error {grid-column:1/-1;color:var(--nx-red)}
+.mf-pages {padding:12px;justify-content:center;border-top:1px solid var(--nx-line)}
+.mf-pages button:last-child svg {transform:rotate(180deg)}
+@keyframes mf-arrive {from {opacity:0;transform:translateY(3px)}}
+@container wb-mid (max-width:910px) {
+  .mf-head {display:none}
+  .mf-row {
+    grid-template-columns:minmax(0,1fr) minmax(90px,auto) minmax(92px,auto) auto;
+    grid-template-areas:"file file owner actions" "company updated status actions";gap:8px 14px
+  }
+  .mf-file {grid-area:file}
+  .mf-client {grid-area:company;color:var(--nx-muted);font-size:13px;margin-left:50px}
+  .mf-owner {grid-area:owner}
+  .mf-status {grid-area:status}
+  .mf-at {grid-area:updated}
+  .mf-actions {grid-area:actions}
+}
+@container wb-mid (max-width:680px) {
+  .mf-tools {gap:8px}
+  .mf-tools .wb-query {order:-1;flex-basis:100%}
+  .mf-tools .wb-query svg {display:block}
+  .mf-tools .mf-picker {flex:1;min-width:125px}
+  .mf-tools .wb-button {padding-inline:10px}
+  .mf-groups {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:9px 7px;gap:3px}
+  .mf-groups button {justify-content:center;padding:8px 2px;gap:5px;font-size:13px}
+  .mf-groups:lang(en) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mf-row {
+    grid-template-columns:minmax(0,1fr) auto auto;
+    grid-template-areas:"file file file" "company status actions" "owner updated actions";gap:5px 12px
+  }
+  .mf-client {margin-left:0;color:var(--nx-text)}
+  .mf-owner {font-size:13px}
+  .mf-owner img {width:23px;height:23px}
+  .mf-actions {gap:2px}
+  .mf-actions button {padding:7px 5px}
+}
+@container wb-mid (max-width:490px) {
+  .mf-tools .mf-picker {flex:1 1 50%}
+  .mf-tools .wb-button {justify-content:center;flex:1 1 40%}
+  .mf-row {gap:6px 8px}
+  .mf-actions {flex-direction:column-reverse;align-items:end}
+  .mf-actions button:first-child:not(:last-child) {padding-right:0}
+}
+@container wb-mid (max-width:350px) {
+  .mf-groups {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mf-groups button {font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .mf-row {animation:none}
+  .mf-row:hover .mf-icon,.mf-actions button:last-child:hover svg,.mf-owner:hover svg {transform:none}
+}

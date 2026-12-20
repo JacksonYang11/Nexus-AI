@@ -316,7 +316,7 @@ export const Docs =  (() => {
       document.querySelectorAll('.pay-doc[data-code="'+code+'"]').forEach(panel=>refreshers.get(panel)?.());
     });
   });
-  function mount(el,code,role=0,key,ref=null) {
+  function mount(el,code,role=0,key,ref=null,availableKeys=null) {
     const d=currentDocument(find(code,role,key));
     const marks=markers(d);
     const state={filter:"",page:0,scale:100,basis:null,x:0,y:0,selected:null,issue:null};
@@ -330,14 +330,15 @@ export const Docs =  (() => {
     refreshers.set(panel,()=>{
       if(stamp(code)!==revision){
         remember();
-        mount(el,code,role,d.key);
+        mount(el,code,role,d.key,null,availableKeys);
       }
     });
     panel.setAttribute("aria-label",code+" 公司 · "+d.title);
     const chevron=next=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(next?"m9 5 7 7-7 7":"m15 5-7 7 7 7")+'"/></svg>';
+    const choices = list(code).filter(doc => !availableKeys || availableKeys.includes(doc.key));
     panel.innerHTML=`
       <div class="pd-bar">
-        <select aria-label="切换文档" class="pd-file">${list(code).map(v=>`<option value="${v.key}">${v.title}</option>`).join("")}</select>
+        <select aria-label="切换文档" class="pd-file">${choices.map(v=>`<option value="${v.key}">${v.title}</option>`).join("")}</select>
         ${d.filters?`<select aria-label="筛选行" class="pd-filter"><option value="">全部行</option>${Object.keys(d.filters).map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join("")}</select>`:""}
         <button class="pd-basis" type="button" title="查看文件与核算依据" aria-label="依据">${icon("list")}<span>依据</span></button>
         <button class="pd-export" type="button" title="导出筛选后的全部行" aria-label="导出 CSV">${icon("download")}<span>导出 CSV</span></button>
@@ -389,7 +390,7 @@ export const Docs =  (() => {
     file.value=d.key;
     file.onchange=()=>{
       const choice=find(code,role,file.value);
-      mount(el,code,role,choice.key);
+      mount(el,code,role,choice.key,null,availableKeys);
       announce(el,choice);
     };
     if(filter){

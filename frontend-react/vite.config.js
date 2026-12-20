@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Serve only the guide and its dependencies, with identical paths in dev and dist.
+// Serve the guide, its dependencies and the synthetic onboarding workbook, with identical paths in dev and dist.
 function payrollGuide() {
   const sources = [
     'docs/算薪流程指南.html', 'docs/flow-guide.css', 'docs/flow-guide.js', 'docs/flow-guide-data.js',
@@ -12,7 +12,9 @@ function payrollGuide() {
   const files = new Map(sources.map(path => [
     'guide/' + path.replace('算薪流程指南.html', 'index.html'), new URL('../' + path, import.meta.url),
   ]))
+  files.set('onboarding-example.xlsx', new URL('../新建公司上传测试/云杉设计有限公司-建档资料.xlsx', import.meta.url))
   const mime = {
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
     css: 'text/css; charset=utf-8', svg: 'image/svg+xml', webp: 'image/webp',
   }

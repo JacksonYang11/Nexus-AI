@@ -1,13 +1,14 @@
+import { onboardingTeam } from "./company-intake.js";
 import { useText } from "./Appearance.jsx";
 import { homePrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
 import { getAccount, useAccount } from "../accounts.js";
 import RuleRelay from "./RuleRelay.jsx";
 import { readA } from "../aPayroll.js";
 import { routeChange } from "./rule-request.js";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import "../styles/home-digits.css";
-import { officeNotice, officeTasks, orderTasks, day } from "../officeTasks.js";
+import { officeNotice, officeTasks, wheelSlots, railDeadline } from "../officeTasks.js";
 import "../styles/task-rail.css";
 import CompanySearch from "./CompanySearch.jsx";
 import { reviewCompany, useBoard } from "../board.js";
@@ -180,15 +181,103 @@ function projectSource(p, docs) {
   return { ...file, summary: neutral[p.code]?.[file.key] || file.summary };
 }
 
-function ProjectCard({task,current,highlight,reset}) {
+function TaskWheel({tasks,current,select}) {
+  const ui = useText();
+  const list = useRef(null);
+  const gesture = useRef(null);
+  const dragged = useRef(false);
+  const count = tasks.length;
+  const slots = wheelSlots(tasks,current?.id);
+  const active = tasks.indexOf(current);
+  function move(delta) {
+    if(count>1) select(tasks[(active + delta % count + count) % count]);
+  }
+
+  const turn = useEffectEvent(move);
+  // A trackpad fling emits many small, decaying deltas after the initial turn.
+  useLayoutEffect(() => {
+    if(count<2) return;
+    const el=list.current;
+    let total=0, last=0, turned=0;
+    function wheel(event) {
+      if(event.ctrlKey || Math.abs(event.deltaX)>Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      const now=performance.now();
+      const dy=event.deltaY*(event.deltaMode===1 ? 18 : event.deltaMode===2 ? 100 : 1);
+      if(now-last>140 || total*dy<0) total=0;
+      last=now;
+      if(turned && now-turned<240) return;
+      total+=dy;
+      if(Math.abs(total)>=34) {
+        turned=now;
+        turn(Math.sign(total));
+        total=0;
+      }
+    }
+    el.addEventListener("wheel",wheel,{passive:false});
+    return ()=>el.removeEventListener("wheel",wheel);
+  },[count]);
+
+  function start(e) {
+    if(!e.isPrimary || e.button!==0) return;
+    dragged.current=false;
+    if(count>1) gesture.current={pointer:e.pointerId,y:e.clientY,origin:current.id,steps:0};
+  }
+  function drag(e) {
+    const g=gesture.current;
+    if(!g || g.pointer!==e.pointerId || !e.buttons) return;
+    const distance=e.clientY-g.y;
+    if(!dragged.current && Math.abs(distance)<6) return;
+    dragged.current=true;
+    const el=list.current;
+    el.setPointerCapture(e.pointerId);
+    el.dataset.dragging="true";
+    // Snap as each notch passes the middle, even before the pointer lifts.
+    const steps=Math.round(-distance/105);
+    if(steps!==g.steps) {
+      g.steps=steps;
+      const origin=tasks.findIndex(t=>t.id===g.origin);
+      if(origin>=0) select(tasks[(origin+steps%count+count)%count]);
+    }
+    el.style.setProperty("--pull",(distance+steps*105)*.44+"px");
+  }
+  function end(e) {
+    const g=gesture.current;
+    if(!g || g.pointer!==e.pointerId) return;
+    gesture.current=null;
+    if(!dragged.current) return;
+    const el=list.current;
+    delete el.dataset.dragging;
+    el.style.removeProperty("--pull");
+    const distance=g.y-e.clientY;
+    if(e.type==="pointerup" && !g.steps && Math.abs(distance)>28) move(Math.sign(distance));
+  }
+  return <div className="task-list task-wheel" data-count={slots.length} ref={list}
+    role="region" aria-roledescription={ui("轮播")} tabIndex={count>1 ? 0 : -1} aria-label={ui("项目进度")}
+    onPointerDown={start} onPointerMove={drag} onPointerUp={end} onPointerCancel={end}
+    onClickCapture={e=>{if(dragged.current && e.detail){e.preventDefault();e.stopPropagation();}}}
+    onKeyDown={e=>{
+      if(count>1 && (e.key==="ArrowDown" || e.key==="ArrowUp")) {
+        e.preventDefault();
+        list.current.focus({preventScroll:true});
+        move(e.key==="ArrowDown"?1:-1);
+      }
+    }}>
+    {slots.map(({task,offset})=><ProjectCard key={task.id} task={task}
+      offset={offset} folded={count>2 && offset!==0} expand={select}/>)}
+  </div>;
+}
+
+function ProjectCard({task,offset,folded,expand}) {
   const ui=useText();
   const manager=useAccount().id==="manager";
   const {row,project:p,type,steps,index,role,stage,detail,status,period,edition}=task;
   const done=status==="done";
   const reference=edition ? "V"+edition : period;
   const relay=edition && (row.ruleDraft?.stage==="review" || row.ruleDraft?.stage==="returned" || done);
+  const statusLabel=ui(relay ? stage : {done:"已完成",paused:"已暂停",working:"处理中",waiting:"待确认"}[status]);
   const action=edition ? ruleAction(row,manager) : p?.awaitingSource ? "选择算薪资料" : status==="waiting" ? "去处理" : null;
-  const file=p && p===Office.projects[p.code] && projectSource(p,Docs.list(p.code));
+  const file=!folded && p && p===Office.projects[p.code] && projectSource(p,Docs.list(p.code));
   function visit() {
     if(edition) return done ? Office.company(row.code,"rules",{version:edition}) : openRules(row);
     Office.changePeriod(period);
@@ -197,26 +286,32 @@ function ProjectCard({task,current,highlight,reset}) {
     Office.company(row.code,"payroll");
   }
   return <article data-task={task.id} data-code={row.code} data-state={status} data-rule={edition ? row.ruleDraft?.stage : undefined}
-    className={"glass project"+(current?" current":"")}
-    onFocus={()=>highlight(task.id)} onBlur={reset}
-    onPointerEnter={e=>{if(e.pointerType!=="touch")highlight(task.id)}} onPointerLeave={reset}>
-    <button className="project-link" onClick={visit} aria-label={ui("进入"+row.name+"项目")+" "+reference+" "+ui(type)}>
-      <span className="project-id"><strong>{ui(row.name)}</strong><small>{reference}</small>
-        <span className="stage-owner">{ui(type)}</span><Icon name="arrow"/></span>
-      <span className="project-line">
-        <span className="stage-status">{ui(relay ? stage : {done:"已完成",paused:"已暂停",working:"处理中",waiting:"待确认"}[status])}</span>
-        {relay ? done && detail && <span>{ui(detail)}</span> : <span>{ui(stage)} · {ui(p?.dispatching||done?"阿岚":roles[role][1])}</span>}
+    style={{"--slot":offset,"--depth":Math.abs(offset)}} data-side={offset<0?"above":"below"}
+    className={"glass project"+(!offset?" current":"")+(folded?" folded":"")}>
+    {folded ? <button className="wheel-tab" onClick={()=>expand(task)}
+      aria-label={[ui("展开"),ui(row.name),reference,ui(type),statusLabel].join(" ")}>
+      <strong>{ui(row.name)}</strong><small>{reference}</small><span>{statusLabel}</span>
+    </button> : <>
+    <button className="project-link" onClick={visit}
+      aria-label={ui("进入"+row.name+"项目")+" "+reference+" "+ui(type)}>
+      <span className="project-id"><strong title={ui(row.name)}>{ui(row.name)}</strong><small>{reference}</small>
+        <span className="stage-owner">{ui(type)}</span><Icon name="arrow"/>
       </span>
-      {relay && <RuleRelay row={row}/>}
-      {!done&&<span className="project-meter" aria-label={ui(stage)}>{steps.map((label,i)=>
-        <i key={label} title={ui(label)} className={i<index?"past":i===index?"now":""}/>)}</span>}
+        <span className="project-line">
+          <span className="stage-status">{statusLabel}</span>
+          {relay ? done && detail && <span>{ui(detail)}</span> : <span>{ui(stage)} · {ui(p?.dispatching||done?"阿岚":roles[role][1])}</span>}
+        </span>
+        {relay && <RuleRelay row={row}/>}
+        {!done&&<span className="project-meter" aria-label={ui(stage)}>{steps.map((label,i)=>
+          <i key={label} title={ui(label)} className={i<index?"past":i===index?"now":""}/>)}</span>}
     </button>
     {!done&&<button className="source" title={ui(detail)} onClick={()=>{
       if(p?.awaitingSource && getAccount().id==="sales") {Office.changePeriod(period);ProjectFlow.resumeSource();}
       else if(p && status==="waiting") {Office.changePeriod(period);Office.company(row.code,"payroll");}
-      else if(file) Office.files(row.code,file.key);
+      else if(file) { Office.changePeriod(period); Office.files(row.code,file.key); }
       else visit();
     }}><Icon name={file?"folder":"list"}/><span>{ui(action||file?.title||"查看进度")}</span><small>{ui(detail)}</small></button>}
+    </>}
   </article>;
 }
 
@@ -230,11 +325,15 @@ function AssignmentWire({ project }) {
     const home = wire.current.parentElement;
     const card = home.querySelector(".project.current");
     if(!card) return;
+    const list=card.closest(".task-list");
     const stations = home.querySelectorAll(".station");
     const secretary = home.querySelector(".secretary");
     function measure() {
       const frame = home.getBoundingClientRect();
       const a = card.getBoundingClientRect();
+      const bounds=list.getBoundingClientRect();
+      const center=a.top+a.height/2;
+      if(center<bounds.top || center>bounds.bottom) return setLink(null);
       const b = stations[role].getBoundingClientRect();
       const x = a.left - frame.left, y = a.top + a.height / 2 - frame.top;
       const tx = b.left + b.width / 2 - frame.left;
@@ -250,7 +349,8 @@ function AssignmentWire({ project }) {
     }
     measure();
     const observer = new ResizeObserver(measure);
-    for (const node of [home, card, secretary, stations[role]]) observer.observe(node);
+    for (const node of [home, list, card, secretary, stations[role]]) observer.observe(node);
+    card.addEventListener("transitionend",measure);
     let frame;
     const start=performance.now();
     function follow(now) {
@@ -258,7 +358,7 @@ function AssignmentWire({ project }) {
       if(now-start<550) frame=requestAnimationFrame(follow);
     }
     frame=requestAnimationFrame(follow);
-    return () => {observer.disconnect();cancelAnimationFrame(frame)};
+    return () => {card.removeEventListener("transitionend",measure);observer.disconnect();cancelAnimationFrame(frame)};
   }, [code,role,project.id,project.status]);
   return <svg ref={wire} id="assignmentWire" aria-hidden="true" style={{ color: waiting && !submitting ? "var(--nx-red)" : "var(--nx-lime)" }}>
     {link && <>
@@ -294,6 +394,10 @@ function correctionResponse(text, period) {
 
 // Text input and the voice transcript share one explicit dispatch boundary.
 function respond(q, active, previous, client, rows) {
+  if (onboardingTeam(q) && !/不要|取消|不用|不想|别再/.test(q)) {
+    if (getAccount().id !== "sales") return {text:"请由业务员新建公司。"};
+    return Office.setup("new",0,undefined,q);
+  }
   const context = Office.intent(q);
   const requested = rows.find(row => q === "查看" + row.name + "的规则审核记录");
   if (requested) return openRules(requested);
@@ -345,6 +449,7 @@ function respond(q, active, previous, client, rows) {
   }
   if (client && (!codes.length || q.includes(client.name))) {
     if (denied) return { text: "我已保留目前的建档进度。" };
+    if (/客户资料|资料视图|文件柜/.test(q)) return Office.materials(client.code);
     if (/小文|登记|公司资料/.test(q)) return Office.setup(client.code, 0);
     if (/小规|规则/.test(q)) return Office.setup(client.code, 1);
     return {
@@ -395,10 +500,11 @@ function respond(q, active, previous, client, rows) {
     const first = projects.find(p => p.started && !p.dispatching && p.role === role && !p.archived);
     return Office.desk(matches.length ? code : first?.code || active, role);
   }
-  if (/文件柜|原件|文件|资料|表格|原图|导出|查看.*表/.test(q)) {
+  if (/客户中心/.test(q) && !matches.length) return Office.clients();
+  if (!denied && /文件柜|客户中心|原件|文件|资料|表格|原图|导出|查看.*表/.test(q)) {
     const doc = Docs.list(code).find(d =>
       ["考勤","餐费","用餐","驻场","规则","工资","薪资","复核"].some(k => q.includes(k) && d.title.includes(k)));
-    return Office.files(code, doc?.key);
+    return doc ? Office.files(code, doc.key) : Office.materials(code);
   }
   if (/进度|情况|到哪|谁在|怎么样|状态|算完|算了/.test(q) || matches.length) {
     if (matches.length !== 1) return {
@@ -530,7 +636,7 @@ function Secretary({ project, client, rows, spotlight }) {
       {prompts.bar}
       <form id="consult" ref={form} onSubmit={submit}>
         <button type="button" id="browse" aria-label={ui(client ? "查看公司资料" : "查看该公司的文件")}
-          onClick={() => client ? Office.setup(code, 0) : Office.files(code)}>
+          onClick={() => Office.materials(code)}>
           <Icon name="folder" />
         </button>
         <input id="request" ref={input} hidden autoComplete="off" maxLength={180} />
@@ -547,9 +653,9 @@ function setupStage(row) {
   return row.rule === "已发布" ? "规则已发布" : row.rule;
 }
 
-function SetupPicker({ clients, client, select }) {
+function SetupPicker({ clients, client, select, open }) {
   const ui = useText();
-  const pending = clients.filter(row => !row.configured || row.ruleDraft);
+  const pending = open.filter(task=>task.edition && task.row.setup).map(task=>task.row);
   return <div className="setup-picker glass" aria-label={ui("客户建档")}>
     <select aria-label={ui("切换建档公司")} value={client?.code || ""} title={ui(client?.name)}
       onChange={event => select(event.target.value)}>
@@ -561,7 +667,7 @@ function SetupPicker({ clients, client, select }) {
       <button onClick={() => Office.setup(client.code, 0)}>{ui("小文 · 资料")}</button>
       <button onClick={() => openRules(client)}>{ui("小规 · 规则")}</button>
     </> : <>
-      <span>{ui(pending.length ? pending.length + " 家待处理" : "规则已发布")}</span>
+      {pending.length>0 && <span>{ui(pending.length + " 家待处理")}</span>}
       <button onClick={() => select((pending[0] || clients[0]).code)}>{ui(pending.length ? "继续建档" : "查看档案")}</button>
     </>}
   </div>;
@@ -573,8 +679,6 @@ export default function Home({ code, sourceCode }) {
   const [focus, pin] = useState(null);
   const [pausedRotation,pause] = useState(false);
   const [,refresh]=useState(0);
-  const rail=useRef(null);
-  const positions=useRef(new Map());
   const { rows } = useBoard();
   const clients = rows.filter(row => row.setup);
   const [profile, setProfile] = useState(() => history.state?.setupClient ?? sourceCode);
@@ -587,46 +691,37 @@ export default function Home({ code, sourceCode }) {
 
   const projects=[Office.projectAt("2026-08"),Office.projectAt("2026-09"),Office.projects.B,Office.projects.C];
   const tasks=officeTasks(rows,projects);
-  const display=orderTasks(tasks,focus);
-  const open=display.filter(item=>item.status!=="done");
-  const finished=display.filter(item=>item.status==="done");
+  const open=tasks.filter(item=>item.status!=="done");
+  const finished=tasks.filter(item=>item.status==="done");
   const running=tasks.filter(item=>item.status==="working");
   const waiting=tasks.filter(item=>item.status==="waiting");
-  const current=open.find(t=>t.id===highlighted)||open[0];
-  const connected=current && !current.project?.dispatching && current.status!=="paused";
-  const queue=running.length?running:tasks.filter(t=>t.status==="waiting");
+  const current=tasks.find(t=>t.id===highlighted)||tasks.find(t=>t.id===focus)||tasks[0];
+  const connected=current && !current.project?.dispatching && !["paused","done"].includes(current.status);
+  const queue=running.length?running:waiting;
   const cycle=queue.map(t=>t.id).join(",");
-  const order=display.map(t=>t.id).join(",");
-  const newest=waiting[0]?.id;
-  const deadline=Math.min(...finished.map(task=>task.at+day));
+  const newest=queue[0]?.id;
+  const deadline=Math.min(...tasks.map(railDeadline));
   useLayoutEffect(()=>{
     if(!Number.isFinite(deadline)) return;
     const id=setTimeout(()=>refresh(n=>n+1),Math.max(0,deadline-Date.now()));
     return ()=>clearTimeout(id);
   },[deadline]);
   useLayoutEffect(()=>{ if(newest) pin(newest); },[newest]);
-  function rotate(items) {
-    const next=items[(items.findIndex(t=>t.id===open[0]?.id)+1)%items.length];
-    if(next) pin(next.id);
+  function expand(task) {
+    highlight(null);
+    pin(task.id);
+  }
+  function rotate(items,step=1) {
+    const next=items[(items.indexOf(current)+step+items.length)%items.length];
+    if(next) expand(next);
   }
   useLayoutEffect(()=>{
-    if(pausedRotation||highlighted||reduced.matches||open.length<2||!queue.length) return;
+    if(pausedRotation||highlighted||reduced.matches||tasks.length<2||!queue.length) return;
     const id=setInterval(()=>{
-      if(!document.hidden && !document.querySelector("dialog[open],.office-search:focus-within,#consult:focus-within")) rotate(queue);
+      if(!document.hidden && !document.querySelector("dialog[open],.task-rail:focus-within,#consult:focus-within")) rotate(queue);
     },6200);
     return ()=>clearInterval(id);
-  },[cycle,focus,pausedRotation,highlighted,open.length,open[0]?.id]);
-  useLayoutEffect(()=>{
-    const next=new Map();
-    for(const el of rail.current?.querySelectorAll("[data-task]")||[]) {
-      const key=el.dataset.task,prior=positions.current.get(key);
-      next.set(key,el.offsetTop);
-      if(!reduced.matches && prior!==el.offsetTop) el.animate([
-        {transform:"translateY("+(prior==null?14:prior-el.offsetTop)+"px)",opacity:prior==null?0:.8},
-        {transform:"translateY(0)",opacity:1}],{duration:460,easing:"cubic-bezier(.21,.75,.21,1)"});
-    }
-    positions.current=next;
-  },[order]);
+  },[cycle,focus,pausedRotation,highlighted,tasks.length,current?.id]);
   const reset=()=>highlight(null);
   function assignment(i) {
     const work=open.filter(t=>t.role===i);
@@ -635,27 +730,29 @@ export default function Home({ code, sourceCode }) {
     return {phase,id:item?.id,code:item?.project?.code||code,task:item,
       label:item ? item.row.name+" · "+item.stage:"摸鱼中"};
   }
-  const cards=items=>items.map(task=><ProjectCard key={task.id} task={task} current={current===task} highlight={highlight} reset={reset}/>);
   return (
-    <div id="officeHome" data-quiet={!display.length && !clients.length}>
+    <div id="officeHome" data-quiet={!tasks.length && !clients.length}>
       <div className="office-team">
-        <Secretary project={Office.projects[code]} client={client} rows={rows} spotlight={current || finished.find(item=>item.edition)} />
+        <Secretary project={Office.projects[code]} client={client} rows={rows} spotlight={current} />
         <section className="office-staff" aria-label={ui("专员工位")}>
           {roles.map(([, name], i) =>
             <Station key={name} index={i} client={client} task={assignment(i)}
               connected={!!connected && current.role === i} highlight={highlight} reset={reset}/>)}
         </section>
       </div>
-      <section ref={rail} className="office-projects task-rail" aria-label={ui("本月项目")}
+      <section className="office-projects task-rail" aria-label={ui("本月项目")}
         onPointerEnter={()=>pause(true)} onPointerLeave={()=>pause(false)}>
         <div className="projects-title"><h2>{ui("项目进度")}</h2><span>{open.length}</span>
           {waiting.length>0&&<button className="task-pending" onClick={()=>rotate(waiting)}>{ui("待确认")} {waiting.length}</button>}
-          {open.length>1&&<button className="task-next" aria-label={ui("下一项")} onClick={()=>rotate(tasks.filter(t=>t.status!=="done"))}><Icon name="back"/></button>}
+          {finished.length>0&&<button className="task-finished" onClick={()=>rotate(finished)}>{ui("最近完成")} {finished.length}</button>}
+          {tasks.length>1&&<div className="wheel-controls">
+            <button className="task-prev" aria-label={ui("上一项")} onClick={()=>rotate(tasks,-1)}><Icon name="back"/></button>
+            <button className="task-next" aria-label={ui("下一项")} onClick={()=>rotate(tasks)}><Icon name="back"/></button>
+          </div>}
         </div>
         <CompanySearch rows={rows}/>
-        {clients.length>0&&<SetupPicker clients={clients} client={client} select={select}/>}
-        {cards(open)}
-        {!!finished.length&&<div className="recent-finished"><h3>{ui("最近完成")} · {finished.length}</h3>{cards(finished)}</div>}
+        {clients.length>0&&<SetupPicker clients={clients} client={client} select={select} open={open}/>}
+        <TaskWheel tasks={tasks} current={current} select={expand}/>
       </section>
       {connected ? <AssignmentWire project={current} /> : <svg id="assignmentWire" aria-hidden="true" />}
     </div>

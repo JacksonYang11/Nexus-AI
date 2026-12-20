@@ -1,3 +1,4 @@
+import {ruleReminderAt} from "./officeTasks.js";
 import { sharedStore, tabStore } from "./dataStore.js";
 import { dataset } from "./localData.js";
 import { useSyncExternalStore } from "react";
@@ -35,7 +36,7 @@ export function setAccount(id) {
 
 // A task disappears when its gate is resolved. A later resubmission of the
 // same company's rules has its own timestamp and therefore its own read state.
-export function noticesFor(account, rows, projects, periods) {
+export function noticesFor(account, rows, projects, periods, now=Date.now()) {
   const items = [];
   const manager = account.id === "manager";
   for (const row of rows) {
@@ -53,6 +54,11 @@ export function noticesFor(account, rows, projects, periods) {
       add(draft.approvedAt ? "approved" : "review", draft.approvedAt || draft.submittedAt || draft.at, title,
         [draft.submittedBy, edition, draft.effectiveDate, draft.changeReason || draft.source].filter(Boolean).join(" · "),
         "rules", undefined, target);
+    }
+    // Other pending states already have a recipient notice. Only an unsubmitted
+    // whole-version check needs a new one as its card leaves the office.
+    if (account.id==="sales" && now>=ruleReminderAt(draft)) {
+      add("check",draft.at,"薪资规则待确认",[edition,draft.source].filter(Boolean).join(" · "),"rules",undefined,{...target,draftAt:draft.at});
     }
     if (!manager && draft?.stage === "returned") {
       add("returned", draft.at, "薪资规则已退回",

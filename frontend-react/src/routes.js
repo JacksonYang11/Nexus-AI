@@ -11,6 +11,11 @@ export function parseRoute(hash, projects, profiles = []) {
   try {
     const [page, code, detail, docKey, extra] = hash.slice(1).split('/').map(decodeURIComponent)
     if (['home', 'board', 'clients', 'payroll', 'todos'].includes(page) && code === undefined) return { page }
+    if (page === 'materials' && detail === undefined) {
+      if (code === undefined) return { page }
+      if (Object.hasOwn(projects, code) || profiles.some(item => item.code === code)) return { page, code }
+      return fallback
+    }
     if (page === 'setup' && docKey === undefined && /^[01]$/.test(detail) &&
         ((code === 'new' && detail === '0') || (detail === '1' && Object.hasOwn(projects, code)) || profiles.some(item => item.code === code)))
       return { page, code, role: Number(detail) }

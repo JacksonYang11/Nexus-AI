@@ -123,7 +123,11 @@ export function storeSetup(code, details) {
   const previous = readObject(setupKey(code));
   if (details.version != null && details.version !== (previous?.revision || 0))
     throw new Error("公司资料已在另一页面更新，请刷新后重新核对");
-  if (currentDraft(code, ruleVersions(code, false).length, previous?.revision)?.stage === "review")
+  const version=ruleVersions(code,false).length;
+  const existing=currentDraft(code,version,previous?.revision);
+  if(details.expectedVersion!=null && (version!==details.expectedVersion || existing?.at!==details.expectedDraftAt))
+    throw new Error("规则已更新，请重新打开该公司核对。");
+  if (existing?.stage === "review")
     throw new Error("规则审核中，请等待审核经理处理");
   const count = Number(details.count);
   if (!Number.isSafeInteger(count) || count < 1) throw new Error("请填写有效的员工人数");
@@ -179,6 +183,7 @@ export function isCurrentRuleNotice(code, focus) {
   const revision = sample ? undefined : readObject(setupKey(code))?.revision;
   const draft = currentDraft(code, versions.length, revision);
   return !!draft && !isInactive(code) && draft.stage === focus.stage &&
+    (focus.draftAt == null || draft.at === focus.draftAt) &&
     draft.submittedAt === focus.submittedAt && draft.version === focus.baseVersion;
 }
 
@@ -355,6 +360,10 @@ export function removeProfile(code) {
   } catch { throw new Error("无法删除客户，请检查浏览器存储权限"); }
   try {
     tabStore.removeItem("nexus:setup:draft:" + code);
+    for(let i=tabStore.length-1;i>=0;i--) {
+      const id=tabStore.key(i);
+      if(id?.startsWith("nexus:conversation:v1:rules:") && id.split(":")[5]===code) tabStore.removeItem(id);
+    }
     for (const suffix of ["", ":clients", ":payroll"]) {
       const id = "nexus:workbench:view" + suffix;
       const view = JSON.parse(tabStore.getItem(id));

@@ -82,7 +82,7 @@ function maskTrails(profile, rain, actor) {
 }
 
 // Keep the zoomed portrait independent of the underlying workstation's state.
-export function followConversation(profile, log, actor) {
+export function portraitTrails(profile, actor) {
   const rain = document.createElement("i");
   rain.className = "chat-digits";
   rain.setAttribute("aria-hidden","true");
@@ -98,6 +98,12 @@ export function followConversation(profile, log, actor) {
   profile.append(rain);
   if (!actor) return () => rain.remove();
   const stopMask=maskTrails(profile,rain,actor);
+  return () => { stopMask(); rain.remove(); };
+}
+
+export function followConversation(profile, log, actor) {
+  const removeTrails=portraitTrails(profile,actor);
+  if (!actor) return removeTrails;
   const greetingEnd = performance.now()+1800;
   actor.waveAge=0;
   actor.chatPose="talk";
@@ -123,10 +129,9 @@ export function followConversation(profile, log, actor) {
   observer.observe(log,{childList:true,subtree:true,characterData:true});
   update();
   return () => {
-    stopMask();
+    removeTrails();
     observer.disconnect();
     clearTimeout(timer);
     delete actor.chatPose;
-    rain.remove();
   };
 }

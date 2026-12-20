@@ -18,6 +18,10 @@ export function changeIntent(input) {
 }
 
 function dateIn(text, year) {
+  // A month-only answer to the agent's follow-up starts on its first day.
+  const month=text.match(/^(?:(\d{4})年)?(\d{1,2})月(?:份)?[。！!]?$/);
+  if(month && +month[2]>=1 && +month[2]<=12)
+    return (month[1] || year)+"-"+month[2].padStart(2,"0")+"-01";
   const dates = [...text.matchAll(/(?<!\d)(?:(\d{4})[年./-])?(\d{1,2})[月./-](\d{1,2})(?:日|号|(?![\d元]))/g)];
   const values = dates.map(([, y, m, d]) => [y || year, m.padStart(2,"0"), d.padStart(2,"0")].join("-"));
   if (new Set(values).size !== 1) return "";
