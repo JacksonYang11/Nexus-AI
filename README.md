@@ -87,6 +87,7 @@ React 版首次打开显示 32 家客户。其中 A、B、C 公司提供 2026 �
 Nexus-AI/
 ├── AGENTS.md                # 代码、界面与 Git 提交规范
 ├── README.md                # 项目说明
+├── .security/               # 项目扫描超时配置
 ├── .agents/skills/normalize-payroll-rules/  # 项目级算薪规则整理技能
 │   ├── SKILL.md             # 多格式资料提取及归档流程
 │   ├── agents/              # 技能展示信息
@@ -97,7 +98,7 @@ Nexus-AI/
 │   ├── 系统与Agent架构设计.md  # 系统及数字员工协作设计
 │   ├── 企业薪酬规则通用模板.md、payroll-rules.template.json  # 规则整理模板
 │   └── 黑客松选题.md        # 项目选题资料链接
-├── backend/                 # 后端服务目录（占位，待开发）
+├── backend/                 # 可独立运行的算薪服务、会话接口与测试
 ├── frontend-react/          # 独立 React + Vite 单页面应用
 │   ├── README.md            # 启动、深链接、构建与验收说明
 │   ├── index.html           # 单页面入口与描字矢量模板
