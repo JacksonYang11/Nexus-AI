@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Docs, IntakeData } from "../runtime.js";
 import { month } from "../boardState.js";
@@ -30,6 +31,7 @@ export default function RuleChange(props) {
 }
 
 function ChangeInput({row, initial, onPrepare}) {
+  const ui = useText();
   const latest = row.versions.at(-1);
   const base = latest?.summary || (latest && Docs.list(row.code).length ?
     Docs.data(row.code, "rules").rows.map(r => r.join("　")).join("\n") : "");
@@ -102,60 +104,60 @@ function ChangeInput({row, initial, onPrepare}) {
   }
   return <div className="rc-change">
     <div className="co-line">
-      <nav className="co-tabs" aria-label="规则来源">
-        <button aria-pressed={!file} disabled={loading} onClick={() => {choose("spoken"); reset();}}>口头说明</button>
-        <button aria-pressed={file} disabled={loading} onClick={() => {choose("file"); reset();}}>导入规则文件</button>
+      <nav className="co-tabs" aria-label={ui("规则来源")}>
+        <button aria-pressed={!file} disabled={loading} onClick={() => {choose("spoken"); reset();}}>{ui("口头说明")}</button>
+        <button aria-pressed={file} disabled={loading} onClick={() => {choose("file"); reset();}}>{ui("导入规则文件")}</button>
       </nav>
-      <span className="co-meta">{row.name}{version && " · 基于 " + version}</span>
+      <span className="co-meta">{ui(row.name)}{ui(version && " · 基于 " + version)}</span>
     </div>
     {!file ? <>
-      <textarea aria-label="口头说明" value={message} maxLength={3000}
-        placeholder={row.code === "A" ? sample : "告诉小规要变更的条款、新标准、适用人员和生效日。"}
+      <textarea aria-label={ui("口头说明")} value={message} maxLength={3000}
+        placeholder={ui(row.code === "A" ? sample : "告诉小规要变更的条款、新标准、适用人员和生效日。")}
         onChange={e => {say(e.target.value);reset();}}/>
-      {!message && row.code === "A" && <button className="co-link" onClick={() => {say(sample);reset();}}>填入夜餐补助调整建议 <Icon name="arrow"/></button>}
+      {!message && row.code === "A" && <button className="co-link" onClick={() => {say(sample);reset();}}>{ui("填入夜餐补助调整建议")} <Icon name="arrow"/></button>}
     </> : <>
       <input hidden type="file" ref={picker} accept=".docx,.txt,.md,.csv,.tsv,.xlsx,.xls"
         onChange={e => {read(e.target.files[0]);e.target.value="";}}/>
-      {loading ? <div className="co-scanning" role="status">小文正在提取条款与出处…</div> :
-        doc ? <div className="co-line"><details><summary>{doc.name} · {doc.rows.length} 行原文</summary>
-          <ol>{doc.rows.map((entry,i) => <li key={i}><small>{entry.place}</small>{entry.text}</li>)}</ol>
-        </details><button className="co-link" onClick={() => picker.current.click()}>重新选择</button></div> :
+      {loading ? <div className="co-scanning" role="status">{ui("小文正在提取条款与出处…")}</div> :
+        doc ? <div className="co-line"><details><summary>{ui(doc.name)} · {doc.rows.length} {ui("行原文")}</summary>
+          <ol>{doc.rows.map((entry,i) => <li key={i}><small>{entry.place}</small>{ui(entry.text)}</li>)}</ol>
+        </details><button className="co-link" onClick={() => picker.current.click()}>{ui("重新选择")}</button></div> :
         <button className="co-drop" data-active={dragging} onClick={() => picker.current.click()}
           onDragOver={e => {e.preventDefault();drag(true);}} onDragLeave={() => drag(false)}
           onDrop={e => {e.preventDefault();drag(false);read(e.dataTransfer.files[0]);}}>
-          <Icon name="folder"/><b>拖入制度、通知或标准表</b><span>DOCX · TXT · MD · CSV · TSV · XLSX · XLS　/　5 MB 以内</span>
+          <Icon name="folder"/><b>{ui("拖入制度、通知或标准表")}</b><span>{ui("DOCX · TXT · MD · CSV · TSV · XLSX · XLS　/　5 MB 以内")}</span>
         </button>}
     </>}
-    {error && <p role="alert">{error}</p>}
-    {wrongCompany ? <p role="alert">原文中的公司与{row.name}不一致，请切换公司或核实来源。</p> : input && <>
-      <p role="status" className="rc-prompt">小规　{missing.length ? "请确认" + missing.join("、") + "。" :
+    {error && <p role="alert">{ui(error)}</p>}
+    {wrongCompany ? <p role="alert">{ui("原文中的公司与")}{ui(row.name)}{ui("不一致，请切换公司或核实来源。")}</p> : input && <>
+      <p role="status" className="rc-prompt">{ui("小规")}　{ui(missing.length ? "请确认" + missing.join("、") + "。" :
         kind === "full" ? (base ? "新版将替换整套规则，请确认旧版未保留的条款是否停用。" : "请核对第一版条款，确认后可生成草稿。") :
-        "本次只改一条，其余 " + (lines.length - (original ? 1 : 0)) + " 条沿用 " + version + "。"}</p>
+        "本次只改一条，其余 " + (lines.length - (original ? 1 : 0)) + " 条沿用 " + version + "。")}</p>
       {base && <div className="co-actions">
         {["part","full"].map((item,i) => <button key={item} className="co-btn" aria-pressed={kind === item}
-          onClick={() => patch({kind:item,revised:undefined})}>{["局部调整","整套替换"][i]}</button>)}
+          onClick={() => patch({kind:item,revised:undefined})}>{ui(["局部调整","整套替换"][i])}</button>)}
       </div>}
-      {kind === "part" && <label>原条款<select aria-label="选择原条款" value={index}
+      {kind === "part" && <label>{ui("原条款")}<select aria-label={ui("选择原条款")} value={index}
         onChange={e => patch({index:Number(e.target.value),revised:undefined})}>
-        <option value="-1" disabled>请选择要改的条款</option>
+        <option value="-1" disabled>{ui("请选择要改的条款")}</option>
         {lines.map((line,i) => <option key={i} value={i}>{line}</option>)}
-        <option value={lines.length}>新增一条</option>
+        <option value={lines.length}>{ui("新增一条")}</option>
       </select></label>}
       <div className="rc-fields">
-        {night && <label>每班标准（元）<input inputMode="decimal" value={rate} placeholder="请输入新单价"
+        {night && <label>{ui("每班标准（元）")}<input inputMode="decimal" value={rate} placeholder={ui("请输入新单价")}
           onChange={e => patch({rate:e.target.value,revised:undefined})}/></label>}
-        <label>生效日期<input type="date" min="1900-01-01" max="9999-12-31" value={effectiveDate}
+        <label>{ui("生效日期")}<input type="date" min="1900-01-01" max="9999-12-31" value={effectiveDate}
           onChange={e => patch({effectiveDate:e.target.value})}/></label>
-        <label>适用人员<input placeholder="请确认适用人员" value={scope} maxLength={240}
+        <label>{ui("适用人员")}<input placeholder={ui("请确认适用人员")} value={scope} maxLength={240}
           onChange={e => patch({scope:e.target.value})}/></label>
       </div>
-      {kind === "part" && index >= 0 && formula && <p className="rc-result">调整后　{formula}</p>}
+      {kind === "part" && index >= 0 && formula && <p className="rc-result">{ui("调整后")}　{formula}</p>}
       {((kind === "part" && index >= 0 && !formula && (!night || rate)) || kind === "full") &&
-        <label>{kind === "full" ? "新版全文" : "新条款"}<textarea value={revised} maxLength={30000}
-          placeholder="请根据来源填写完整的新条款" onChange={e => patch({revised:e.target.value})}/></label>}
+        <label>{ui(kind === "full" ? "新版全文" : "新条款")}<textarea value={revised} maxLength={30000}
+          placeholder={ui("请根据来源填写完整的新条款")} onChange={e => patch({revised:e.target.value})}/></label>}
       <div className="co-line">
-        <span className="co-meta">{summary === base && base ? "与原版相同，请核实调整内容。" : night ? "请核对每班补助金额和适用人员。" : "请按原文核对条款和适用范围。"}</span>
-        <button className="co-btn primary" disabled={!!missing.length || !changed} onClick={prepare}>生成规则草稿</button>
+        <span className="co-meta">{ui(summary === base && base ? "与原版相同，请核实调整内容。" : night ? "请核对每班补助金额和适用人员。" : "请按原文核对条款和适用范围。")}</span>
+        <button className="co-btn primary" disabled={!!missing.length || !changed} onClick={prepare}>{ui("生成规则草稿")}</button>
       </div>
     </>}
   </div>;

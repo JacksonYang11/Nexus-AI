@@ -1,8 +1,10 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import "../styles/prompt-bar.css";
 
 export default function PromptBar({items = [], onPick}) {
+  const ui = useText();
   const track = useRef(null);
   const [edges, setEdges] = useState("");
   const key = items.map(item => item.label || item.text).join("\n");
@@ -42,20 +44,20 @@ export default function PromptBar({items = [], onPick}) {
   const arrow = side => {
     const back = side === "start";
     return <button type="button" className="prompt-scroll" data-side={side}
-      aria-label={back ? "上一组建议" : "下一组建议"} disabled={!edges.includes(side)}
+      aria-label={ui(back ? "上一组建议" : "下一组建议")} disabled={!edges.includes(side)}
       onClick={() => page(back)}>
       <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round"
         strokeLinejoin="round" strokeWidth="1.5"><path d={back ? "M10 4 6 8l4 4" : "M6 4l4 4-4 4"}/></svg>
     </button>;
   };
-  return <div className="prompt-bar" role="group" aria-label="对话建议" data-edges={edges}
+  return <div className="prompt-bar" role="group" aria-label={ui("对话建议")} data-edges={edges}
     onClick={e => e.stopPropagation()}>
     {arrow("start")}
     <div className="prompt-track" ref={track}>
       {items.map(({label, text, icon}) =>
-        <button type="button" className="prompt-chip" key={text} title={text}
+        <button type="button" className="prompt-chip" key={text} title={ui(text)}
           onClick={() => onPick(text)}>
-          <Icon name={icon || "chat"}/><span>{label || text}</span>
+          <Icon name={icon || "chat"}/><span>{ui(label || text)}</span>
         </button>)}
     </div>
     {arrow("end")}

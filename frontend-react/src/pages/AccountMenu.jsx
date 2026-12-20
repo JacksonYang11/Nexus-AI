@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { preferences, storePreferences, verifyDemoCode, hasDemoCode, changeDemoCode, accounts, noticesFor, setAccount, useAccount, useSignedOut } from "../accounts.js";
+import { verifyDemoCode, hasDemoCode, changeDemoCode, accounts, noticesFor, setAccount, useAccount, useSignedOut } from "../accounts.js";
 import { readA } from "../aPayroll.js";
 import { useBoard } from "../board.js";
 import { Office } from "../runtime.js";
+import { Appearance, usePreferences, useText } from "./Appearance.jsx";
 import Icon from "../Icon.jsx";
 import "../styles/account-menu.css";
 
@@ -17,9 +18,10 @@ function readIds(id) {
 }
 
 function Identity({ account }) {
+  const ui = useText();
   return <>
-    <span className="am-avatar" data-id={account.id}>{account.name[0]}</span>
-    <span className="am-id">{account.name}<small>{account.role}</small></span>
+    <span className="am-avatar" data-id={account.id}>{ui(account.name)[0]}</span>
+    <span className="am-id">{ui(account.name)}<small>{ui(account.role)}</small></span>
   </>;
 }
 
@@ -31,13 +33,15 @@ function Bell() {
 }
 
 function DemoInput({ label, name }) {
-  return <label>{label}
+  const ui = useText();
+  return <label>{ui(label)}
     <input type="password" inputMode="numeric" autoComplete="new-password" name={name}
-      minLength={4} maxLength={6} placeholder="4 至 6 位数字" required/>
+      minLength={4} maxLength={6} placeholder={ui("4 至 6 位数字")} required/>
   </label>;
 }
 
 function CodeForm({account, complete}) {
+  const ui = useText();
   const [error, setError] = useState("");
   const [status, report] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,43 +71,46 @@ function CodeForm({account, complete}) {
   }
   return <form className="am-form" onSubmit={submit}>
     {complete && <div className="am-owner"><Identity account={account}/></div>}
-    <p>口令仅在此浏览器生效，请勿使用真实密码。</p>
+    <p>{ui("口令仅在此浏览器生效，请勿使用真实密码。")}</p>
     {(enabled || complete) && <DemoInput label={complete ? "口令" : "当前口令"} name="previous"/>}
     {!complete && <>
       <DemoInput label="新口令" name="pin"/>
       <DemoInput label="确认口令" name="repeat"/>
     </>}
-    {error && <p role="alert">{error}</p>}
-    {status && <p role="status">{status}</p>}
+    {error && <p role="alert">{ui(error)}</p>}
+    {status && <p role="status">{ui(status)}</p>}
     <div className="am-actions">
-      {enabled && !complete && <button type="submit" formNoValidate value="remove" disabled={busy}>移除口令</button>}
-      <button type="submit" className="am-primary" disabled={busy}>{complete ? "登录" : "保存口令"}</button>
+      {enabled && !complete && <button type="submit" formNoValidate value="remove" disabled={busy}>{ui("移除口令")}</button>}
+      <button type="submit" className="am-primary" disabled={busy}>{ui(complete ? "登录" : "保存口令")}</button>
     </div>
   </form>;
 }
 
 function Settings({account, prefs, change}) {
+  const ui = useText();
   const [password, showPassword] = useState(false);
   if (password) return <>
-    <button className="am-return" onClick={() => showPassword(false)}><Icon name="back"/>账号资料</button>
+    <button className="am-return" onClick={() => showPassword(false)}><Icon name="back"/>{ui("账号资料")}</button>
     <CodeForm account={account}/>
   </>;
   return <>
-    <div className="am-owner"><Identity account={account}/><small>本机账号</small></div>
-    <button className="am-setting" onClick={() => showPassword(true)}>设置登录口令
-      <span>{hasDemoCode(account.id) ? "已设置口令" : "免口令登录"}</span><Icon name="arrow"/>
+    <div className="am-owner"><Identity account={account}/><small>{ui("本机账号")}</small></div>
+    <button className="am-setting" onClick={() => showPassword(true)}>{ui("设置登录口令")}
+      <span>{ui(hasDemoCode(account.id) ? "已设置口令" : "免口令登录")}</span><Icon name="arrow"/>
     </button>
-    <h3>通知偏好</h3>
-    <label className="am-setting">登录时自动打开未读通知
+    <Appearance/>
+    <h3>{ui("通知偏好")}</h3>
+    <label className="am-setting">{ui("登录时自动打开未读通知")}
       <input type="checkbox" role="switch" checked={prefs.autoOpen} onChange={e => change({autoOpen:e.target.checked})}/>
     </label>
-    <label className="am-setting">显示铃铛未读数
+    <label className="am-setting">{ui("显示铃铛未读数")}
       <input type="checkbox" role="switch" checked={prefs.badge} onChange={e => change({badge:e.target.checked})}/>
     </label>
   </>;
 }
 
 export default function AccountMenu({accountHost}) {
+  const ui = useText();
   const account = useAccount();
   const signedOut = useSignedOut();
   const { rows, setMonth } = useBoard();
@@ -115,9 +122,7 @@ export default function AccountMenu({accountHost}) {
   const notices = noticesFor(account, rows, Office.projects, periods);
   const count = notices.filter(item => !read.has(item.id)).length;
   const [challenge, setChallenge] = useState(null);
-  const [config, setConfig] = useState(() => Object.fromEntries(accounts.map(a => [a.id,preferences(a.id)])));
-  const [warning, setWarning] = useState("");
-  const prefs = config[account.id];
+  const {config,prefs,change,failed} = usePreferences();
   const pane = challenge ? "verify" : signedOut ? "login" : menu;
   const title = { verify:"验证口令", settings:"设置", login:"选择账号登录", accounts:"切换账号", notices:"审核通知" }[pane];
 
@@ -145,13 +150,6 @@ export default function AccountMenu({accountHost}) {
     if (challenge) setChallenge(null);
     else if (!signedOut) setMenu(null);
   }
-  function change(patch) {
-    const next = {...prefs,...patch};
-    setWarning("");
-    try { storePreferences(account.id, next); }
-    catch { setWarning("浏览器未允许保存偏好，本次设置仅在页面内生效。"); }
-    setConfig(prev => ({...prev,[account.id]:next}));
-  }
   function login(id) {
     const next = setAccount(id);
     const unread = noticesFor(next,rows,Office.projects,periods).some(item => !seen[id].has(item.id));
@@ -173,7 +171,7 @@ export default function AccountMenu({accountHost}) {
   }
 
   const trigger = <button className="am-account" type="button" aria-haspopup="dialog"
-      aria-label={account.name + "，" + account.role + "，切换账号"} aria-expanded={pane === "accounts"}
+      aria-label={ui(account.name + "，" + account.role + "，切换账号")} aria-expanded={pane === "accounts"}
       onClick={() => setMenu("accounts")}>
       <Identity account={account}/>
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -181,7 +179,7 @@ export default function AccountMenu({accountHost}) {
     </button>;
 
   return <div className="am-tools">
-    <button className="am-bell" type="button" aria-label={"审核通知，" + count + " 条未读"}
+    <button className="am-bell" type="button" aria-label={ui("审核通知，" + count + " 条未读")}
       aria-haspopup="dialog" aria-expanded={pane === "notices"} onClick={() => setMenu("notices")}>
       <Bell/>{prefs.badge && count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>
@@ -192,23 +190,23 @@ export default function AccountMenu({accountHost}) {
       <div className="am-inner">
         {signedOut && <img src="./Nexus-AI-nav.svg" width="142" alt="Nexus-AI"/>}
         <div className="am-heading">
-          <h2 id="am-title">{title}</h2>
-          {pane === "notices" && count > 0 && <button className="am-all" type="button" onClick={() => mark(notices)}>全部已读</button>}
-          {(!signedOut || challenge) && <button className="am-close" type="button" aria-label="关闭" onClick={dismiss}><Icon name="close"/></button>}
+          <h2 id="am-title">{ui(title)}</h2>
+          {pane === "notices" && count > 0 && <button className="am-all" type="button" onClick={() => mark(notices)}>{ui("全部已读")}</button>}
+          {(!signedOut || challenge) && <button className="am-close" type="button" aria-label={ui("关闭")} onClick={dismiss}><Icon name="close"/></button>}
         </div>
         {challenge ? <CodeForm account={challenge} complete={login}/> :
         pane === "settings" ? <>
           <Settings account={account} prefs={prefs} change={change}/>
-          {warning && <p role="alert">{warning}</p>}
+          {failed && <p role="alert">{ui("浏览器未允许保存偏好，本次设置仅在页面内生效。")}</p>}
         </> : pane === "notices" ? <>
-          <p className="am-context">{account.name} · {account.role}　{count} 条未读</p>
+          <p className="am-context">{ui(account.name)} · {ui(account.role)}　{count} {ui("条未读")}</p>
           <div className="am-notices">
-            {!notices.length && <p className="am-empty"><Bell/>暂无审核通知</p>}
+            {!notices.length && <p className="am-empty"><Bell/>{ui("暂无审核通知")}</p>}
             {notices.map(item => <button key={item.id} type="button" className="am-item"
               data-unread={!read.has(item.id)} onClick={() => visit(item)}>
-              <span>{item.company}</span>{item.at && <time>{timestamp.format(item.at)}</time>}
-              <strong>{item.title}</strong><Icon name="arrow"/>
-              {item.detail && <small>{item.detail}</small>}
+              <span>{ui(item.company)}</span>{item.at && <time>{timestamp.format(item.at)}</time>}
+              <strong>{ui(item.title)}</strong><Icon name="arrow"/>
+              {item.detail && <small>{ui(item.detail)}</small>}
             </button>)}
           </div>
         </> : pane && <>
@@ -218,8 +216,8 @@ export default function AccountMenu({accountHost}) {
             <Icon name={!signedOut && account.id === a.id ? "check" : "arrow"}/>
           </button>)}
           {!signedOut && <div className="am-actions">
-            <button type="button" onClick={() => setMenu("settings")}>设置</button>
-            <button type="button" onClick={() => { setMenu(null); setAccount("out"); }}>退出登录</button>
+            <button type="button" onClick={() => setMenu("settings")}>{ui("设置")}</button>
+            <button type="button" onClick={() => { setMenu(null); setAccount("out"); }}>{ui("退出登录")}</button>
           </div>}
         </>}
       </div>

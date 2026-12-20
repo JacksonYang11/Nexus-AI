@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import Icon from "../Icon.jsx";
 import { useAccount } from "../accounts.js";
 import { tasksFor } from "../insights.js";
@@ -8,6 +9,7 @@ import "../styles/decisions.css";
 // are read from the same source rows the specialists have flagged.
 function describe(row) {
   const { code, gate, count } = row;
+  if (row.first) return [row.issue || row.status, count + " 人", row.first.assignee === "manager" ? "审核结果" : "核对资料"];
   if (row.batchGate) return [row.batchGate.title, row.batchGate.kind==="onsite" ? "7 人" : count+" 人",row.batchGate.kind==="rule" ? "核对规则" : "补交考勤"];
   if (gate === "input") return ["核对月度资料识别结果", count + " 人", "核对资料"];
   if (gate === "review") return ["复核本期结果并确认归档", count + " 人", "复核结果"];
@@ -34,16 +36,17 @@ function describe(row) {
 }
 
 export default function Decisions({ rows, month }) {
+  const ui = useText();
   const account = useAccount();
   const pending = rows.flatMap(row => tasksFor(row, account)).filter(task => task.decision);
   if (!pending.length) return null;
-  return <section className="wb-decisions glass" aria-label={month + " 需要我决策"}>
+  return <section className="wb-decisions glass" aria-label={ui(month + " 需要我决策")}>
     <div className="wd-head">
-      <h2>需要我决策 <span>{pending.length}</span></h2>
-      <button onClick={() => Office.todos()}>查看全部 <Icon name="arrow"/></button>
+      <h2>{ui("需要我决策")} <span>{pending.length}</span></h2>
+      <button onClick={() => Office.todos()}>{ui("查看全部")} <Icon name="arrow"/></button>
     </div>
     <div className="wd-labels" aria-hidden="true">
-      <span>客户公司</span><span>经办人</span><span>待确认事项</span><span>涉及范围</span>
+      <span>{ui("客户公司")}</span><span>{ui("经办人")}</span><span>{ui("待确认事项")}</span><span>{ui("涉及范围")}</span>
     </div>
     {pending.slice(0,3).map(task => {
       const { row, section, owner } = task;
@@ -51,11 +54,11 @@ export default function Decisions({ rows, month }) {
         ? [task.issue, row.count ? row.count + " 人" : "—", task.action] : describe(row);
       return <button key={row.code + section} className="wb-decision" data-code={row.code}
         onClick={() => Office.company(row.code, section)}>
-        <strong title={row.name}>{row.name}</strong>
-        <span className="wd-owner">{owner}</span>
+        <strong title={ui(row.name)}>{ui(row.name)}</strong>
+        <span className="wd-owner">{ui(owner)}</span>
         <span className="wd-matter">{matter}</span>
         <span className="wd-scope" data-issue={section === "payroll" && !row.gate}>{scope}</span>
-        <span className="wd-action">{action}<Icon name="arrow"/></span>
+        <span className="wd-action">{ui(action)}<Icon name="arrow"/></span>
       </button>;
     })}
   </section>;

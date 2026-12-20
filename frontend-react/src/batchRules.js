@@ -56,7 +56,7 @@ export function resolveGate(row, evidence, reason) {
 // The original rule editor can also be opened from a manager notification.
 export function recordReview(draft, validation = false) {
   const p = Office.projects.C;
-  if (!p.groupId || !p.awaitingInput || draft.source !== batchSource) return;
+  if (!p.awaitingInput || draft.source !== batchSource) return;
   if (draft.stage === "returned")
     ProjectFlow.recordGate("C", "退回规则", "刘总已退回修订。请核实后重新提交。" + draft.reason);
   else if (validation)
@@ -70,7 +70,7 @@ export function recordReview(draft, validation = false) {
 
 export function recordPublished(version) {
   const p = Office.projects.C;
-  if (!p.groupId || !p.awaitingInput || !validSickRule(version) || version.version !== ruleVersions("C",true).length) return;
+  if (!p.awaitingInput || !validSickRule(version) || version.version !== ruleVersions("C",true).length) return;
   ProjectFlow.recordGate("C", "发布 V" + version.version, "V" + version.version +
     " 已对 8 月生效，小审已重新核对适用范围。请确认识别结果，图 6 姓名与缺勤记录仍将分别核对。", {batchRuleVersion:version.version});
 }

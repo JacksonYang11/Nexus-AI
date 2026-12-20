@@ -16,10 +16,10 @@ const prompts = (role,opts={}) => deskPrompts({role,row,run,project,sales:true,s
 
 test("desk suggestions submit real monthly requests and respect revisions and roles",() => {
   const edits = opts => prompts(0,opts).map(text => aRequest(text)).filter(Boolean);
-  assert.deepEqual(edits().map(x => [x.id,x.field,x.value]),[["A-002","nights",5],["A-011","meal",80]]);
-  for (const opts of [{sales:false},{project:{...project,active:true}},{run:{...run,archived:true}},{run:null}])
+  assert.deepEqual(edits().map(x => [x.id,x.field,x.value]),[["A-002","nights",6],["A-011","meal",80]]);
+  for (const opts of [{sales:false},{project:{...project,takenBy:"manager"}},{project:{...project,active:true}},{run:{...run,archived:true}},{run:null}])
     assert.equal(edits(opts).length,0);
-  const updated = {...run,employees:run.employees.map(e => ({...e,nights:5})),meal:80};
+  const updated = {...run,employees:run.employees.map(e => ({...e,nights:6})),meal:80};
   assert.equal(edits({run:updated}).length,0);
   const pending = prompts(3,{project:{...project,started:true,waiting:true}});
   assert.ok(pending.some(text => aRequest(text)?.field === "meal"));

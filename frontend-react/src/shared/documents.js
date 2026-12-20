@@ -133,6 +133,8 @@ export const Docs =  (() => {
   }
   function pending(code) {
     const project=Office?.projects?.[code];
+    if(code==="B" && project?.awaitingInput && !project.onsiteSupplied) return "onsite";
+    if(code==="C" && project?.awaitingInput && !project.batchRuleVersion) return "sick";
     if(!project?.waiting) return null;
     return Object.keys(findings).find(key=>findings[key].code===code && !project.decisions?.[key]);
   }
@@ -173,6 +175,10 @@ export const Docs =  (() => {
       ...d, summary:"V"+project.batchRuleVersion+" · 8 月已生效",
       note:"第 2 条已按客户回函修订，按病假天数扣减。",
       rows:d.rows.map(r=>r[1]==="病假扣款"?["第 2 条",r[1],"病假天数 × 日工资 × 20%。"]:r),
+    };
+    if (id==="B/onsite" && project?.awaitingInput && !project.onsiteSupplied) return {
+      ...d, summary:"7 人 · 考勤待补", note:"月薪标准已匹配。请补齐 7 人的驻场考勤，并核实当月延付后再计算。",
+      rows:d.rows.map(r=>r.map((v,i)=>i===5?"缺出勤记录":v)),
     };
     if (project?.onsiteSupplied) {
       if (id==="B/onsite") return {...d, summary:"7 人 · 已补齐考勤 ¥37,465",note:"补交的 7 人考勤均为满月出勤，本月延付 0 元。",
@@ -236,7 +242,7 @@ export const Docs =  (() => {
       const resolved=!!Office?.projects?.[d.code]?.decisions?.[issue];
       if(!resolved && pending(d.code)!==issue) return;
       marks.push({issue,index,columns,label,description,resolved,
-        status:resolved ? findings[issue].resolved : "待判断"});
+        status:resolved ? (issue==="onsite" && Office.projects.B.onsiteSupplied ? "考勤已补齐" : findings[issue].resolved) : "待判断"});
     };
     d.rows.forEach((r,i)=>{
       const id=d.code+"/"+d.key;
@@ -246,7 +252,8 @@ export const Docs =  (() => {
           "用餐 · G13 ¥"+decimal.format(r[column])+"　同人 G12 ¥"+decimal.format(A.meals.find(m=>m[0]===12)[6]));
       }
       if(id==="B/onsite") {
-        addMark("onsite",i,[4,5],"暂计",
+        const missing=Office?.projects?.B?.awaitingInput && !Office.projects.B.onsiteSupplied;
+        addMark("onsite",i,missing?[5]:[4,5],missing?"":"暂计",
           "驻场月工资基础 · F"+r[0]+" ¥"+decimal.format(r[3])+" · G"+r[0]+" 延付 0 元"+(Office?.projects?.B?.onsiteSupplied ? "（已补齐考勤）" : Office?.projects?.B?.decisions?.onsite ? "（暂计）" : "，满月待核"));
       }
       if(d.code==="B" && ["attendance","salary","review"].includes(d.key)) {
@@ -257,6 +264,9 @@ export const Docs =  (() => {
             "领航 CG"+ref[0]+" ¥"+decimal.format(ref[16])+"　费用表 Y"+ref[17]+" 空白");
         }
       }
+      if(id==="C/rules" && r[1]==="病假扣款" && pending("C")==="sick")
+        marks.push({issue:"sick",index:i,columns:[2],label:"",resolved:false,status:"待核对",
+          description:"第 2 条 · 病假扣款引用了事假天数，核对回函并发布后再算薪。"});
       if(id==="C/attendance" && r[0]===6 && r[2]===6)
         addMark("unassigned",i,[1],"","原图 6 · 序号 6 · 姓名无法辨认，未并入名册");
       if(id==="C/missing")
@@ -351,7 +361,7 @@ export const Docs =  (() => {
     panel.innerHTML=`
       <div class="pd-bar">
         <select aria-label="切换文档" class="pd-file">${list(code).map(v=>`<option value="${v.key}">${v.title}</option>`).join("")}</select>
-        ${d.filters?`<select aria-label="筛选行" class="pd-filter"><option value="">全部行</option>${Object.keys(d.filters).map(k=>`<option>${k}</option>`).join("")}</select>`:""}
+        ${d.filters?`<select aria-label="筛选行" class="pd-filter"><option value="">全部行</option>${Object.keys(d.filters).map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join("")}</select>`:""}
         <button class="pd-basis" type="button" title="查看文件与核算依据" aria-label="依据">${icon("list")}<span>依据</span></button>
         <button class="pd-export" type="button" title="导出筛选后的全部行" aria-label="导出 CSV">${icon("download")}<span>导出 CSV</span></button>
       </div>
@@ -508,12 +518,12 @@ export const Docs =  (() => {
       e.preventDefault();
       showCell(e.target);
     };
+    const shifts = new Map([["日","day"],["夜","night"],["休","rest"],["年","leave"],["AL","leave"]]);
     function cell(v,j,r,i){
       const amount=typeof v==="number" && d.amount?.includes(j);
       const mark=marked(i,j) && byRow.get(i);
       const classes=[];
-      if(v==="夜") classes.push("pd-night");
-      if(v==="年"||v==="AL") classes.push("pd-leave");
+      const shift = j>=d.dayAt && shifts.get(v);
       if(v===null) classes.push("pd-null");
       if(mark) classes.push(mark.resolved?"pd-decided":"pd-issue");
       if(i===state.selected?.index && j===state.selected.column) classes.push("pd-selected");
@@ -526,7 +536,8 @@ export const Docs =  (() => {
         const info=cellInfo(d,r,j);
         attrs=` data-amount role="button" tabindex="0" title="${esc(info.coordinate+" · "+info.field)}" aria-label="${esc(r[1]+" "+info.field+" "+display+" 元，查看依据")}"`;
       }
-      return `<td class="${classes.join(" ")}"${attrs}>${display}${badge}</td>`;
+      const content=shift && !mark ? `<span class="pd-shift" data-shift="${shift}">${display}</span>` : display;
+      return `<td class="${classes.join(" ")}"${attrs}>${content}${badge}</td>`;
     }
     function render(move=false){
       const filtered=rows();
@@ -546,7 +557,8 @@ export const Docs =  (() => {
       prev.disabled=!state.page;
       next.disabled=state.page+1>=pages;
       box.style.fontSize=state.scale*0.13+"px";
-      box.innerHTML=`<table class="${d.text?"pd-text":"pd-sheet"}"><caption>${code} 公司　${d.period?.replace("-",".") || "2026.08"}　/　${d.title}　·　${d.summary}</caption>
+      box.innerHTML=`<table class="${d.text?"pd-text":"pd-sheet"}"><caption>${code} 公司　${d.period?.replace("-",".") || "2026.08"}　/　${d.title}　·　${d.summary}${code==="A" && d.dayAt!=null ?
+         '<span class="pd-key"><span data-shift="day">日班</span><span data-shift="night">夜班</span><span data-shift="rest">休息</span><span data-shift="leave">年假</span></span>' : ""}</caption>
        <thead><tr>${d.columns.map((c,j)=>`<th scope="col" class="${j>=d.dayAt?"pd-day":""}">${esc(c)}</th>`).join("")}</tr></thead>
        <tbody>${visible.map(r=>{
          const i=rowNumber(r);

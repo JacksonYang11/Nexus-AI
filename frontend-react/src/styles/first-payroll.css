@@ -1,0 +1,44 @@
+.fp-path {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto;
+  align-items:center;padding-bottom:16px;border-bottom:1px solid var(--nx-line)
+}
+.fp-path .sd-path { display:block;min-width:0 }
+.fp-node {
+  display:flex;align-items:center;gap:8px;padding:7px 12px 7px 7px;border-radius:16px;
+  transition:opacity .2s
+}
+.fp-node img {
+  width:55px;height:55px;object-fit:cover;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 30%,#343a32,#131615);filter:brightness(1.8);mix-blend-mode:screen
+}
+.fp-node small { display:block;color:var(--nx-muted);font-size:12px;margin-top:4px }
+.fp-node[data-future=true] { opacity:.5 }
+.fp-node[aria-current] { color:var(--nx-lime);background:#c9d99610;box-shadow:inset 0 0 0 1px #c9d99630 }
+.fp-node[aria-current] img { box-shadow:0 0 0 1px #c9d99670,0 0 16px #c9d99623 }
+.fp-detail { display:grid;gap:8px;padding:16px 20px;background:#d7e9a107;border-radius:16px;line-height:1.6 }
+.fp-detail strong,.fp-sum { color:var(--nx-lime);font-weight:500 }
+.fp-sum { font-size:22px;letter-spacing:.02em }
+.fp-detail summary { color:var(--nx-lime);font-size:13px;cursor:pointer }
+.fp-table { overflow:auto;max-height:min(42vh,460px);border-radius:14px;background:#0d12122b }
+.fp-table table { width:100%;font-size:13px;text-align:left;white-space:nowrap;border-collapse:separate;border-spacing:0 }
+.fp-table :is(td,th) { padding:10px 12px;border-bottom:1px solid var(--nx-line);font-weight:400 }
+.fp-table th { position:sticky;top:0;z-index:1;color:var(--nx-muted);background:#262929;padding-block:14px }
+.fp-table tr[data-current] { cursor:pointer }
+.fp-table tr[data-current=true],.fp-table tr[data-current]:hover { background:#c9d99612;color:var(--nx-lime) }
+.fp-table tr[data-ok=true] td:first-child,.fp-table button { color:var(--nx-lime) }
+.fp-table input:not([type="checkbox"]) {
+  width:100%;min-width:6.2em;padding:7px 6px;color:inherit;font:inherit;
+  background:#ffffff08;border-radius:8px;border:1px solid transparent
+}
+.fp-table input:focus { outline:1px solid var(--nx-lime) }
+.fp-table input[aria-invalid=true] { background:#fb6c6111;color:var(--nx-red);border-color:#ff9e9477 }
+.fp-table small { display:block;padding-top:5px }
+.fp-table input[type=checkbox] { accent-color:var(--nx-lime);width:17px;height:17px;vertical-align:middle }
+.fp-table td:last-child:has(input[type=checkbox]),.fp-table th:last-child:has(input) { text-align:center }
+@media(max-width:760px) {
+  .fp-node { flex-direction:column;padding:5px;gap:4px;text-align:center;font-size:13px }
+  .fp-node img { width:38px;height:38px }
+  .fp-node small { font-size:10px }
+  .fp-table :is(th,td) { padding:7px }
+  .fp-detail { padding:13px }
+}

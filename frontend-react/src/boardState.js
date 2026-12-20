@@ -275,7 +275,7 @@ export function removeProfile(code) {
     for (const item of [setupKey(code), draftKey(code), rulesKey(code)]) localStorage.removeItem(item);
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const item = localStorage.key(i);
-      if (item?.startsWith(deliveryKey(code, ""))) localStorage.removeItem(item);
+      if (item?.startsWith(deliveryKey(code, "")) || item?.startsWith("nexus:first:v1:" + code + ":")) localStorage.removeItem(item);
     }
   } catch { throw new Error("无法删除客户，请检查浏览器存储权限"); }
   try {
@@ -421,8 +421,10 @@ export function validSickRule(version) {
     version.validation.checks.some(check => check.label.startsWith("病假扣款") && check.ok && check.actual === 60);
 }
 
+// The source checks depend on the company's current material and rule version.
+// groupId controls queue membership and playback speed only.
 export function batchGate({project:p, versions, ruleDraft:draft}) {
-  if (!p?.groupId || !p.awaitingInput) return null;
+  if (!p?.awaitingInput) return null;
   if (p.code === "B" && !p.onsiteSupplied) return {
     kind:"onsite", stage:"supply", owner:"sales", title:"7 人缺驻场考勤", action:"补交 7 人考勤",
     message:"小文已核对原表 252 人。另 7 人缺少驻场出勤记录，请补交考勤并核实本月延付。",
@@ -452,7 +454,7 @@ export function batchGate({project:p, versions, ruleDraft:draft}) {
 
 // Check current storage even when the action originated outside the board.
 export function gateForProject(p) {
-  if (!p?.groupId || !p.awaitingInput || p.code === "A") return null;
+  if (!p?.awaitingInput || !["B", "C"].includes(p.code)) return null;
   const versions = ruleVersions(p.code, true);
   return batchGate({project:p, versions, ruleDraft:currentDraft(p.code, versions.length)});
 }

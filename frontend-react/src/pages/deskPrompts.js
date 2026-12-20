@@ -4,7 +4,7 @@ import { readA } from "../aPayroll.js";
 // same intent, permission and monthly revision checks.
 export const materialsQuestion = "有哪些工作资料？";
 export const openRules = "规则变更与核对";
-export const nightEdit = {label:"A-002 夜班改为 5 班",icon:"calendar",text:"把 A-002 的夜班改成 5 班，原因：补录 1 班夜班"};
+export const nightEdit = {label:"A-002 夜班改为 6 班",icon:"calendar",text:"把 A-002 的夜班改成 6 班，原因：补录 2 班夜班"};
 export const mealEdit = {label:"G13 改为 80 元",icon:"compare",text:"把 G13 跨期餐费改成 80 元，原因：补录跨期餐费"};
 export const nightQuery = {label:"A-002 夜餐怎么算？",text:"A-002 的夜餐补助怎么算的？"};
 export const nightRule = {
@@ -19,7 +19,7 @@ export function canSuggestRule(row, sales) {
 export function deskPrompts({project:p, role, row, sales, run, sample}) {
   const items = [];
   const person = run?.employees.find(v => v.id === "A-002");
-  const editable = run && sales && !p.active && !p.archived && !run.archived && !run.blocker;
+  const editable = run && sales && !p.takenBy && !p.active && !p.archived && !run.archived && !run.blocker;
   const payroll = !p.started && !p.chooseProject && !run?.changes.length && !run?.blocker && sales;
   const month = Number(p.period.slice(-2)) + " 月";
   if (role === 0 && editable && person?.nights === 4) {

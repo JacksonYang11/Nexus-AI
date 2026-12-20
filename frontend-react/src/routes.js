@@ -17,7 +17,7 @@ export function parseRoute(hash, projects, profiles = []) {
     if (page === 'company' && docKey === undefined &&
         (Object.hasOwn(projects, code) || profiles.some(item => item.code === code))) {
       if (detail === undefined) return { page, code }
-      if (detail === 'rules' || (['payroll', 'people', 'templates', 'history'].includes(detail) && Object.hasOwn(projects, code)))
+      if (['rules', 'payroll', 'people', 'templates', 'history'].includes(detail))
         return { page, code, section: detail }
     }
     if (!Object.hasOwn(projects, code) || extra !== undefined) return fallback

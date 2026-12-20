@@ -58,6 +58,13 @@ export function noticesFor(account, rows, projects, periods) {
         "薪资规则已发布", [version.operator, "V" + version.version].filter(Boolean).join(" · "), "rules", undefined, {version:version.version});
     }
 
+    for (const job of row.firstNotices || []) {
+      const summary = job.month + " · " + job.count + " 人";
+      if (job.assignee === account.id)
+        add("monthly-" + job.stage, job.at, job.issue || job.status, summary, "payroll", job.month);
+      else if (!manager && job.archivedAt)
+        add("archived", job.archivedAt, "核算结果已归档", summary, "payroll", job.month);
+    }
     // Payroll work belongs to the actual saved batch, even when the dashboard
     // is currently showing a different month.
     const work = row.code === "A" && periods ? periods : [{project:projects[row.code]}];
@@ -70,7 +77,9 @@ export function noticesFor(account, rows, projects, periods) {
       if (manager && p.done && !p.archived) {
         add("archive", p.reviewSubmittedAt || p.journal?.findLast(event => event.type === "汇报")?.at,
           "核算结果待审核", summary, "payroll", period);
-      } else if (!manager) {
+      } else if (manager && p.takenBy && !p.done) {
+        add("takeover", p.journal?.at(-1)?.at, "已接管 · 待核对", summary, "payroll", period);
+      } else if (!manager && !p.takenBy) {
         if (p.archived) add("archived", p.archivedAt, "核算结果已归档", summary, "payroll", period);
         else if (row.batchGate) {
           if (row.batchGate.owner === account.id && draft?.stage !== "returned")
@@ -88,9 +97,14 @@ const prefKey = id => "nexus:preferences:v1:" + id;
 const pinKey = id => "nexus:demo-code:v1:" + id;
 
 export function preferences(id) {
-  const defaults = { autoOpen:true, badge:true };
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(prefKey(id))) }; }
-  catch { return defaults; }
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(prefKey(id))); }
+  catch { /* Private browsing or an invalid stored value. */ }
+  return {
+    autoOpen:saved?.autoOpen !== false, badge:saved?.badge !== false,
+    theme:["sage","cobalt"].includes(saved?.theme) ? saved.theme : "mist",
+    language:saved?.language === "en" ? "en" : "zh-CN",
+  };
 }
 export function storePreferences(id, prefs) {
   localStorage.setItem(prefKey(id), JSON.stringify(prefs));

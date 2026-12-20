@@ -1,4 +1,5 @@
-import { activeA, changeA } from "../aPayroll.js";
+import { activeA, requestCorrection } from "../aPayroll.js";
+import { getAccount } from "../accounts.js";
 import { byId, safe } from "./ui.js";
 import { Office } from "./office.js";
 import { IntakeData, attendanceCorrections } from "./intake-data.js";
@@ -922,11 +923,13 @@ export const Intake =  (() => {
         const edits = attendanceCorrections(s, run);
         if (!edits.length)
           return `<div class="intake-ready" role="status">${run.period} 第 ${run.batch} 批 · 本表夜班数与当前记录一致。</div>`;
+        if (getAccount().id !== "sales" || project.takenBy)
+          return '<div class="intake-ready" role="status">仅供预览。请由业务员在未接管时更正考勤。</div>';
         proposal = {period:run.period, expectedBatch:run.batch, edits};
         if (wizard.open) action("done").textContent = "仅带回预览";
-        const summary = edits.map(e=>e.id+" "+e.from+" → "+e.value+" 班").join("　");
+        const summary = edits.length > 2 ? edits.length + " 人夜班次数有变化" : edits.map(e=>e.id+" "+e.from+" → "+e.value+" 班").join("　");
         return `<div class="intake-ready" role="status"><span>${run.period} · ${text(summary)}</span>
-            <button data-intake="apply-a">应用夜班更正</button></div>`;
+            <button data-intake="apply-a">核对更正影响</button></div>`;
       } catch (error) {
         return `<div class="intake-ready" role="status">${text(error.message)}</div>`;
       }
@@ -1099,8 +1102,10 @@ export const Intake =  (() => {
         case "apply-a": {
           if (!proposal) return;
           try {
-            changeA(proposal.period, {...proposal, reason:"核对上传考勤，按本表夜班次数更正",source:"小文上传 · 考勤表"});
-            return render();
+            requestCorrection(proposal.period, {...proposal, reason:"核对上传考勤，按本表夜班次数更正",source:"小文上传 · 考勤表"}, change => {
+              if (change) render();
+            });
+            return;
           } catch (error) {
             b.parentElement.querySelector("span").textContent = error.message;
             return;

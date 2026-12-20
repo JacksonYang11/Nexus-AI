@@ -96,12 +96,15 @@ export function archiveA(period=months[0]) {
   save(period,state);
   return project(period,state);
 }
-export function changeA(period,{id,field,value,reason,source,origin,edits=[{id,field,value}],expectedBatch}) {
-  const state=load(key(period),{});
+// The review dialog and final write share validation. A preview does not lock
+// the rule, persist corrections, advance the project or invalidate an approval.
+function prepareChange(period,state,{id,field,value,reason,source,origin,expectedFrom,edits=[{id,field,value,expectedFrom}],expectedBatch,expectedVersion}) {
   const before=project(period,state);
   if (!months.includes(period) || before.archived || getAccount().id!=="sales" || !editable(period))
     throw new Error("请由业务员在待核实且未归档的本期任务中更正。");
   if (expectedBatch!=null && expectedBatch!==before.batch) throw new Error("资料已更新，请重新核实更正内容。");
+  if (before.blocker) throw new Error(before.blocker);
+  if (expectedVersion!=null && expectedVersion!==before.version) throw new Error("本月规则已更新，请重新核实更正金额。");
   if (!reason?.trim()) throw new Error("请补充更正原因。");
   const revised=[], seen=new Set();
   for (const item of edits) {
@@ -117,18 +120,55 @@ export function changeA(period,{id,field,value,reason,source,origin,edits=[{id,f
     if(field==="nights" && (!Number.isInteger(to) || to>(period===months[0]?31:30)))
       throw new Error("请填写不超过本月天数的整数班次。");
     const from=field==="meal"?before.meal:employee.nights;
-    if (from!==to) revised.push({field,id,from,to,cell,delta:field==="meal"?0:money((to-from)*employee.rate)});
+    if (item.expectedFrom!=null && item.expectedFrom!==from)
+      throw new Error(id+" 当前记录是 "+from+(field==="meal"?" 元":" 班")+"，与您说的原值不一致，请先核实。");
+    const row=field==="meal"?13:before.data.time.find(t=>t[1]===id)[0];
+    if (from!==to) revised.push({field,id,from,to,cell,row,delta:field==="meal"?0:money((to-from)*employee.rate)});
   }
   if (!revised.length) throw new Error("该数值与当前资料相同，无需重复更正。");
   const delta=revised.reduce((n,e)=>n+cents(e.delta),0)/100;
-  const change={...revised[0],period,at:Date.now(),by:getAccount().name,reason:reason.trim().slice(0,300),
+  return {...revised[0],period,at:Date.now(),by:getAccount().name,reason:reason.trim().slice(0,300),
     source:source||"资料更正",origin,batch:before.batch+1,beforeTotal:before.total,total:money(before.total+delta),delta,
     version:before.version,edits:revised,beforeEmployees:before.employees,beforeMeal:before.meal};
-  state.changes=[...before.changes,change];
+}
+export function previewA(period,request) {
+  return prepareChange(period,load(key(period),{}),request);
+}
+export function changeA(period,request) {
+  const state=load(key(period),{});
+  const change=prepareChange(period,state,request);
+  state.changes=[...(state.changes || []),change];
   save(period,state);
   if (globalThis.window?.dispatchEvent) {
     window.dispatchEvent(new CustomEvent("a:changed",{detail:change}));
     window.dispatchEvent(new Event("office:board"));
   }
   return project(period,state);
+}
+
+// Keep the review in memory only. Re-read the saved revision and permissions
+// on confirmation, even if another window changed the batch in the meantime.
+export function requestCorrection(period,request,onResolved) {
+  const draft=previewA(period,request);
+  const proposal={
+    ...request, expectedBatch:draft.batch-1, expectedVersion:draft.version,
+    edits:draft.edits.map(({id,field,to,cell})=>({id,field,value:to,cell})),
+  };
+  let settled=false;
+  const review={
+    draft,
+    cancel() {
+      if (settled) return;
+      settled=true;
+      onResolved?.(null);
+    },
+    confirm() {
+      if (settled) return;
+      const result=changeA(period,proposal);
+      settled=true;
+      onResolved?.(result.changes.at(-1));
+    },
+  };
+  window.dispatchEvent(new CustomEvent("a:review",{detail:review}));
+  return draft;
 }

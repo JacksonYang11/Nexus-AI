@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useText } from "./Appearance.jsx";
 import Icon from "../Icon.jsx";
 import { animateChat } from "../shared/chat-zoom.js";
 import "../styles/chat-zoom.css";
@@ -6,6 +7,7 @@ import "../styles/chat-zoom.css";
 // Move the live side into the browser's top layer. The original input keeps
 // its value, selection and handlers, and the portrait keeps its WebGL canvas.
 export function useChatZoom(name, context) {
+  const ui = useText();
   const side = useRef(null);
   const dialog = useRef(null);
   const session = useRef(null);
@@ -73,11 +75,11 @@ export function useChatZoom(name, context) {
       }
     },
   };
-  const modal = <dialog id="deskChat" className="chat-zoom" ref={dialog} aria-label={name + "的岗位对话"}
+  const modal = <dialog id="deskChat" className="chat-zoom" ref={dialog} aria-label={ui(name + "的岗位对话")}
     onCancel={event => {event.preventDefault();session.current?.close();}}>
     <div className="chat-head">
-      <span>{context}</span>
-      <button type="button" id="foldDeskChat" onClick={toggle}><Icon name="back"/>返回工位</button>
+      <span>{ui(context)}</span>
+      <button type="button" id="foldDeskChat" onClick={toggle}><Icon name="back"/>{ui("返回工位")}</button>
     </div>
   </dialog>;
   return { panel, modal, expanded, toggle };

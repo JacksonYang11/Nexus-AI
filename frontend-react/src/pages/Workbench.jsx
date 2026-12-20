@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAccount, useAccount } from "../accounts.js";
@@ -62,7 +63,7 @@ const hasException = row => needsDecision(row) && !row.gate && !!row.project?.wa
 const dueSoon = row => ["overdue", "soon"].includes(dueState(row));
 const metrics = [
   ["all", "客户公司", () => true],
-  ["started", "本月算薪人数", row => !!row.project?.started],
+  ["started", "本月算薪人数", row => !!row.project?.started || (row.first && row.state !== "idle")],
   ["running", "处理中", inProgress],
   ["waiting", "待我确认", row => tasksFor(row, getAccount()).some(task => task.decision)],
   ["archived", "已归档", archived],
@@ -82,7 +83,7 @@ const filters = [
     id, id === "all" ? "全部客户" : id === "started" ? "已启动算薪" : name, test,
   ]),
   ...workStages.filter(stage => stage.id !== "done").map(({id,label}) =>
-    [stageFilter(id), label, row => (id === "setup" || !!row.project) && stageOf(row) === id]),
+    [stageFilter(id), label, row => (id === "setup" || !!row.project || row.first) && stageOf(row) === id]),
   ["configured", "配置完整", row => row.configured],
   ["done", "本月已生成", row => archived(row) || row.gate === "review"],
   ["unfinished", "未完成", row => !archived(row)],
@@ -91,18 +92,20 @@ const filters = [
 // Each dot represents one company with known headcount for this month.
 // Use the same vertical scale on all six cards, independent of list filters.
 function Distribution({ group, maximum }) {
-  const samples = group.filter(row => row.project && row.count > 0);
+  const ui = useText();
+  const samples = group.filter(row => (row.project || row.first) && row.count > 0);
   return <span className="wb-plot" aria-hidden="true" data-empty={!samples.length}>
     {samples.map((row, i) => {
       const x = samples.length === 1 ? 80 : 10 + i * 80 / (samples.length - 1);
       const y = 82 - row.count / maximum * 74;
       return <i key={row.code} style={{ left:x + "%", top:y + "%" }}
-        title={row.name + " · " + row.count.toLocaleString("zh-CN") + " 人"}/>;
+        title={ui(row.name + " · " + row.count.toLocaleString("zh-CN") + " 人")}/>;
     })}
   </span>;
 }
 
 function Metrics({ rows, month, pick }) {
+  const ui = useText();
   const [active, setActive] = useState("all");
   const [replay, setReplay] = useState(0);
   function focusMetric(id) {
@@ -113,7 +116,7 @@ function Metrics({ rows, month, pick }) {
   const overdue = rows.filter(row => dueState(row) === "overdue").length;
   const dates = rows.some(row => row.dueDate);
   const maximum = rows.reduce((n,row) => Math.max(n,row.count), 1);
-  return <div className="wb-metrics" role="group" aria-label="客户概览">
+  return <div className="wb-metrics" role="group" aria-label={ui("客户概览")}>
     {metrics.map(([id, label, match]) => {
       const group = rows.filter(match);
       const count = id === "started" ? group.reduce((n,row) => n + row.count, 0) : group.length;
@@ -123,22 +126,22 @@ function Metrics({ rows, month, pick }) {
       const unit = missing ? "未设日期" : id === "started" ? "人" : "家";
       const hint = id === "due" ? (missing ? "未设置截止日期" : "含逾期和未来 3 天内到期的公司") :
         id === "started" ? "仅统计本月已启动算薪的公司" : label;
-      const title = group.some(row => row.project && row.count > 0)
+      const title = group.some(row => (row.project || row.first) && row.count > 0)
         ? hint + " · 每个点代表一家公司，位置越高表示当月人数越多" : hint;
       const digits = missing ? 1 : String(count).length;
       const width = missing ? 1.1 : digits * .85 - .13 + (value.length - digits) * .31;
       return <button key={id} aria-pressed={active === id} data-alert={alert} data-metric={id}
-        aria-label={label + " " + value + " " + unit + (id === "due" && overdue ? "，" + overdue + " 家逾期" : "")}
-        title={title} onClick={() => focusMetric(id)} aria-controls="wb-clients">
-        <span className="wb-metric-label">{label}</span>
+        aria-label={ui(label + " " + value + " " + unit + (id === "due" && overdue ? "，" + overdue + " 家逾期" : ""))}
+        title={ui(title)} onClick={() => focusMetric(id)} aria-controls="wb-clients">
+        <span className="wb-metric-label">{ui(label)}</span>
         <strong data-wide={digits >= 4} data-triple={digits === 3} data-empty={missing}
           style={{ "--digits":width }}>
           <span className="wb-digits" aria-hidden="true">
             {active === id ? <DotNumber key={month + ":" + value + ":" + replay} value={missing ? "—" : count}/>
-              : <span className="wb-plain-number">{value}</span>}
+              : <span className="wb-plain-number">{ui(value)}</span>}
           </span>
-          <small>{unit}</small>
-          {id === "due" && overdue > 0 && <em><span>{overdue} 家</span>逾期</em>}
+          <small>{ui(unit)}</small>
+          {id === "due" && overdue > 0 && <em><span>{overdue} {ui("家")}</span>{ui("逾期")}</em>}
           <Mark name="forward"/>
         </strong>
         <Distribution group={group} maximum={maximum}/>
@@ -148,6 +151,7 @@ function Metrics({ rows, month, pick }) {
 }
 
 function MonthlyProgress({ rows, filter, pick }) {
+  const ui = useText();
   const counts = new Map();
   for (const row of rows) {
     const id = stageOf(row);
@@ -162,23 +166,23 @@ function MonthlyProgress({ rows, filter, pick }) {
     const active = filter === stageFilter(id);
     if (segment && !n) return null;
     const title = label + " " + n + " 家";
-    return <button key={id} type="button" title={title} aria-label={title}
+    return <button key={id} type="button" title={ui(title)} aria-label={ui(title)}
       data-stage={id} aria-controls="wb-clients" aria-pressed={active}
-      style={{ "--stage-color":color, flexGrow:segment ? n : undefined }}
+      style={{ "--stage-color":`var(--stage-${id},${color})`, flexGrow:segment ? n : undefined }}
       onClick={() => pick(stageFilter(id))}
       onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}
       data-highlight={hovered === id} tabIndex={segment ? -1 : 0}>
       {segment ? <svg className="wb-pulse" aria-hidden="true">
         <line x1="0" x2="100%" y1="50%" y2="50%" stroke="currentColor" strokeWidth="3"
           strokeLinecap="round" strokeDasharray="8 6 35 6 3 6 1 7 18 7 4 6 58 7 8 6 2 8 26 6 1 6 10 6 2 6"/>
-      </svg> : <><i/>{label}<b>{n}</b></>}
+      </svg> : <><i/>{ui(label)}<b>{n}</b></>}
     </button>;
   }
-  return <section className="wb-monthly glass" aria-label="本月算薪进度">
+  return <section className="wb-monthly glass" aria-label={ui("本月算薪进度")}>
     <div className="wb-total">
-      <h2>本月算薪进度</h2>
-      {rows.length ? <><span>已归档 {total} / {rows.length} 家</span><strong>{ratio}%</strong></>
-        : <span>暂无当期项目</span>}
+      <h2>{ui("本月算薪进度")}</h2>
+      {rows.length ? <><span>{ui("已归档")} {total} / {rows.length} {ui("家")}</span><strong>{ratio}%</strong></>
+        : <span>{ui("暂无当期项目")}</span>}
     </div>
     <div className="wb-track">{stages.map(stage => stageButton(stage,true))}</div>
     <div className="wb-legend">{stages.map(stage => stageButton(stage,false))}</div>
@@ -189,6 +193,7 @@ const normalize = value => value.normalize("NFKC").replace(/\s/g, "").toUpperCas
 const pageSize = 12;
 
 function BoardTools({ month, change }) {
+  const ui = useText();
   function step(by) {
     const [year, m] = month.split("-").map(Number);
     change(new Date(Date.UTC(year, m - 1 + by, 1)).toISOString().slice(0, 7));
@@ -198,36 +203,38 @@ function BoardTools({ month, change }) {
   const returning = Office.getSnapshot().zoomParent === "home";
   const title = returning ? "返回数字员工办公室" : "进入数字员工办公室";
   const tools = <div className="wb-tools">
-    <span>工资所属月</span>
+    <span>{ui("工资所属月")}</span>
     <div className="wb-month">
-      <button aria-label="上个月" disabled={month <= "1900-01"} onClick={() => step(-1)}><Mark name="prev" /></button>
+      <button aria-label={ui("上个月")} disabled={month <= "1900-01"} onClick={() => step(-1)}><Mark name="prev" /></button>
       <label><Mark name="calendar" />{month.replace("-", " · ")}
-        <input type="month" value={month} min="1900-01" max="9999-12" aria-label="工资所属月份"
+        <input type="month" value={month} min="1900-01" max="9999-12" aria-label={ui("工资所属月份")}
           onChange={e => { if (e.target.value && e.target.validity.valid) change(e.target.value); }} />
       </label>
-      <button aria-label="下个月" disabled={month >= "9999-12"} onClick={() => step(1)}><Mark name="next" /></button>
+      <button aria-label={ui("下个月")} disabled={month >= "9999-12"} onClick={() => step(1)}><Mark name="next" /></button>
     </div>
-    <button className="wb-secretary" aria-label={"阿岚，" + title} title={title} onClick={Office.switchHome}>
-      <img src={secretaryGreeting} alt=""/><span>阿岚</span><Mark name={returning ? "back" : "arrow"}/>
+    <button className="wb-secretary" aria-label={ui("阿岚，" + title)} title={ui(title)} onClick={Office.switchHome}>
+      <img src={secretaryGreeting} alt=""/><span>{ui("阿岚")}</span><Mark name={returning ? "back" : "arrow"}/>
     </button>
   </div>;
   return host ? createPortal(tools, host) : null;
 }
 
 function Select({ options, label, icon, value, onChange }) {
+  const ui = useText();
   const title = options.find(([id]) => id === value)?.[1];
-  return <label className="wb-select" data-on={options[0][0] !== value} title={label + " · " + title}>
-    <Mark name={icon}/><span>{options[0][0] === value ? label : title}</span>
-    <select aria-label={label} value={value} onChange={e => onChange(e.target.value)}>
-      {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+  return <label className="wb-select" data-on={options[0][0] !== value} title={ui(label + " · " + title)}>
+    <Mark name={icon}/><span>{ui(options[0][0] === value ? label : title)}</span>
+    <select aria-label={ui(label)} value={value} onChange={e => onChange(e.target.value)}>
+      {options.map(([id, name]) => <option key={id} value={id}>{ui(name)}</option>)}
     </select>
   </label>;
 }
 
 function CompanyLabel({ row, cards }) {
-  const label = <button className="wb-company" title={row.name} onClick={() => Office.company(row.code)}>
-    {!cards && <span className="wb-letter" aria-hidden="true">{Array.from(row.name)[0]}</span>}
-    <span><strong>{row.name}</strong><small>{row.count ? row.count + " 人" : "—"}</small></span>
+  const ui = useText();
+  const label = <button className="wb-company" title={ui(row.name)} onClick={() => Office.company(row.code)}>
+    {!cards && <span className="wb-letter" aria-hidden="true">{Array.from(ui(row.name))[0]}</span>}
+    <span><strong>{ui(row.name)}</strong><small>{ui(row.count ? row.count + " 人" : "—")}</small></span>
   </button>;
   if (!cards) return label;
 
@@ -237,18 +244,20 @@ function CompanyLabel({ row, cards }) {
   }
   return <div className="wb-identity">
     <button type="button" className="wb-folder" disabled={!row.project}
-      aria-label={row.project ? "预览" + row.name + "原表" : row.name + "暂无当期原表"}
+      aria-label={ui(row.project ? "预览" + row.name + "原表" : row.name + "暂无当期原表")}
       aria-haspopup="dialog" onClick={preview}>
       <ClientFolder row={row}/>
     </button>
-    {label}
+    {ui(label)}
   </div>;
 }
 
 function Progress({ row }) {
-  const progress = row.project?.prechecking || row.gate === "input" ? 1 : row.state === "done" ? 4 : row.project?.started ? row.project.role + 1 : 0;
+  const ui = useText();
+  const progress = row.project?.prechecking || row.gate === "input" ? 1 : row.state === "done" ? 4 : row.project?.started ? row.project.role + 1 :
+    row.first && row.state !== "idle" ? (row.owner === "小文" ? 1 : row.owner === "小财" ? 3 : 4) : 0;
   return <span className="wb-progress">
-    <span>{row.status}</span>
+    <span>{ui(row.status)}</span>
     <span className="wb-steps" aria-hidden="true">
       {[0,1,2,3].map(i => <i key={i} data-active={i < progress} />)}
     </span>
@@ -256,6 +265,7 @@ function Progress({ row }) {
 }
 
 function Client({ row, cards, month, checked, change, payroll, onStart, onDelete }) {
+  const ui = useText();
   const account = useAccount();
   const custom = account.id === "sales" && /^X[0-9]+$/.test(row.code);
   const tasks = tasksFor(row, account);
@@ -267,61 +277,62 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
   const setup = () => Object.hasOwn(Office.projects, row.code) || account.id === "manager"
     ? Office.company(row.code, "rules")
     : Office.setup(row.code, row.setup ? 1 : 0, custom ? "edit" : undefined);
-  const open = () => Office.company(row.code);
+  const open = () => Office.company(row.code, row.first ? "payroll" : undefined);
   const deadline = dueState(row);
-  const flow = row.action !== "进入公司" && !row.gate;
+  const flow = !!row.project && row.action !== "进入公司" && !row.gate;
   const inspect = () => Office.flow(row.code);
-  const canStart = row.canStart && account.id === "sales";
-  const action = canStart ? "发起算薪" : row.issue ? tasks.find(t => t.section === "payroll")?.action || "查看进度" : row.action;
+  const canStart = row.canStart;
+  const action = row.first ? (tasks.find(t => t.section === "payroll")?.action || (row.state === "idle" && account.id === "sales" ? "导入资料" : "查看当期")) : canStart ? "发起算薪" : row.issue ? tasks.find(t => t.section === "payroll")?.action || "查看进度" : row.action;
   const proceed = canStart ? () => onStart([row.code]) : flow ? inspect : open;
   return <article className="wb-client" data-phase={row.state} data-alert={hasException(row)} data-code={row.code} data-selected={account.id === "sales" && checked}>
-    <input className="wb-check" type="checkbox" disabled={account.id !== "sales"} checked={account.id === "sales" && checked} aria-label={"选择" + row.name} onChange={change} />
+    <input className="wb-check" type="checkbox" disabled={account.id !== "sales"} checked={account.id === "sales" && checked} aria-label={ui("选择" + row.name)} onChange={change} />
     <CompanyLabel row={row} cards={cards}/>
-    <div className="wb-rule" title={row.rule}>
-      {cards && <small>规则 / 标准 / 员工</small>}
-      <span data-complete={row.configured}>{row.payroll && !row.payroll.blocker && !row.ruleDraft ? "V" + row.payroll.version + " · " : ""}{row.rule}</span>
+    <div className="wb-rule" title={ui(row.rule)}>
+      {cards && <small>{ui("规则 / 标准 / 员工")}</small>}
+      <span data-complete={row.configured}>{row.payroll && !row.payroll.blocker && !row.ruleDraft ? "V" + row.payroll.version + " · " : ""}{ui(row.rule)}</span>
     </div>
-    {cards && <span className="wb-config">{row.configured ? "配置完整" : "待配置"}</span>}
+    {cards && <span className="wb-config">{ui(row.configured ? "配置完整" : "待配置")}</span>}
     <div className="wb-stage">{cards && <small>{month}</small>}<Progress row={row}/></div>
     <div className="wb-task">
-      {cards && <small>当月待处理</small>}
-      <span title={tasks.map(t => t.issue).join("、") || row.owner}>
-        {cards && task && tasks.length + " 项 · "}{task?.issue || (cards ? "0 项" : row.state === "running" ? row.owner : "—")}
+      {cards && <small>{ui("当月待处理")}</small>}
+      <span title={ui(tasks.map(t => t.issue).join("、") || row.owner)}>
+        {ui(cards && task && tasks.length + " 项 · ")}{ui(task?.issue || (cards ? "0 项" : row.state === "running" ? row.owner : "—"))}
       </span>
       {(deadline === "soon" || deadline === "overdue") &&
         <span className="wb-due" data-late={deadline === "overdue"}>
-          {deadline === "overdue" ? "已逾期" : "临近截止"} · {row.dueLabel} {row.dueDate}
+          {ui(deadline === "overdue" ? "已逾期" : "临近截止")} · {row.dueLabel} {row.dueDate}
         </span>}
     </div>
     <div className="wb-actions">
       {payroll ? <>
-        {(canStart || flow) && <button onClick={open}>公司详情</button>}
-        <button className="wb-action" onClick={proceed}>{action}<Mark name="forward"/></button>
+        {(canStart || flow) && <button onClick={open}>{ui("公司详情")}</button>}
+        <button className="wb-action" onClick={proceed}>{ui(action)}<Mark name="forward"/></button>
       </> : <>
-        {flow && <button onClick={inspect}>{row.issue && !task ? "查看进度" : row.action}</button>}
-        {ruleAction && <button onClick={setup} title={rules && custom ? "审核中，仅可查看" : undefined}>{ruleAction}</button>}
-        {custom && <button className="wb-delete" onClick={() => onDelete(row)} aria-haspopup="dialog">删除</button>}
-        <button className="wb-action" onClick={open}>进入公司<Mark name="forward"/></button>
+        {flow && <button onClick={inspect}>{ui(row.issue && !task ? "查看进度" : row.action)}</button>}
+        {ruleAction && <button onClick={setup} title={ui(rules && custom ? "审核中，仅可查看" : undefined)}>{ui(ruleAction)}</button>}
+        {custom && <button className="wb-delete" onClick={() => onDelete(row)} aria-haspopup="dialog">{ui("删除")}</button>}
+        <button className="wb-action" onClick={open}>{ui("进入公司")}<Mark name="forward"/></button>
       </>}
     </div>
   </article>;
 }
 
 function Todos({ rows, month }) {
+  const ui = useText();
   const account = useAccount();
   const waiting = rows.flatMap(row => tasksFor(row, account));
   return <section className="wb-directory">
-    <div className="wb-heading"><h1>待办中心 <small>{waiting.length}</small></h1>
-      <button className="wb-button" onClick={() => Office.board()}><Mark name="back"/>工作台</button>
+    <div className="wb-heading"><h1>{ui("待办中心")} <small>{waiting.length}</small></h1>
+      <button className="wb-button" onClick={() => Office.board()}><Mark name="back"/>{ui("工作台")}</button>
     </div>
-    {waiting.length === 0 && <div className="wb-empty glass"><Mark name="done"/>{month} 暂无待处理问题</div>}
+    {waiting.length === 0 && <div className="wb-empty glass"><Mark name="done"/>{month} {ui("暂无待处理问题")}</div>}
     {waiting.map(({row, section, owner, issue, detail, action}) =>
       <article className="wb-todo glass" key={row.code + section} data-code={row.code}>
-        <div><CompanyLabel row={row}/><small>{month} · {owner}</small></div>
-        <h2>{issue}</h2>
-        <p>{detail}</p>
+        <div><CompanyLabel row={row}/><small>{month} · {ui(owner)}</small></div>
+        <h2>{ui(issue)}</h2>
+        <p>{ui(detail)}</p>
         <button className="wb-action" onClick={() => action === "继续处理" ? Office.flow(row.code) : Office.company(row.code, section)}>
-          {action}<Mark name="forward"/></button>
+          {ui(action)}<Mark name="forward"/></button>
       </article>)}
   </section>;
 }
@@ -329,20 +340,21 @@ function Todos({ rows, month }) {
 const payrollFilters = filters.filter(([id]) => !["configured","setup"].includes(id));
 
 function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
+  const ui = useText();
   const dashboard = page === "board";
   const sales = useAccount().id === "sales";
   const [removing, setRemoving] = useState(null);
   useLayoutEffect(() => { if (!sales) setRemoving(null); }, [sales]);
   const payroll = page === "payroll";
   const { month } = board;
-  const projects = board.rows.filter(row => row.project);
+  const projects = board.rows.filter(row => row.project || row.first);
   const rows = payroll ? projects : board.rows;
   const options = payroll ? payrollFilters : filters;
   const toolbar = useRef(null);
   const {query, filter, sort, cards, selected, offset} = view;
   const match = options.find(([id]) => id === filter)?.[2] || options[0][2];
   const term = normalize(query);
-  const visible = rows.filter(row => match(row) && (normalize(row.name).includes(term) || normalize(row.code).includes(term)));
+  const visible = rows.filter(row => match(row) && (normalize(row.name).includes(term) || normalize(ui(row.name)).includes(term) || normalize(row.code).includes(term)));
   if (filter === "due" && sort === "default") visible.sort((a,b) => a.dueDate.localeCompare(b.dueDate));
   if (sort === "issues") visible.sort((a,b) => Number(!!b.issue) - Number(!!a.issue));
   if (sort === "count") visible.sort((a,b) => b.count - a.count);
@@ -364,22 +376,22 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
   const projectsInView = visible.filter(r => r.project);
   const chooseAll = () => select(all ? [] : visible.map(row => row.code));
   if (payroll && !rows.length) return <section className="wb-directory">
-    <div className="wb-heading"><h1>薪资核算</h1></div>
+    <div className="wb-heading"><h1>{ui("薪资核算")}</h1></div>
     <div className="wb-empty glass">
-      {month} 暂无算薪项目
-      <button className="wb-button" onClick={() => board.setMonth(DEMO_MONTH)}>查看 2026 年 8 月</button>
+      {month} {ui("暂无算薪项目")}
+      <button className="wb-button" onClick={() => board.setMonth(DEMO_MONTH)}>{ui("查看 2026 年 8 月")}</button>
     </div>
   </section>;
   return <section className="wb-directory">
     <div className="wb-heading">
-      <h1>{dashboard ? "智能看板" : payroll ? "薪资核算" : "我的客户"}
+      <h1>{ui(dashboard ? "智能看板" : payroll ? "薪资核算" : "我的客户")}
         {page === "clients" && <small>{visible.length}</small>}
       </h1>
       {sales && <div className="bq-start">
         {!selected.length && projectsInView.length > 1 && projectsInView.some(row => row.canStart) &&
           <button type="button" className={"wb-button" + (payroll ? " wb-primary" : "")}
-            onClick={() => onBatch(projectsInView.map(row => row.code))}><Mark name="sum"/>批量算薪</button>}
-        {!payroll && <button className="wb-button wb-primary" onClick={onCreate}><Mark name="plus"/>创建公司</button>}
+            onClick={() => onBatch(projectsInView.map(row => row.code))}><Mark name="sum"/>{ui("批量算薪")}</button>}
+        {!payroll && <button className="wb-button wb-primary" onClick={onCreate}><Mark name="plus"/>{ui("创建公司")}</button>}
       </div>}
     </div>
     {sales && removing && <DeleteCompany row={removing} onClose={() => setRemoving(null)} onDeleted={() => {
@@ -400,51 +412,52 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
     {payroll && <BatchQueue board={board}/>}
     {payroll && <MonthlyProgress rows={projects} filter={filter} pick={pick}/>}
     <div id="wb-clients" ref={toolbar} className="wb-bar">
-      {page !== "clients" && <h2>{payroll ? "当期项目" : "我的公司"} <small>{visible.length}</small></h2>}
+      {page !== "clients" && <h2>{ui(payroll ? "当期项目" : "我的公司")} <small>{visible.length}</small></h2>}
       {filter !== "all" && <button className="wb-chip" onClick={() => change({ filter:"all" })}>
-        {filters.find(([id]) => id === filter)?.[1]}<Mark name="close"/>
+        {ui(filters.find(([id]) => id === filter)?.[1])}<Mark name="close"/>
       </button>}
       <div className="wb-controls">
-        <label className="wb-query"><Mark name="search"/><input type="search" placeholder="搜索公司名称" aria-label="搜索公司名称"
+        <label className="wb-query"><Mark name="search"/><input type="search" placeholder={ui("搜索公司名称")} aria-label={ui("搜索公司名称")}
           value={query} onChange={e => change({query:e.target.value})}/></label>
         <Select options={options} value={filter} label="筛选" icon="filter" onChange={filter => change({filter})}/>
         <Select options={sorts} value={sort} label="排序" icon="sort" onChange={sort => change({sort})}/>
         <div className="wb-switch">
-          <button aria-label="列表视图" title="列表视图" aria-pressed={!cards} onClick={() => update({cards:false})}><Mark name="rows"/></button>
-          <button aria-label="卡片视图" title="卡片视图" aria-pressed={cards} onClick={() => update({cards:true})}><Mark name="grid"/></button>
+          <button aria-label={ui("列表视图")} title={ui("列表视图")} aria-pressed={!cards} onClick={() => update({cards:false})}><Mark name="rows"/></button>
+          <button aria-label={ui("卡片视图")} title={ui("卡片视图")} aria-pressed={cards} onClick={() => update({cards:true})}><Mark name="grid"/></button>
         </div>
       </div>
     </div>
     {shown.length === 0 ? <div className="wb-empty glass">
       {filter === "due" && !rows.some(r => r.dueDate) ? "本月未设置截止日期" : "没有符合条件的客户"}
-      <button className="wb-button" onClick={() => change({ filter:"all", query:"" })}>清除筛选</button></div> :
+      <button className="wb-button" onClick={() => change({ filter:"all", query:"" })}>{ui("清除筛选")}</button></div> :
       <>
         <div className={cards ? "wb-cardset" : "wb-list glass"}>
           {!cards && <div className="wb-columns">
-            <input className="wb-check" type="checkbox" aria-label="全选筛选结果" disabled={!sales} checked={sales && all}
+            <input className="wb-check" type="checkbox" aria-label={ui("全选筛选结果")} disabled={!sales} checked={sales && all}
               ref={el => {if (el) el.indeterminate = sales && !!selected.length && !all;}} onChange={chooseAll}/>
-            <span>客户公司</span><span>当期规则</span><span>算薪进度</span><span>需要我做什么</span><span>操作</span>
+            <span>{ui("客户公司")}</span><span>{ui("当期规则")}</span><span>{ui("算薪进度")}</span><span>{ui("需要我做什么")}</span><span>{ui("操作")}</span>
           </div>}
           {shown.map(row => <Client key={row.code} row={row} cards={cards} month={month} payroll={payroll} onDelete={setRemoving} onStart={onStart} checked={selected.includes(row.code)}
             change={() => select(selected.includes(row.code) ? selected.filter(id => id !== row.code) : selected.concat(row.code))} />)}
-          {sales && cards && !payroll && <button className="wb-new" onClick={onCreate}><Mark name="plus"/>创建新公司</button>}
+          {sales && cards && !payroll && <button className="wb-new" onClick={onCreate}><Mark name="plus"/>{ui("创建新公司")}</button>}
         </div>
         <div className="wb-footer">
-          {sales && <button onClick={chooseAll}>{all ? "取消全选" : "全选"}</button>}
-          {sales && selected.length > 0 && <span>已选 {selected.length} 家</span>}
+          {sales && <button onClick={chooseAll}>{ui(all ? "取消全选" : "全选")}</button>}
+          {sales && selected.length > 0 && <span>{ui("已选")} {selected.length} {ui("家")}</span>}
           {visible.length > pageSize && <div className="wb-pages">
-            <button disabled={!start} onClick={() => goToPage(start-pageSize)} aria-label="上一页"><Mark name="prev"/></button>
+            <button disabled={!start} onClick={() => goToPage(start-pageSize)} aria-label={ui("上一页")}><Mark name="prev"/></button>
             {start/pageSize+1} / {Math.ceil(visible.length/pageSize)}
-            <button disabled={start+pageSize>=visible.length} onClick={() => goToPage(start+pageSize)} aria-label="下一页"><Mark name="next"/></button>
+            <button disabled={start+pageSize>=visible.length} onClick={() => goToPage(start+pageSize)} aria-label={ui("下一页")}><Mark name="next"/></button>
           </div>}
           {sales && <button className={"wb-button"+(selected.length?" wb-primary":"")} disabled={!selected.length} onClick={() => onStart(selected)}>
-            <Mark name="sum"/>{selected.length > 1 ? "批量算薪" : "发起算薪"}</button>}
+            <Mark name="sum"/>{ui(selected.length > 1 ? "批量算薪" : "发起算薪")}</button>}
         </div>
       </>}
   </section>;
 }
 
 function Modal({ title, onClose, children }) {
+  const ui = useText();
   const ref = useRef(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -452,15 +465,16 @@ function Modal({ title, onClose, children }) {
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} className="wb-modal" onCancel={event => { event.preventDefault(); onClose(); }}
-    onClick={e => { if (e.target === ref.current) onClose(); }} aria-label={title}>
+    onClick={e => { if (e.target === ref.current) onClose(); }} aria-label={ui(title)}>
     <div>
-      <header><h2>{title}</h2><button aria-label="关闭" onClick={onClose}><Mark name="close"/></button></header>
+      <header><h2>{ui(title)}</h2><button aria-label={ui("关闭")} onClick={onClose}><Mark name="close"/></button></header>
       {children}
     </div>
   </dialog>;
 }
 
 function DeleteCompany({ row, onClose, onDeleted }) {
+  const ui = useText();
   const [error, setError] = useState("");
   function remove() {
     try {
@@ -468,18 +482,19 @@ function DeleteCompany({ row, onClose, onDeleted }) {
       onDeleted();
     } catch (err) { setError(err.message); }
   }
-  return <Modal title="删除客户公司" onClose={onClose}>
-    <p className="wb-delete-name">确认删除「{row.name}」？</p>
-    <p className="wb-delete-impact">公司资料、规则草稿与历史版本、交接记录及交付设置将一并删除，无法恢复。</p>
-    {error && <p role="alert">{error}</p>}
+  return <Modal title={ui("删除客户公司")} onClose={onClose}>
+    <p className="wb-delete-name">{ui("确认删除「")}{ui(row.name)}」？</p>
+    <p className="wb-delete-impact">{ui("公司资料、规则草稿与历史版本、交接记录及交付设置将一并删除，无法恢复。")}</p>
+    {error && <p role="alert">{ui(error)}</p>}
     <footer>
-      <button className="wb-button" onClick={onClose}>取消</button>
-      <button className="wb-button wb-delete" onClick={remove}>确认删除</button>
+      <button className="wb-button" onClick={onClose}>{ui("取消")}</button>
+      <button className="wb-button wb-delete" onClick={remove}>{ui("确认删除")}</button>
     </footer>
   </Modal>;
 }
 
 function Batch({ month, rows, selected, onClose, submit }) {
+  const ui = useText();
   const companies = rows.filter(r => selected.includes(r.code));
   const sales = useAccount().id === "sales";
   const [checked, setChecked] = useState(selected);
@@ -487,21 +502,21 @@ function Batch({ month, rows, selected, onClose, submit }) {
   const count = ready.reduce((n,r) => n+r.count, 0);
   const skipped = companies.some(r => r.project?.started);
   const all = companies.every(r => !r.canStart || checked.includes(r.code));
-  return <Modal title="确认算薪范围" onClose={onClose}>
-    <p aria-live="polite">{month}　已选 {ready.length} 家 · {count} 人</p>
+  return <Modal title={ui("确认算薪范围")} onClose={onClose}>
+    <p aria-live="polite">{month}　{ui("已选")} {ready.length} {ui("家 ·")} {count} {ui("人")}</p>
     <ul className="bq-scope">
       {companies.map(r => <li key={r.code}><label>
         <input type="checkbox" disabled={!r.canStart} className="wb-check" checked={r.canStart && checked.includes(r.code)}
           onChange={event => setChecked(event.target.checked ? [...checked,r.code] : checked.filter(code => code !== r.code))}/>
-        {r.name}
-        <small>{r.canStart ? r.count + " 人 · " + r.rule : "跳过 · " + (!r.project ? (r.configured ? "暂无当期资料" : "待配置") : r.status)}</small>
+        {ui(r.name)}
+        <small>{ui(r.canStart ? r.count + " 人 · " + r.rule : "跳过 · " + (!r.project ? (r.first?.stage && r.first.stage !== "idle" ? r.status : r.configured ? "请进入公司导入当期资料" : "待配置") : r.status))}</small>
       </label></li>)}
     </ul>
-    {skipped && <small>已发起的公司保留原进度，可在薪资核算中继续。</small>}
+    {skipped && <small>{ui("已发起的公司保留原进度，可在薪资核算中继续。")}</small>}
     <footer>
-      {companies.some(r => r.canStart) && <button style={{marginRight:"auto"}} onClick={() => setChecked(all ? [] : selected)}>{all ? "取消全选" : "全选"}</button>}
-      <button className="wb-button" onClick={onClose}>取消</button>
-      <button className="wb-button wb-primary" disabled={!sales || !ready.length} onClick={() => submit(ready.map(r => r.code))}>确认发起</button></footer>
+      {companies.some(r => r.canStart) && <button style={{marginRight:"auto"}} onClick={() => setChecked(all ? [] : selected)}>{ui(all ? "取消全选" : "全选")}</button>}
+      <button className="wb-button" onClick={onClose}>{ui("取消")}</button>
+      <button className="wb-button wb-primary" disabled={!sales || !ready.length} onClick={() => submit(ready.map(r => r.code))}>{ui("确认发起")}</button></footer>
   </Modal>;
 }
 
@@ -520,7 +535,6 @@ export default function Workbench({ page, code }) {
     setView(next);
   }
   function onStart(codes) {
-    if (getAccount().id !== "sales") return window.dispatchEvent(new Event("nexus:open-accounts"));
     if (!Array.isArray(codes)) codes = [codes || code];
     const selected = rows.filter(row => codes.includes(row.code));
     if (selected.length === 1 && selected[0].canStart) {

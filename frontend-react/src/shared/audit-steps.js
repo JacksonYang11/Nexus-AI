@@ -158,7 +158,7 @@ export const AuditSteps =  (() => {
     ];
     const report=[
       finding(discrepancies.length+" 笔延付差异　"+cash(delta),"原表每笔 500 元，参考 Y 列为空白。差异不直接增减 X 列参考应发。",2,discrepancies[0]?.ref,outcome),
-      finding("7 名驻场月薪　"+cash(p.onsite),Office.projects.B?.onsiteSupplied?"已补齐 7 人考勤，均满月出勤，延付 0 元。":"暂按满月出勤、延付 0 元试算。请核对实际出勤和延付金额。",0,position("onsite",0,4),decisions.onsite?"已按满月试算":"出勤待核"),
+      finding("7 名驻场月薪　"+cash(p.onsite),Office.projects.B?.onsiteSupplied?"已补齐 7 人考勤，均满月出勤，延付 0 元。":"暂按满月出勤、延付 0 元试算。请核对实际出勤和延付金额。",0,position("onsite",0,4),Office.projects.B?.onsiteSupplied?"考勤已补齐":decisions.onsite?"已按满月试算":"出勤待核"),
       finding("缺勤与保障","缺勤试扣差异 "+wrong(absence)+" 笔。补差以 AW、AX 两列参考值为准，仍需核对补差原因。",1,null,wrong(absence)?"有差异":"")
     ];
     return {checks,report,amount:refTotal,label:"X 列参考应发",summary:IDs.size+" 个编号 · "+outcome,

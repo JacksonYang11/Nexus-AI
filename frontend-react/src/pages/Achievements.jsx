@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { achievements } from "../insights.js";
 import { Office, ProjectFlow, roles, secretary, secretaryGreeting, deskTextures } from "../runtime.js";
@@ -16,26 +17,27 @@ function Avatar({ role }) {
 }
 
 function Task({ person, task, go }) {
+  const ui = useText();
   const { row, entries, amount, done } = task;
   const last = entries.at(-1);
   const working = !done && row.owner === person.name;
   return <article className="ac-task">
     <header>
-      <h3>{row.name}</h3>
-      <span>{done ? person.metric + " " + amount + " " + person.unit : working ? row.status : last.type}</span>
+      <h3>{ui(row.name)}</h3>
+      <span>{ui(done ? person.metric + " " + amount + " " + person.unit : working ? row.status : last.type)}</span>
       <button onClick={() => go(row.code)}>
-        {person.role === 4 ? "进入项目" : "进入工位"} <Icon name="arrow"/>
+        {ui(person.role === 4 ? "进入项目" : "进入工位")} <Icon name="arrow"/>
       </button>
     </header>
     <p>{last.work}</p>
     <details>
-      <summary>工作记录 · {entries.length} 条</summary>
+      <summary>{ui("工作记录 ·")} {entries.length} {ui("条")}</summary>
       <ol>
         {entries.map((entry, index) => <li key={index}>
           <time>{entry.at ? stamp.format(entry.at) : "时间未记录"}</time>
-          <b>{[entry.from, entry.to].filter(Boolean).map(ProjectFlow.actorName).join(" → ")} · {entry.type}</b>
+          <b>{[entry.from, entry.to].filter(Boolean).map(ProjectFlow.actorName).join(" → ")} · {ui(entry.type)}</b>
           <p>{entry.work}</p>
-          {entry.result && entry.result !== entry.work && <p>{entry.result}</p>}
+          {entry.result && entry.result !== entry.work && <p>{ui(entry.result)}</p>}
         </li>)}
       </ol>
     </details>
@@ -43,6 +45,7 @@ function Task({ person, task, go }) {
 }
 
 function WorkLog({ person, month, dismiss }) {
+  const ui = useText();
   const dialog = useRef(null);
   const job = person.role === 4 ? secretary : roles[person.role];
   useLayoutEffect(() => {
@@ -61,28 +64,29 @@ function WorkLog({ person, month, dismiss }) {
     <div>
       <header>
         <Avatar role={person.role}/>
-        <div><h2 id="ac-heading">{person.name} · {job[2]}</h2><p>{month}　{person.metric} {person.count} {person.unit}</p></div>
-        <button aria-label="关闭工作明细" onClick={dismiss}><Icon name="close"/></button>
+        <div><h2 id="ac-heading">{ui(person.name)} · {ui(job[2])}</h2><p>{month}　{ui(person.metric)} {person.count} {ui(person.unit)}</p></div>
+        <button aria-label={ui("关闭工作明细")} onClick={dismiss}><Icon name="close"/></button>
       </header>
-      {person.tasks.length === 0 ? <p className="ac-empty">本月暂无工作记录</p> :
+      {person.tasks.length === 0 ? <p className="ac-empty">{ui("本月暂无工作记录")}</p> :
         person.tasks.map(task => <Task key={task.row.code} {...{ task, person, go }}/>)}
     </div>
   </dialog>;
 }
 
 export default function Achievements({ rows, month }) {
+  const ui = useText();
   const [selected, select] = useState(null);
   const team = achievements(rows, month);
   const person = team.find(member => member.role === selected);
-  return <section className="ac-panel glass" aria-label="数字员工成果">
-    <h2>数字员工成果</h2>
+  return <section className="ac-panel glass" aria-label={ui("数字员工成果")}>
+    <h2>{ui("数字员工成果")}</h2>
     <div className="ac-team">
       {team.map(member => <button key={member.role} type="button" aria-haspopup="dialog"
-        aria-label={member.name + "，" + member.metric + " " + member.count + " " + member.unit + "，查看工作明细"}
+        aria-label={ui(member.name + "，" + member.metric + " " + member.count + " " + member.unit + "，查看工作明细")}
         onClick={() => select(member.role)}>
-        <span className="ac-name"><Avatar role={member.role}/>{member.name}</span>
-        <span className="ac-metric">{member.metric}</span>
-        <span className="ac-count"><strong>{member.count}</strong>{member.unit}</span>
+        <span className="ac-name"><Avatar role={member.role}/>{ui(member.name)}</span>
+        <span className="ac-metric">{ui(member.metric)}</span>
+        <span className="ac-count"><strong>{member.count}</strong>{ui(member.unit)}</span>
       </button>)}
     </div>
     {person && <WorkLog person={person} month={month} dismiss={() => select(null)}/>}

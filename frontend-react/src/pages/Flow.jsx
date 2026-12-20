@@ -1,9 +1,10 @@
+import { useText } from "./Appearance.jsx";
 import { gateForProject } from "../boardState.js";
 import { flowPrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { byId, Conversation, Docs, Office, ProjectFlow, reduced, roles } from "../runtime.js";
 import Icon from "../Icon.jsx";
-import { WorkBar, WorkReply, EvidencePane, usePortrait, useWorkroom } from "./Workspace.jsx";
+import { WorkBar, WorkReply, ProjectCheck, EvidencePane, usePortrait, useWorkroom } from "./Workspace.jsx";
 import { observeHandoffs } from "./flowLayout.js";
 
 function progressLabel(project, intake, rules, work) {
@@ -26,17 +27,19 @@ function progressLabel(project, intake, rules, work) {
 }
 
 function SecretaryNode({ project, busy, label }) {
+  const ui = useText();
   const needsDecision = project.awaitingInput || project.waiting || (project.done && !project.archived);
   const speaking = needsDecision || project.dispatching;
   const portrait = usePortrait(4, speaking ? "waiting" : busy ? "working" : "idle");
   return <div id="commandLine">
-    {needsDecision && <div id="myNode"><Icon name="person" />{ProjectFlow.decisionOwner(project).name}</div>}
-    <div {...portrait} id="secretaryNode" data-actor="4"><b>阿岚</b><small>总秘书</small></div>
-    <small id="briefState">{label}</small>
+    {needsDecision && <div id="myNode"><Icon name="person" />{ui(ProjectFlow.decisionOwner(project).name)}</div>}
+    <div {...portrait} id="secretaryNode" data-actor="4"><b>{ui("阿岚")}</b><small>{ui("总秘书")}</small></div>
+    <small id="briefState">{ui(label)}</small>
   </div>;
 }
 
 function Station({ project, index, summary }) {
+  const ui = useText();
   const { code, role, started, dispatching } = project;
   const [, name, job, tone] = roles[index];
   const state = ProjectFlow.actorState(code, index);
@@ -45,11 +48,11 @@ function Station({ project, index, summary }) {
     : index === role && !project.archived ? "current"
     : index > role || (code === "A" && index === 1) || ((project.awaitingInput || project.prechecking) && index !== 0) ? "idle" : "finished";
   return <button {...portrait} data-actor={index} data-phase={phase} data-state={state}
-    className="relay-station" style={{ "--tone": tone }} aria-label={name + "，" + job + "，进入工位"}
+    className="relay-station" style={{ "--tone": tone }} aria-label={ui(name + "，" + job + "，进入工位")}
     onClick={() => Office.desk(code, index, summary[2])}>
     <span className="relay-station-body">
-      <b>{name}<small>{job.slice(0, 2)}</small></b>
-      <strong>{summary[0]}</strong><span>{summary[1]}</span>
+      <b>{ui(name)}<small>{ui(job.slice(0, 2))}</small></b>
+      <strong>{ui(summary[0])}</strong><span>{ui(summary[1])}</span>
       <em>{ProjectFlow.roleState(code, index)}</em>
     </span>
   </button>;
@@ -63,6 +66,7 @@ function showIntake() {
 }
 
 function HandoffNote({ project, summaries, intake, rules, work, target, evidence, reveal }) {
+  const ui = useText();
   const { code, role, summary, waiting, held, done } = project;
   const last = project.journal?.findLast(item => item.from && item.to && item.type !== "转问");
   const issue = waiting && !held && last?.type === "请示" ? last.issueId : undefined;
@@ -74,10 +78,13 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
     heading = "阿岚 → 小审";
     label = title = project.checkTitle + " · " + summary;
     action = reveal;
-  } else if (gateForProject(project)) {
-    heading = name + " · " + project.status;
-    label = title = "查看批量任务";
-    action = () => Office.payroll();
+  } else if (project.awaitingInput && code !== "A") {
+    const gate = gateForProject(project);
+    const action = gate && !ProjectFlow.waitingFor(project) ? gate.action : gate ? "查看待办" : "核对识别结果";
+    return <ProjectCheck code={code} id="handoffNote" trigger={<>
+      <Icon name="list" /><strong>{ui(name)} · {ui(gate?.title || "算前核实")}</strong>
+      <span>{ui(action)}</span><Icon name="arrow" />
+    </>}/>;
   } else if (project.awaitingInput) {
     heading = "小审 · 算前核实";
     label = title = "查看当期识别结果";
@@ -108,12 +115,13 @@ function HandoffNote({ project, summaries, intake, rules, work, target, evidence
     title = last?.work || label;
     action = reveal;
   }
-  return <button id="handoffNote" data-issue={issue} title={title} onClick={action}>
-    <Icon name="list" /><strong>{heading}</strong><span>{label}</span><Icon name={glyph} />
+  return <button id="handoffNote" data-issue={issue} title={ui(title)} onClick={action}>
+    <Icon name="list" /><strong>{ui(heading)}</strong><span>{ui(label)}</span><Icon name={glyph} />
   </button>;
 }
 
 function Briefing({ code, room, prompts, revealBasis }) {
+  const ui = useText();
   const { project, session, evidence } = room;
   const latest = project.messages.at(-1);
   const note = ProjectFlow.stepNote(code);
@@ -123,13 +131,13 @@ function Briefing({ code, room, prompts, revealBasis }) {
     note || (latest?.from === "阿岚" ? latest.text : ProjectFlow.prompt(code));
   return <section id="briefing">
     <div className="task-line">
-      <b>阿岚 <small>总秘书</small></b>
+      <b>{ui("阿岚")} <small>{ui("总秘书")}</small></b>
       <button id="relatedDesk" onClick={() => Office.desk(code, project.role, ProjectFlow.primary(code))}>
-        进入{roles[project.role][1]}工位 <Icon name="arrow" />
+        {ui("进入")}{ui(roles[project.role][1])}{ui("工位")} <Icon name="arrow" />
       </button>
     </div>
-    <h1>{ProjectFlow.title(code)}</h1>
-    <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{text}
+    <h1>{ui(ProjectFlow.title(code))}</h1>
+    <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{ui(text)}
       {!note && <LanBasis basis={projectBasis(project)} reveal={revealBasis}/>}
     </p>
     <WorkReply leading={<LanMic/>} code={code} answer={text => session.current.answer(text)} evidence={evidence}>{prompts.bar}</WorkReply>

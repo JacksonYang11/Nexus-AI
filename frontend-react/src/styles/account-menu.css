@@ -138,3 +138,34 @@
 @media(max-width:345px) {
   #root > header:has(#workbenchTools):has(.sn-trigger) > .brand img { width:64px }
 }
+
+.am-dialog[data-pane=settings] {width:min(460px,94vw)}
+.am-dialog[data-pane=settings] .am-inner {padding:22px 24px}
+.am-appearance {margin-bottom:8px}
+.am-appearance .am-themes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.am-themes button {
+  min-width:0;padding:4px 4px 9px;background:#ffffff06;color:var(--nx-muted);
+  box-shadow:var(--nx-edge);border-radius:14px;font-size:13px;transition:background .2s,box-shadow .2s
+}
+.am-themes button:hover {background:#ffffff0f;color:var(--nx-text)}
+.am-themes button[aria-pressed=true] {color:var(--nx-text);box-shadow:inset 0 0 0 1.5px var(--nx-lime)}
+.am-themes [data-theme=sage] {--a:#779382;--b:#969f71;--c:#c4d689;--base:#151e1c}
+.am-themes [data-theme=cobalt] {--a:#173aa7;--b:#174dff;--c:#64afff;--base:#09142d}
+.am-themes [data-theme=mist] {--a:#759c91;--b:#ae879b;--c:#efd7ea;--base:#393548}
+.am-themes button span {
+  position:relative;display:block;height:56px;border-radius:10px;margin-bottom:7px;overflow:hidden;
+  background:radial-gradient(ellipse 70% 170% at 85% 112%,var(--c),transparent 66%),
+    radial-gradient(ellipse 55% 145% at 54% 125%,var(--b),transparent 90%),
+    radial-gradient(ellipse 80% 150% at 0 11%,var(--a),transparent 86%),var(--base)
+}
+.am-themes svg {position:absolute;top:6px;right:6px;padding:3px;width:18px;height:18px;border-radius:50%;color:#15191c;background:#fff}
+.am-language {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:18px}
+.am-language div {display:flex;background:#0002;padding:3px;border-radius:12px}
+.am-language button {padding:7px 14px;color:var(--nx-muted);font-size:13px;border-radius:9px}
+.am-language [aria-pressed=true] {background:var(--nx-control);color:var(--nx-text);box-shadow:var(--nx-edge)}
+@media(max-width:470px){
+  .am-dialog[data-pane=settings] .am-inner {padding:16px}
+  .am-language button {padding:6px 9px}
+  .am-appearance .am-themes {gap:6px}
+  .am-themes button {font-size:12px}
+}

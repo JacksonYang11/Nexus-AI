@@ -126,7 +126,7 @@ export const Office = (() => {
   const fromURL = () => parseRoute(location.hash, projects, readProfiles())
   const listeners = new Set()
   let route = fromURL()
-  if (route.section === 'payroll' && route.code !== 'A' && rememberMonth(DEMO_MONTH)) syncPeriod()
+  if (route.section === 'payroll' && ['B','C'].includes(route.code) && rememberMonth(DEMO_MONTH)) syncPeriod()
   if (valid(route.code)) active = route.code
   let serial = 0
   let opener = window.history?.state?.opener
@@ -185,7 +185,7 @@ export const Office = (() => {
     const enter = () => {
       const previous = route.page
       route = next
-      if (route.section === 'payroll' && route.code !== 'A' && rememberMonth(DEMO_MONTH)) syncPeriod()
+      if (route.section === 'payroll' && ['B','C'].includes(route.code) && rememberMonth(DEMO_MONTH)) syncPeriod()
       opener = incoming
       snapshot = screen(request, y, closing ? previous : undefined)
       flushSync(() => listeners.forEach(listener => listener()))

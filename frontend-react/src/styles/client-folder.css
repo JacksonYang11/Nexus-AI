@@ -5,14 +5,17 @@
   width:75px;
   height:56px;
   flex:none;
-  color:#bfc9b7;
+  --folder-ink:var(--alt,var(--nx-lime));
+  --folder-card:color-mix(in srgb,var(--folder-ink) 16%,var(--nx-bg));
+  --folder-paper:color-mix(in srgb,var(--nx-lime) 31%,var(--nx-panel));
+  color:var(--nx-lime);
   isolation:isolate;
 }
 .client-folder::before {
   content:"";
   position:absolute;
   inset:77% 10% 0;
-  background:#090b0899;
+  background:color-mix(in srgb,var(--nx-bg) 70%,transparent);
   border-radius:50%;
   filter:blur(5px);
 }

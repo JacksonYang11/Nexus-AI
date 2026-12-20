@@ -210,7 +210,10 @@ test('deleted customer links, stale drafts and notifications cannot bind to a re
     assert.deepEqual(parseRoute(hash,projects,readProfiles()), {page:'board'})
 })
 
-test('each batch pauses for input, specific exceptions and final approval', async t => {
+test('ungrouped payroll requires the same source checks, exceptions and final approval', async t => {
+  const {resolveGate} = await import('../src/batchRules.js')
+  const line = code => rows().find(row => row.code === code)
+  const handle = (code, note) => resolveGate(line(code), note)
   const { setAccount } = await import('../src/accounts.js')
   const sales = setAccount('sales')
   t.after(() => setAccount('sales'))
@@ -231,6 +234,7 @@ test('each batch pauses for input, specific exceptions and final approval', asyn
     assert.equal(gate, 'input')
     setAccount('manager')
     assert.equal(ProjectFlow.confirmInput(code), false)
+    if (code !== 'A') assert.equal(ProjectFlow.takeOver(code, true), false)
     ProjectFlow.answer(code, '确认识别结果')
     assert.equal(project.awaitingInput, true)
     assert.equal(ProjectFlow.history(code).at(-1).to, sales.name)
@@ -239,12 +243,52 @@ test('each batch pauses for input, specific exceptions and final approval', asyn
     assert.equal(project.awaitingInput, true)
     assert.equal(ProjectFlow.work(code, 2).ready, false)
     assert.equal(ProjectFlow.archive(code), false)
+    assert.equal(project.groupId, undefined)
+    if (code !== 'A') {
+      assert.equal(ProjectFlow.confirmInput(code), false)
+      ProjectFlow.answer(code, '确认资料并计算')
+      assert.doesNotMatch(project.messages.at(-1).text, /批量/)
+      assert.equal(project.inputConfirmed, undefined)
+      assert.equal(ProjectFlow.evidence(code).key, code === 'B' ? 'onsite' : 'rules')
+      if (code === 'B') {
+        assert.equal(line(code).batchGate.stage,'supply')
+        assert.ok(Docs.data('B','onsite').rows.every(line => line[5] === "缺出勤记录"))
+        assert.equal(ProjectFlow.evidence('B').focus.column,5)
+        ProjectFlow.answer(code, '按满月试算')
+        assert.ok(!project.onsiteSupplied)
+        handle(code)
+        assert.equal(project.onsiteSupplied, true)
+      } else {
+        assert.equal(line(code).batchGate.stage,'submit')
+        handle(code, '客户核实 8 月全员按病假天数计算')
+        for (const stage of ['approve','validate','publish']) {
+          assert.equal(line(code).batchGate.stage,stage)
+          assert.equal(ProjectFlow.confirmInput(code), false)
+          assert.throws(() => handle(code))
+          setAccount('manager')
+          handle(code)
+          setAccount('sales')
+        }
+        assert.equal(project.batchRuleVersion,2)
+        assert.equal(line(code).versions[1].validation.checks[0].actual,60)
+      }
+      assert.ok(!line(code).batchGate)
+      assert.equal(project.awaitingInput,true)
+      setAccount('manager')
+      assert.equal(ProjectFlow.takeOver(code,true),true)
+      assert.equal(ProjectFlow.decisionOwner(project).id,'manager')
+      setAccount('sales')
+      assert.equal(ProjectFlow.confirmInput(code),false)
+      setAccount('manager')
+      assert.equal(ProjectFlow.takeOver(code,false),true)
+      setAccount('sales')
+    }
     assert.equal(ProjectFlow.confirmInput(code), true)
     assert.equal(ProjectFlow.confirmInput(code), false)
   }
   advance()
   for (const [code, questions] of Object.entries({
-    A: ['meals'], B: ['onsite', 'deferred'], C: ['unassigned', 'missing'],
+    A: ['meals'], B: ['deferred'], C: ['unassigned', 'missing'],
   })) {
     for (const key of questions) {
       const p = projects[code]
@@ -273,7 +317,9 @@ test('each batch pauses for input, specific exceptions and final approval', asyn
     setAccount('sales')
     const history = ProjectFlow.history(code)
     assert.equal(history.at(-1).from, manager.name)
-    assert.ok(history.filter(e => e.type === '决策').every(e => e.from === sales.name))
+    const managerActions = ['批准规则','校验规则','发布 V2']
+    assert.ok(history.filter(e => e.type === '决策').every(e =>
+      e.from === (code === 'C' && managerActions.includes(e.decision) ? manager.name : sales.name)))
     assert.equal(ProjectFlow.archive(code), false)
     assert.equal(rows().find(r => r.code === code).state, 'done')
     assert.ok(ProjectFlow.history(code).every(e => !e.from.startsWith('小') || !e.to.startsWith('小')))

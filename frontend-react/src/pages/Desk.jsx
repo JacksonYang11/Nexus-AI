@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { accounts, useAccount } from "../accounts.js";
 import PromptBar from "./PromptBar.jsx";
 import { deskPrompts, materialsQuestion, openRules } from "./deskPrompts.js";
@@ -82,6 +83,7 @@ function answerBasis(code, role, key) {
 }
 
 function PeerButtons({ code, role, state }) {
+  const ui = useText();
   function select(index) {
     if (index === role) return;
     Office.desk(code, index, deskCache(code, index).key || ProjectFlow.reports(code)[index][2]);
@@ -90,19 +92,22 @@ function PeerButtons({ code, role, state }) {
     {roles.map(([, name, title, tone], i) =>
       <button key={i} data-role={i} aria-pressed={role === i} style={{ "--tone": tone }}
         data-state={i === role ? state : ProjectFlow.actorState(code, i)}
-        onClick={() => select(i)}>{name}<small>{title.slice(0, 2)}</small></button>
+        onClick={() => select(i)}>{ui(name)}<small>{ui(title.slice(0, 2))}</small></button>
     )}
   </div>;
 }
 
 function DeskDiscussion({ code, role, room }) {
+  const ui = useText();
   const { project, revision, session, evidence } = room;
   const { rows } = useBoard();
   const [, name, job] = roles[role];
   const sales = useAccount().id === "sales";
   const run = code === "A" ? readA(project.period) : null;
   const [sample, original, source] = (run ? deskQuestions.A(run) : deskQuestions[code])[role];
-  const info = role === 2 && project.onsiteSupplied
+  const info = code === "B" && role === 2 && project.awaitingInput && !project.onsiteSupplied
+    ? "7 人的月薪标准合计 37,465 元，考勤还没补齐。请先让小文核对实际出勤和本月延付，我再算工资。"
+    : role === 2 && project.onsiteSupplied
     ? "小文已核对补交的考勤。7 人满月出勤、延付 0 元，月薪合计 37,465 元，不计打包服务费。"
     : role === 1 && project.batchRuleVersion
       ? "V" + project.batchRuleVersion + " 已按客户回函修订。日工资按 21.75 天折算，病假每天扣减日工资的 20%，事假按日工资扣减，法定加班计 3 倍。"
@@ -149,7 +154,8 @@ function DeskDiscussion({ code, role, room }) {
     }
     const materials = text === materialsQuestion || (preview && text !== sample && !finding);
     const documents = Docs.list(code).filter(d => d.role === role).map(d => d.title).join("、");
-    const basis = finding ? ProjectFlow.evidence(code) :
+    const awaitingSource = project.awaitingInput && source === project.stageDoc && text === sample;
+    const basis = finding || awaitingSource ? ProjectFlow.evidence(code) :
       materials ? {key:ProjectFlow.reports(code)[role][2]} : answerBasis(code,role,source);
     const reply = materials ? "我这边有" + documents + "。" :
       finding ? ProjectFlow.question(code).message.replace(/^小审查到/, "我查到") :
@@ -167,7 +173,7 @@ function DeskDiscussion({ code, role, room }) {
     <section className="desk-side" {...panel}>
       <div {...portrait} className="work-profile" data-actor={role} data-state={state}
         role="button" tabIndex={0} aria-expanded={expanded} aria-haspopup="dialog"
-        aria-label={(expanded ? "收起" : "展开") + name + "的岗位对话"}
+        aria-label={ui((expanded ? "收起" : "展开") + name + "的岗位对话")}
         onClick={toggle} onKeyDown={event => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -175,16 +181,16 @@ function DeskDiscussion({ code, role, room }) {
           }
         }}>
         <div>
-          <small id="workState">{local?.status || ProjectFlow.roleState(code, role)}</small>
-          <h1>{name}</h1><span>{job}</span>
+          <small id="workState">{ui(local?.status || ProjectFlow.roleState(code, role))}</small>
+          <h1>{ui(name)}</h1><span>{ui(job)}</span>
         </div>
       </div>
       <PeerButtons code={code} role={role} state={state} />
       <div className="work-discussion">
         <div className="task-line">
-          <b id="assignment">{local?.title || detail + " · " + metric}</b>
+          <b id="assignment">{ui(local?.title || detail + " · " + metric)}</b>
           {expanded && <button id="taskFile" onClick={() => evidence.current.reveal(ProjectFlow.reports(code)[role][2])}>
-            工作资料 <Icon name="arrow" />
+            {ui("工作资料")} <Icon name="arrow" />
           </button>}
         </div>
         <div id="dialogue" ref={log} role="log">
@@ -194,9 +200,9 @@ function DeskDiscussion({ code, role, room }) {
             const target = basis || (project.waiting && from === "阿岚" &&
               text === project.finding?.message && ProjectFlow.evidence(code));
             return <div key={i} className={outgoing ? "outgoing" : ""}>
-              {!outgoing && <b>{ProjectFlow.actorName(from)}</b>}
-              <p>{text}{!outgoing && target && <button type="button" className="chat-basis"
-                onClick={() => evidence.current.reveal(target.key,target.focus,"decision")}>查看依据</button>}</p>
+              {!outgoing && <b>{ui(ProjectFlow.actorName(from))}</b>}
+              <p>{outgoing ? text : ui(text)}{!outgoing && target && <button type="button" className="chat-basis"
+                onClick={() => evidence.current.reveal(target.key,target.focus,"decision")}>{ui("查看依据")}</button>}</p>
             </div>;
           })}
         </div>

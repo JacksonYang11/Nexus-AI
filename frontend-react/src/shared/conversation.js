@@ -339,8 +339,9 @@ export const Conversation =  (() => {
         return fail("当前浏览器不支持朗读。");
       try {
         const utterance = new SpeechSynthesisUtterance(turn.text);
-        utterance.lang = "zh-CN";
-        const voice = speechSynthesis.getVoices?.().find(v=>/^zh[-_](CN|Hans)/i.test(v.lang));
+        const inEnglish = document.documentElement.lang === "en" && !/\p{Script=Han}/u.test(turn.text);
+        utterance.lang = inEnglish ? "en-US" : "zh-CN";
+        const voice = speechSynthesis.getVoices?.().find(v=>inEnglish ? /^en[-_]/i.test(v.lang) : /^zh[-_](CN|Hans)/i.test(v.lang));
         if (voice) utterance.voice=voice;
         const watchdog=setTimeout(()=>{
           if(speech?.utterance===utterance) fail("朗读响应超时。");
@@ -444,7 +445,7 @@ export const Conversation =  (() => {
           endVoice();
           if(b.context==="home") add(b,getAccount().name,source.textContent);
           source.click();
-          if(document.querySelector("dialog[open]:not(#lanConversation)") || /查看|资料|记录/.test(source.textContent)) close();
+          if(document.querySelector("dialog[open]:not(#lanConversation)") || /查看|资料|记录|view|files|records/i.test(source.textContent)) close();
         };
         actions.append(button);
       }

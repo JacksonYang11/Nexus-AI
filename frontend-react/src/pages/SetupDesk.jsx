@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import PromptBar from "./PromptBar.jsx";
 import { setupPrompts } from "./deskPrompts.js";
 import { RuleIntake } from "./RuleChange.jsx";
@@ -37,6 +38,7 @@ function initialDraft(code, row) {
 }
 
 function SheetUpload({ draft, update, reading, busy, error }) {
+  const ui = useText();
   const picker = useRef(null);
   const [doc, setDoc] = useState(null);
   const [index, setIndex] = useState(0);
@@ -49,7 +51,12 @@ function SheetUpload({ draft, update, reading, busy, error }) {
       v != null && !["", "未缓存公式","待归属","未归属"].includes(String(v).trim())));
     setDoc(file);
     setIndex(i);
-    update({ attachments:[file.name], recognized:unique.size, issues:s.issues.length,
+    const column = pattern => s.headers.findIndex(value => pattern.test(String(value).trim()));
+    const job = column(/^(岗位|职务|职位|岗位名称)$/);
+    const base = column(/^(基本工资|月薪标准|工资标准|标准工资|底薪)([（(]元[）)])?$/);
+    const roster = s.idIndex < 0 || job < 0 || base < 0 || unique.size !== s.cleanRows.length ? [] :
+      s.cleanRows.map(r => ({id:String(r[s.idIndex] ?? "").trim(), job:String(r[job] ?? "").trim(), base:String(r[base] ?? "").trim()}));
+    update({ roster, attachments:[file.name], recognized:unique.size, issues:s.issues.length,
       sheet:s.name, count:draft.count || unique.size || "" });
   }
 
@@ -74,47 +81,49 @@ function SheetUpload({ draft, update, reading, busy, error }) {
     onDragOver={e => { e.preventDefault(); drag(true); }}
     onDragLeave={() => drag(false)}
     onDrop={e => { e.preventDefault(); drag(false); read(e.dataTransfer.files[0]); }}>
-    <input hidden type="file" ref={picker} aria-label="选择员工表" accept=".xlsx,.xls,.csv,.tsv"
+    <input hidden type="file" ref={picker} aria-label={ui("选择员工表")} accept=".xlsx,.xls,.csv,.tsv"
       onChange={e => { read(e.target.files[0]); e.target.value = ""; }}/>
-    {reading ? <div className="sd-progress" role="status">小文正在识别表头、核对员工编号…</div>
+    {reading ? <div className="sd-progress" role="status">{ui("小文正在识别表头、核对员工编号…")}</div>
       : !draft.attachments.length ? <button type="button" className="sd-drop" onClick={() => picker.current.click()}>
-        <Icon name="folder"/><span>拖入或选择员工表<small>可选　·　XLSX、XLS、CSV、TSV</small></span>
+        <Icon name="folder"/><span>{ui("拖入或选择员工表")}<small>{ui("可选　·　XLSX、XLS、CSV、TSV")}</small></span>
       </button>
       : <div className="sd-file">
         <div className="co-line">
           <strong>{draft.attachments[0]}</strong>
           <div className="co-actions">
-            {doc && <button type="button" className="co-btn" onClick={() => openPreview(doc,index)}>预览原表</button>}
-            <button type="button" className="co-btn" onClick={() => picker.current.click()}>重新选择</button>
+            {doc && <button type="button" className="co-btn" onClick={() => openPreview(doc,index)}>{ui("预览原表")}</button>}
+            <button type="button" className="co-btn" onClick={() => picker.current.click()}>{ui("重新选择")}</button>
             <button type="button" className="co-btn" onClick={() => {
               setDoc(null);
-              update({ attachments:[], recognized:null, issues:0, sheet:"" });
-            }}>移除</button>
+              update({ roster:[], attachments:[], recognized:null, issues:0, sheet:"" });
+            }}>{ui("移除")}</button>
           </div>
         </div>
-        {doc?.sheets.length > 1 && <select aria-label="员工表工作表" value={index}
+        {doc?.sheets.length > 1 && <select aria-label={ui("员工表工作表")} value={index}
           onChange={e => select(doc,Number(e.target.value))}>
           {doc.sheets.map((s,i) => <option value={i} key={i}>{s.name}</option>)}
         </select>}
         {sheet ? <>
-          <p>{sheet.name} · {sheet.cleanRows.length} 行 · {draft.recognized ? draft.recognized + " 个唯一编号" : "未识别有效员工编号，请填写人数"}</p>
-          {sheet.issues.length > 0 && <p className="sd-alert">{sheet.issues.length} 项待核对 · {sheet.issues[0].message}</p>}
-        </> : <p>仅保留文件名，重新选择文件后可预览原表。</p>}
+          <p>{sheet.name} · {sheet.cleanRows.length} {ui("行 ·")} {ui(draft.recognized ? draft.recognized + " 个唯一编号" : "未识别有效员工编号，请填写人数")}</p>
+          {sheet.issues.length > 0 && <p className="sd-alert">{sheet.issues.length} {ui("项待核对 ·")} {ui(sheet.issues[0].message)}</p>}
+        </> : <p>{ui("仅保留文件名，重新选择文件后可预览原表。")}</p>}
       </div>}
   </div>;
 }
 
 function Summary({ draft }) {
+  const ui = useText();
   const pairs = [
     ["客户公司", draft.name], ["服务类型", draft.service], ["员工人数", draft.count + " 人"],
     ["计薪方式", draft.period], ["计薪基数", draft.base], ["标准工时 / 天数", draft.attendance],
     ["发薪日", draft.payDay], ["补贴与扣减", draft.extras], ["员工表", draft.attachments.join("、")],
   ];
   return <dl className="sd-summary">{pairs.map(([key, value]) =>
-    <div key={key}><dt>{key}</dt><dd>{value || "—"}</dd></div>)}</dl>;
+    <div key={key}><dt>{ui(key)}</dt><dd>{ui(value || "—")}</dd></div>)}</dl>;
 }
 
 function ProfileForm({ code, row, create, draft, update, reading, busy, err, error, onTransfer }) {
+  const ui = useText();
   const created = useRef(null);
   const [saving, setSaving] = useState(false);
   const step = draft.step;
@@ -135,7 +144,7 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
         version:draft.version, service, count:Number(count), period, base:base.trim(), attendance:attendance.trim(),
         extras:extras.trim(), payDay:payDay.trim(), attachments,
         summary:[service, count + " 人", period, base.trim(), attendance.trim()].join(" · "),
-      });
+      }, period === "月薪" ? draft.roster : []);
       try { sessionStorage.removeItem(draftKey(code)); } catch {}
       document.querySelector(".sd-form-dialog[open] .sd-expand")?.click();
       if (saved.revision !== draft.version && !reduced.matches) onTransfer(created.current);
@@ -149,39 +158,39 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
 
   return <form className="co-panel sd-form" onSubmit={submit}>
     <ol className="sd-steps">{steps.map((label,i) => <li key={i} aria-current={step === i ? "step" : undefined}
-      data-done={step > i}><i>{i < step ? <Icon name="check"/> : i+1}</i>{label}</li>)}</ol>
+      data-done={step > i}><i>{i < step ? <Icon name="check"/> : i+1}</i>{ui(label)}</li>)}</ol>
     <div hidden={step !== 0}>
-      <h2>{row ? "编辑公司资料" : "创建公司"}</h2>
+      <h2>{ui(row ? "编辑公司资料" : "创建公司")}</h2>
       <fieldset disabled={step !== 0 || saving} className="sd-fields">
-        <label className="sd-wide">公司名称<input required maxLength={60} placeholder="填写客户公司名称"
+        <label className="sd-wide">{ui("公司名称")}<input required maxLength={60} placeholder={ui("填写客户公司名称")}
           readOnly={!!row || !!created.current} {...bind("name")}/></label>
-        <label>服务类型<select {...bind("service")}>
-          {["劳务派遣","薪酬代算","业务外包"].map(x => <option key={x}>{x}</option>)}
+        <label>{ui("服务类型")}<select {...bind("service")}>
+          {["劳务派遣","薪酬代算","业务外包"].map(x => <option key={x} value={x}>{ui(x)}</option>)}
         </select></label>
-        <label>员工人数<input type="number" placeholder="输入人数或导入员工表" min="1" max="999999" required {...bind("count")}/></label>
+        <label>{ui("员工人数")}<input type="number" placeholder={ui("输入人数或导入员工表")} min="1" max="999999" required {...bind("count")}/></label>
         <div className="sd-wide"><SheetUpload {...{draft, update, reading, busy, error}}/></div>
       </fieldset>
     </div>
     {step === 1 && <div>
-      <h2>确认计薪标准</h2>
+      <h2>{ui("确认计薪标准")}</h2>
       <div className="sd-fields">
-        <label>计薪方式<select {...bind("period")}>{["月薪","日薪","时薪"].map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>发薪日<input placeholder="如次月 15 日（选填）" maxLength={50} {...bind("payDay")}/></label>
-        <label>计薪基数<input placeholder="如按员工表内基本工资" required maxLength={120} {...bind("base")}/></label>
-        <label>标准工时 / 天数<input placeholder="如每日 8 小时，月计薪 22 天" required maxLength={120} {...bind("attendance")}/></label>
-        <label className="sd-wide">补贴与扣减<textarea placeholder="如夜班津贴、缺勤扣减等约定（选填）" maxLength={500} {...bind("extras")}/></label>
+        <label>{ui("计薪方式")}<select {...bind("period")}>{["月薪","日薪","时薪"].map(x => <option key={x} value={x}>{ui(x)}</option>)}</select></label>
+        <label>{ui("发薪日")}<input placeholder={ui("如次月 15 日（选填）")} maxLength={50} {...bind("payDay")}/></label>
+        <label>{ui("计薪基数")}<input placeholder={ui("如按员工表内基本工资")} required maxLength={120} {...bind("base")}/></label>
+        <label>{ui("标准工时 / 天数")}<input placeholder={ui("如每日 8 小时，月计薪 22 天")} required maxLength={120} {...bind("attendance")}/></label>
+        <label className="sd-wide">{ui("补贴与扣减")}<textarea placeholder={ui("如夜班津贴、缺勤扣减等约定（选填）")} maxLength={500} {...bind("extras")}/></label>
       </div>
     </div>}
-    {step === 2 && <div><h2>核对公司档案</h2><Summary draft={draft}/></div>}
-    {mismatch && step !== 1 && <p className="sd-alert">员工表识别到 {draft.recognized} 个唯一编号，建档将使用填写的 {draft.count} 人。</p>}
+    {step === 2 && <div><h2>{ui("核对公司档案")}</h2><Summary draft={draft}/></div>}
+    {mismatch && step !== 1 && <p className="sd-alert">{ui("员工表识别到")} {draft.recognized} {ui("个唯一编号，建档将使用填写的")} {draft.count} {ui("人。")}</p>}
     {step === 2 && (mismatch || draft.issues > 0) &&
-      <label className="sd-confirm"><input required type="checkbox"/>已核对员工表，按填写人数建档</label>}
+      <label className="sd-confirm"><input required type="checkbox"/>{ui("已核对员工表，按填写人数建档")}</label>}
     {err && <p role="alert">{err}</p>}
     <div className="co-actions">
       {step > 0 && <button type="button" className="co-btn" disabled={saving} onClick={() => update({step:step-1})}>
-        {step === 2 ? "返回修改" : "上一步"}</button>}
+        {ui(step === 2 ? "返回修改" : "上一步")}</button>}
       <button type="submit" className="co-btn primary" disabled={reading || saving}>
-        {step === 0 ? "下一步" : step === 1 ? "核对档案" : saving ? "交接中…" : "保存并交给小规"}<Icon name="arrow"/>
+        {ui(step === 0 ? "下一步" : step === 1 ? "核对档案" : saving ? "交接中…" : "保存并交给小规")}<Icon name="arrow"/>
       </button>
     </div>
   </form>;
@@ -212,6 +221,7 @@ function feedback(row, draft, role, reading, sales) {
 }
 
 function Discussion({ role, row, draft, reading, intake }) {
+  const ui = useText();
   const [, name, job] = roles[role];
   const portrait = usePortrait(role,"working",true);
   const { panel, modal, expanded, toggle } = useChatZoom(name, row?.name || draft.name || "新建客户");
@@ -306,13 +316,13 @@ function Discussion({ role, row, draft, reading, intake }) {
 
   return <><aside className="sd-side" {...panel}>
     <div {...portrait} className="work-profile" data-actor={role}>
-      <div><small>{role ? "规则制定" : "公司建档"}</small><h1>{name}</h1><span>{job}</span></div>
+      <div><small>{ui(role ? "规则制定" : "公司建档")}</small><h1>{ui(name)}</h1><span>{ui(job)}</span></div>
     </div>
     <div className="sd-chat glass">
       <div role="log" ref={list} className="sd-log">
-        <b>{name}</b><p>{brief}</p>
+        <b>{ui(name)}</b><p>{ui(brief)}</p>
         {messages.map(({text,reply},i) => <div key={i}>
-          <p className="sd-question">{text}</p><b>{name}</b><p>{reply}</p>
+          <p className="sd-question">{text}</p><b>{ui(name)}</b><p>{ui(reply)}</p>
         </div>)}
       </div>
       {expanded && <PromptBar items={setupPrompts({role,row,sales,intake})} onPick={ask}/>}
@@ -324,14 +334,14 @@ function Discussion({ role, row, draft, reading, intake }) {
         e.currentTarget.reset();
         input.focus({preventScroll:true});
       }}>
-        <input name="message" aria-haspopup="dialog" maxLength={240} aria-label={"与" + name + "对话"} placeholder={role ? "询问计薪标准或说明调整内容…" : "询问员工表或人数…"}/>
-        <button aria-label={"发送给" + name}><Icon name="arrow"/></button>
+        <input name="message" aria-haspopup="dialog" maxLength={240} aria-label={ui("与" + name + "对话")} placeholder={ui(role ? "询问计薪标准或说明调整内容…" : "询问员工表或人数…")}/>
+        <button aria-label={ui("发送给" + name)}><Icon name="arrow"/></button>
       </form>
     </div>
     {records.length > 0 && <section className="sd-history glass">
-      <h2>交接记录</h2>
+      <h2>{ui("交接记录")}</h2>
       {records.map(({at,from,to,action},i) => <div key={i}>
-        <span>{from} → {to}</span><time>{when.format(at)}</time><p>{action}</p>
+        <span>{ui(from)} → {ui(to)}</span><time>{when.format(at)}</time><p>{ui(action)}</p>
       </div>)}
     </section>}
   </aside>{modal}</>;
@@ -362,6 +372,7 @@ function useRuleView(row, role, account) {
 }
 
 function SetupPath({ code, row, role, transferring, reading, draft, ruleView, intake }) {
+  const ui = useText();
   const submitted = row?.ruleDraft?.stage;
   const sample = !!Office.projects[code];
   const handed = sample || !!row?.setup?.events?.some(e => e.from === "阿岚" && e.to === "小规");
@@ -379,13 +390,13 @@ function SetupPath({ code, row, role, transferring, reading, draft, ruleView, in
     const [id, name] = roles[i];
     const locked = i === 1 && !ready;
     return <button type="button" aria-current={role === i && !locked ? "step" : undefined}
-      aria-label={name + "，" + label} disabled={locked || transferring || reading}
+      aria-label={ui(name + "，" + label)} disabled={locked || transferring || reading}
       onClick={() => { if (i !== role) sample && i === 0 ? Office.desk(code, 0) : Office.setup(code, i); }}>
       <span className="sd-face"><img src={deskTextures[id-1].talk} alt=""/></span>
-      <span>{name}<small>{label}</small></span>
+      <span>{ui(name)}<small>{ui(label)}</small></span>
     </button>;
   }
-  return <nav className="sd-path" aria-label="建档工位" data-linked={handed} data-moving={!!transferring || intake === "reading"}>
+  return <nav className="sd-path" aria-label={ui("建档工位")} data-linked={handed} data-moving={!!transferring || intake === "reading"}>
     {node(0, first)}
     <span className="sd-trace" aria-hidden="true">
       <span>1 0 1 1 0 0 1 0</span>
@@ -396,6 +407,7 @@ function SetupPath({ code, row, role, transferring, reading, draft, ruleView, in
 }
 
 export default function SetupDesk({code, role}) {
+  const ui = useText();
   const account = useAccount();
   const { rows, createCompany } = useBoard();
   const row = rows.find(r => r.code === code);
@@ -419,11 +431,11 @@ export default function SetupDesk({code, role}) {
     const next = { ...draft, ...fields };
     setDraft(next);
     error("");
-    try { sessionStorage.setItem(draftKey(code), JSON.stringify(next)); } catch {}
+    try { sessionStorage.setItem(draftKey(code), JSON.stringify({...next,roster:undefined})); } catch {}
   }
   if (code !== "new" && !row) return <section className="wb-co">
-    <div className="co-panel"><h2>该客户已删除</h2>
-      <button className="co-link" onClick={Office.clients}>返回客户列表</button></div>
+    <div className="co-panel"><h2>{ui("该客户已删除")}</h2>
+      <button className="co-link" onClick={Office.clients}>{ui("返回客户列表")}</button></div>
   </section>;
   const locked = account.id !== "sales" || row?.ruleDraft?.stage === "review";
   const visible = locked ? (row?.setup || {step:0, attachments:[]}) : draft;
@@ -431,8 +443,8 @@ export default function SetupDesk({code, role}) {
     <div className="sd-toolbar">
       <SetupPath {...{code,row,role,reading,transferring,ruleView,intake}} draft={visible}/>
       <div className="sd-client">
-        <button onClick={row ? details : Office.clients}><Icon name="back"/>{row ? "公司详情" : "我的客户"}</button>
-        <strong>{row?.name || visible.name || "新建客户"}</strong>
+        <button onClick={row ? details : Office.clients}><Icon name="back"/>{ui(row ? "公司详情" : "我的客户")}</button>
+        <strong>{row?.name || visible.name || ui("新建客户")}</strong>
       </div>
     </div>
     <div className="work-columns">
@@ -440,9 +452,9 @@ export default function SetupDesk({code, role}) {
       <ZoomForm>
         {role === 1 ? <RuleIntake.Provider value={report}><SetupRules row={row} next={details} editorView={ruleView}/></RuleIntake.Provider> :
           locked ? <section className="co-panel">
-            <h2>公司资料</h2>
+            <h2>{ui("公司资料")}</h2>
             {row?.setup && <Summary draft={{...row.setup,name:row.name}}/>}
-            <p>{row?.ruleDraft?.stage === "review" ? "规则审核中，暂时无法修改公司资料。" : "公司资料由业务员登记和维护。"}</p>
+            <p>{ui(row?.ruleDraft?.stage === "review" ? "规则审核中，暂时无法修改公司资料。" : "公司资料由业务员登记和维护。")}</p>
           </section> :
           <ProfileForm {...{draft,row,code,update,reading,busy,err,error}} create={createCompany} onTransfer={transfer}/>}
       </ZoomForm>

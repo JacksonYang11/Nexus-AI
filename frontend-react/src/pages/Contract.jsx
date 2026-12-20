@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { getAccount, useSignedOut } from "../accounts.js";
 import { contractPages, downloadContract } from "../contract.js";
@@ -12,13 +13,13 @@ const kinds = { employee:"员工劳动合同", company:"公司派遣协议" };
 
 function initial(person, kind) {
   return {
-    ...person, kind, client:person.code+" 公司", agency:"", location:"",
+    ...person, kind, client:person.companyName || person.code+" 公司", agency:"", location:"",
     start:"", end:"", salary:"", payday:"", hours:"标准工时制", version:1,
   };
 }
 
 function examples(data) {
-  const company = data.code + " 公司";
+  const company = data.companyName || data.code + " 公司";
   const sample = {
     agency:"派遣机构（示例）", client:data.agency === company ? "用工单位（示例）" : company,
     job:"后勤服务员（示例）", start:"2027-01-01", end:"2028-12-31", salary:"4500", payday:"15",
@@ -30,6 +31,7 @@ function examples(data) {
 }
 
 function ContractForm({data, onChange, onConfirm}) {
+  const ui = useText();
   const company = data.kind === "company";
   const term = company ? "协议" : "合同";
   const bind = key => ({
@@ -66,35 +68,36 @@ function ContractForm({data, onChange, onConfirm}) {
   return <form onSubmit={confirm} onChange={()=>setProblem("")}>
     <div className="lc-editor">
       <fieldset>
-        <legend>{company ? "签约与派遣 · 1 人" : "签约与派遣"}</legend>
+        <legend>{ui(company ? "签约与派遣 · 1 人" : "签约与派遣")}</legend>
         <div className="lc-grid">
-          {company && <label>甲方 · 用工单位<input {...bind("client")} maxLength={42}/></label>}
-          <label>{company ? "乙方" : "甲方"} · 派遣单位<input {...bind("agency")} placeholder="填写签约单位名称" maxLength={42}/></label>
-          {!company && <label>用工单位<input {...bind("client")} maxLength={42}/></label>}
-          <label>工作岗位<input {...bind("job")} placeholder="填写实际岗位" maxLength={28}/></label>
-          <label>工作地点<input {...bind("location")} maxLength={42} placeholder="填写工作地点"/></label>
+          {company && <label>{ui("甲方 · 用工单位")}<input {...bind("client")} maxLength={42}/></label>}
+          <label>{ui(company ? "乙方" : "甲方")} {ui("· 派遣单位")}<input {...bind("agency")} placeholder={ui("填写签约单位名称")} maxLength={42}/></label>
+          {!company && <label>{ui("用工单位")}<input {...bind("client")} maxLength={42}/></label>}
+          <label>{ui("工作岗位")}<input {...bind("job")} placeholder={ui("填写实际岗位")} maxLength={28}/></label>
+          <label>{ui("工作地点")}<input {...bind("location")} maxLength={42} placeholder={ui("填写工作地点")}/></label>
         </div>
       </fieldset>
       <fieldset>
-        <legend>期限与报酬</legend>
+        <legend>{ui("期限与报酬")}</legend>
         <div className="lc-grid">
-          <label>{term}起始日<input {...bind("start")} type="date" max="9999-12-31"/></label>
-          <label>{term}截止日<input {...bind("end")} type="date" min={data.start} max="9999-12-31"/></label>
-          <label>月基本工资（元）<input {...bind("salary")} type="number" min="0.01" max="99999999.99" step="0.01" placeholder="按约定填写"/></label>
-          <label>每月发薪日<input {...bind("payday")} type="number" min="1" max="28" placeholder="1 至 28 日"/></label>
-          <label>工时制度<select {...bind("hours")}>{["标准工时制","综合计算工时工作制","不定时工作制"].map(v=><option key={v}>{v}</option>)}</select></label>
+          <label>{term}{ui("起始日")}<input {...bind("start")} type="date" max="9999-12-31"/></label>
+          <label>{term}{ui("截止日")}<input {...bind("end")} type="date" min={data.start} max="9999-12-31"/></label>
+          <label>{ui("月基本工资（元）")}<input {...bind("salary")} type="number" min="0.01" max="99999999.99" step="0.01" placeholder={ui("按约定填写")}/></label>
+          <label>{ui("每月发薪日")}<input {...bind("payday")} type="number" min="1" max="28" placeholder={ui("1 至 28 日")}/></label>
+          <label>{ui("工时制度")}<select {...bind("hours")}>{["标准工时制","综合计算工时工作制","不定时工作制"].map(v=><option key={v} value={v}>{ui(v)}</option>)}</select></label>
         </div>
       </fieldset>
       {problem && <p role="alert">{problem}</p>}
     </div>
     <footer>
-      <button type="button" onClick={()=>{onChange(examples(data));setProblem("");}}>填入示例</button>
-      <button className="lc-primary" type="submit">确认并生成草稿 <Icon name="arrow"/></button>
+      <button type="button" onClick={()=>{onChange(examples(data));setProblem("");}}>{ui("填入示例")}</button>
+      <button className="lc-primary" type="submit">{ui("确认并生成草稿")} <Icon name="arrow"/></button>
     </footer>
   </form>;
 }
 
 function Preview({data, edit}) {
+  const ui = useText();
   const pages = contractPages(data);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
@@ -107,7 +110,7 @@ function Preview({data, edit}) {
     finally { setBusy(false); }
   }
   return <>
-    <div className="lc-pages" tabIndex="0" aria-label={kinds[data.kind]+"全文"}>
+    <div className="lc-pages" tabIndex="0" aria-label={ui(kinds[data.kind]+"全文")}>
       {pages.map(({title,subtitle,fields,sections,signatures},i)=><article key={i} className={fields && "lc-cover"}>
         {title && <h3>{title}</h3>}
         {subtitle && <div className="lc-subtitle">{subtitle}</div>}
@@ -123,19 +126,20 @@ function Preview({data, edit}) {
             {column.map((line,j)=><p key={j}>{line}</p>)}
           </div>)}
         </div>}
-        <div className="lc-folio">脱敏演示 · 未签署<span>第 {i+1} 页　共 {pages.length} 页</span></div>
+        <div className="lc-folio">{ui("脱敏演示 · 未签署")}<span>{ui("第")} {i+1} {ui("页　共")} {pages.length} {ui("页")}</span></div>
       </article>)}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{ui(error)}</p>}
     <footer>
-      <button disabled={busy} onClick={edit}><Icon name="back"/>返回修改</button>
-      <button disabled={busy} onClick={()=>save("docx")}><Icon name="download"/>下载 Word</button>
-      <button disabled={busy} className="lc-primary" onClick={()=>save("pdf")}><Icon name="download"/>下载 PDF</button>
+      <button disabled={busy} onClick={edit}><Icon name="back"/>{ui("返回修改")}</button>
+      <button disabled={busy} onClick={()=>save("docx")}><Icon name="download"/>{ui("下载 Word")}</button>
+      <button disabled={busy} className="lc-primary" onClick={()=>save("pdf")}><Icon name="download"/>{ui("下载 PDF")}</button>
     </footer>
   </>;
 }
 
 function ContractDialog({person, close}) {
+  const ui = useText();
   const ref = useRef(null);
   const key = kind => [getAccount().id,person.code,person.employee,kind].join("/");
   const readDraft = kind => drafts.get(key(kind)) || {data:initial(person,kind)};
@@ -159,14 +163,14 @@ function ContractDialog({person, close}) {
     onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===ref.current)close();}}>
     <div className="lc-sheet">
       <header>
-        <div><span>{person.code} 公司　/　{person.employee}　·　脱敏演示</span>
-          <h2 id="lc-title">{preview ? title+"草稿 · V"+data.version : "生成"+title}</h2>
+        <div><span>{ui(person.companyName || person.code+" 公司")}　/　{person.employee}　{ui("·　脱敏演示")}</span>
+          <h2 id="lc-title">{ui(preview ? title+"草稿 · V"+data.version : "生成"+title)}</h2>
         </div>
-        <div className="lc-kinds" role="group" aria-label="文书类型">
+        <div className="lc-kinds" role="group" aria-label={ui("文书类型")}>
           {Object.entries(kinds).map(([kind,label])=><button type="button" key={kind}
-            aria-pressed={data.kind===kind} onClick={()=>setState(readDraft(kind))}>{label}</button>)}
+            aria-pressed={data.kind===kind} onClick={()=>setState(readDraft(kind))}>{ui(label)}</button>)}
         </div>
-        <button aria-label={"关闭"+title} onClick={close}><Icon name="close"/></button>
+        <button aria-label={ui("关闭"+title)} onClick={close}><Icon name="close"/></button>
       </header>
       {preview ? <Preview key={data.kind} data={data} edit={()=>update({...state,preview:false})}/> :
         <ContractForm key={data.kind} data={data} onChange={next=>update({...state,data:next})} onConfirm={generate}/>}

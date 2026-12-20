@@ -16,6 +16,7 @@ export function stageOf(row) {
   if (row.state === "setup" || row.configured === false) return "setup";
   if (p?.held || p?.intakePaused || p?.workPaused) return "paused";
   if (row.gate || row.state === "waiting" || p?.waiting || p?.awaitingInput || p?.done) return "waiting";
+  if (row.first?.state === "running") return row.owner === "小文" ? "intake" : "running";
   if (!p?.started) return "idle";
   return p.dispatching || p.role === 0 ? "intake" : "running";
 }
@@ -27,11 +28,16 @@ export const needsDecision = row => stageOf(row) === "waiting";
 export function tasksFor(row, account) {
   const manager = account.id === "manager";
   const tasks = [];
-  if (row.batchGate) {
+  if (row.first) {
+    if (row.first.assignee === account.id) tasks.push({
+      row, section:"payroll", owner:row.owner, issue:row.issue || row.status,
+      action:manager ? "审核结果" : "核对资料", detail:row.status, decision:true
+    });
+  } else if (row.batchGate) {
     const {owner, title, message, action} = row.batchGate;
     if (owner === account.id && !manager && row.ruleDraft?.stage !== "returned")
       tasks.push({row,section:"payroll",owner:row.owner,issue:title,action,detail:message,decision:true});
-  } else if (row.issue && (row.gate === "review") === manager) {
+  } else if (row.issue && (row.gate === "review" || !!row.project?.takenBy) === manager) {
     const action = row.gate === "review" ? "复核与归档" : row.gate === "input" ? "核对资料" : row.action;
     tasks.push({ row, section:"payroll", owner:row.owner, issue:row.issue, action,
       detail:row.project?.summary, decision:needsDecision(row) });

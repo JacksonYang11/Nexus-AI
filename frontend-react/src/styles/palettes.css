@@ -1,0 +1,151 @@
+:root[data-palette=cobalt] {
+  --nx-bg:#080d1c;--nx-panel:#111b31;--nx-control:#1e2c49;
+  --nx-text:#f3f6ff;--nx-muted:#abbad4;--nx-lime:#a1c4ff;--nx-red:#ffb692;
+  --light-a:#1a4aff;--light-b:#173aa7;--light-c:#3478ff;
+  --primary:linear-gradient(113deg,#225dff,#153ee0);--on-primary:#fff;
+  --sheet:#0f182ddb;--alt:#86d3f5;--tint:#82a8ff;
+  --wall:linear-gradient(120deg,#060b19,#0b1531 57%,#050a1b);
+  --warning-bg:#3d2c31;
+}
+:root[data-palette=mist] {
+  --nx-bg:#1f202b;--nx-panel:#30313e;--nx-control:#444653;
+  --nx-text:#fcf8fc;--nx-muted:#c8c7d1;--nx-lime:#f1d2e1;--nx-red:#ffab91;
+  --light-a:#ae879b;--light-b:#759c91;--light-c:#bdb7d2;
+  --primary:linear-gradient(110deg,#f3d3e2,#d7cedf 66%,#bed7d0);--on-primary:#202031;
+  --sheet:#282b38cc;--alt:#b9e0d6;--tint:#dac6e3;
+  --wall:linear-gradient(116deg,#262432,#373443 48%,#1a2730);
+  --warning-bg:#50363b;
+}
+:root[data-palette] {
+  --nx-line:#e7ecff20;
+  --nx-edge:inset 0 0 0 1px #e5ebff0e,inset 0 1px #fff1;
+  --surface:linear-gradient(128deg,#f6f4ff0a,transparent 70%),var(--sheet);
+  --nx-glass:var(--surface);--active:color-mix(in srgb,var(--tint) 15%,var(--nx-panel));
+  --soft:color-mix(in srgb,var(--tint) 12%,transparent);
+  --rim:color-mix(in srgb,var(--tint) 37%,transparent);
+  color:var(--nx-text);
+}
+[data-palette] #root > .ambient {background:var(--wall)}
+[data-palette] #root > .ambient:before {background:radial-gradient(ellipse 36% 49% at 14% 51%,var(--light-a),transparent 92%)}
+[data-palette] #root > .ambient i {background:radial-gradient(ellipse 40% 36% at 54% 69%,var(--light-b),transparent 90%)}
+[data-palette] #root > .ambient:after {background:radial-gradient(ellipse 30% 36% at 77% 30%,var(--light-c),transparent 93%)}
+[data-palette] #root .sn-nav {background:color-mix(in srgb,var(--nx-bg) 74%,transparent)}
+[data-palette] #root .sn-nav[data-open=true] {background:color-mix(in srgb,var(--nx-bg) 93%,transparent)}
+[data-palette] .sn-nav .sn-row[aria-current] {background:var(--soft)}
+[data-palette] .wb-directory {--nx-glass:var(--surface)}
+[data-palette] .wb-metrics button,[data-palette] .wb-dashboard .ac-panel {background:var(--surface);box-shadow:var(--nx-edge)}
+[data-palette] .wb-metrics button[data-metric] {--tint:var(--nx-lime)}
+[data-palette] .wb-metrics :is([data-metric=running],[data-metric=archived]) {--tint:var(--alt)}
+[data-palette] .wb-metrics button[aria-pressed=true] {
+  background:radial-gradient(ellipse at 0 0,var(--rim),transparent 90%),var(--sheet);
+  box-shadow:inset 0 0 0 1px var(--rim)
+}
+[data-palette=cobalt] .wb-metrics button[aria-pressed=true] {
+  background:linear-gradient(122deg,#154dffeb,#102e9fc9);--tint:#dceaff;
+}
+[data-palette] .wb-metrics button:hover {box-shadow:inset 0 0 0 1px var(--rim)}
+[data-palette] .wb-metrics :is(.wb-metric-label,strong,.dot-number) {color:var(--nx-text)}
+[data-palette] .wb-metrics strong small {color:var(--nx-muted)}
+[data-palette] .wb-monthly {
+  --stage-setup:#c2b4d1;--stage-idle:#949daf;--stage-intake:var(--nx-lime);
+  --stage-running:#8e9eff;--stage-waiting:var(--nx-red);--stage-paused:#dfc38e;--stage-done:var(--alt)
+}
+[data-palette] .wb-track button[data-stage=idle] {color:var(--stage-color)}
+[data-palette] .wb-client[data-selected=true] {background:var(--active);box-shadow:inset 0 0 0 1px var(--rim)}
+[data-palette] .wb-client .wb-action:hover,[data-palette] .wb-client:hover {background-color:var(--active)}
+[data-palette] .wb-client[data-code=B] {--accent:var(--alt)}
+[data-palette] .wb-client[data-code=C] {--accent:#d2c6f5}
+[data-palette] .wb-config,[data-palette] .wb-due:not([data-late=true]) {color:var(--alt)}
+[data-palette] :is(.wb-modal,.ba-dialog,.am-dialog,.cr-dialog,.lc-sheet,.wb-list) {background:var(--nx-panel)}
+[data-palette] .ba-dialog {background:radial-gradient(ellipse at 2% 0,var(--soft),transparent 64%),var(--nx-panel)}
+[data-palette] .ba-dialog :is(.ba-speaker,em,.ba-amount),[data-palette] .ba-tab button[aria-pressed=true] {background:var(--soft)}
+[data-palette] .ba-dialog th,[data-palette] .fp-table th {background:var(--nx-control)}
+[data-palette] :is(.pay-doc,.salary-step,.au-sheet,.rd-reader,.cabinet) {
+  --doc-active:var(--active);--doc-alert:var(--warning-bg);--doc-hover:var(--nx-control)
+}
+[data-palette] .ba-dialog :is(td[data-flag=true],mark,[role=alert]),[data-palette] .fp-table input[aria-invalid=true],
+[data-palette] .pay-doc tbody tr>td.pd-issue {
+  background:var(--warning-bg);color:var(--nx-red);box-shadow:inset 2px 0 var(--nx-red);
+}
+[data-palette] .wb-co header.co-line strong[data-state=waiting] {
+  color:var(--nx-red);background:var(--warning-bg);padding:4px 8px;border-radius:8px
+}
+[data-palette] #root > .ambient:after {mask-image:linear-gradient(transparent 10%,#0007 28%,#000 49%)}
+[data-palette] .am-avatar {background:var(--active);color:var(--nx-lime)}
+[data-palette] .am-avatar[data-id=manager] {background:var(--nx-control);color:var(--alt)}
+[data-palette] #officeHome .office-projects .project.idle-project:not(.current) {background:var(--sheet)}
+[data-palette] :is(.co-success,.fp-detail,.mu-period,.sd-trace) {background:var(--soft)}
+[data-palette] #officeHome :is(.secretary,.station),[data-palette] .office-projects .project {
+  background:radial-gradient(ellipse at 80% 30%,var(--soft),transparent 78%),var(--surface);
+}
+[data-palette] #officeHome :is(.station:hover,.station[data-state=working]),[data-palette] .office-projects .project.current,
+[data-palette] #desk .work-profile {
+  background:radial-gradient(ellipse at 65% 48%,var(--rim),transparent 75%),var(--sheet);box-shadow:inset 0 0 0 1px var(--rim)
+}
+[data-palette] #officeHome .portrait-numbers {color:var(--nx-lime)}
+[data-palette] #officeHome .portrait-numbers span+span {color:var(--alt)}
+[data-palette] #officeHome #consult,[data-palette] #workInput,[data-palette] .lan-write,
+[data-palette] .ba-dialog textarea,[data-palette] .ba-scroll {background:color-mix(in srgb,var(--nx-bg) 80%,transparent)}
+[data-palette] #workPeers button[aria-pressed=true],[data-palette] #workPeers button:hover,
+[data-palette] #dialogue .outgoing p,[data-palette] #lanConversation .lan-turn.mine p {background:var(--soft);box-shadow:inset 0 0 0 1px var(--rim)}
+[data-palette] #evidence :is(.evidence-tools,#evidenceDetail),[data-palette] #delivery #handoffNote {background:var(--nx-panel)}
+[data-palette] #signals g.lit {color:var(--rim)}
+[data-palette] #signals .signal-dot {filter:drop-shadow(0 0 3px var(--nx-lime))}
+[data-palette] #root :is(.wb-button.wb-primary,.co-btn.primary,.co-tabs button[aria-pressed=true],.ba-trigger[data-ready=true],#uploadIntake),
+[data-palette] :is(.wb-modal .wb-primary,.ba-dialog footer .ba-primary,.lc-sheet .lc-primary),
+[data-palette] #officeHome #consult [type=submit],[data-palette] #workInput [type=submit],[data-palette] #lanConversation .lan-send:enabled {
+  background:var(--primary);color:var(--on-primary);box-shadow:inset 0 1px #ffffff25
+}
+
+/* Only unresolved fields change. The active field has its own focus ring. */
+:root[data-signal=line] {
+  --issue-ink:#ff979a;
+  --issue-face:linear-gradient(110deg,#22222c,#30272e) padding-box,linear-gradient(115deg,#ffffffcf,#ffffff6b) border-box;
+  --issue-ring:white;
+}
+:root[data-signal=glow] {
+  --issue-ink:white;
+  --issue-face:
+    radial-gradient(ellipse 42% 54% at 54% 113%,#ffc373ba,transparent 90%) padding-box,
+    linear-gradient(104deg,#171516,#394a3a 31%,#7b484d 65%,#26232e) padding-box,
+    linear-gradient(108deg,#3a232a,#899d75 34%,#706ba3 67%,#937193) border-box;
+  --issue-ring:#fff;
+}
+:root[data-signal] :is(.pay-doc tbody tr>td.pd-issue,.ba-dialog td[data-flag=true]) {
+  isolation:isolate;
+  background:var(--doc-panel,transparent);box-shadow:none;
+  color:var(--issue-ink);font-weight:550;text-align:center;
+}
+:root[data-signal] .pay-doc td.pd-issue[data-amount] {text-align:right}
+:root[data-signal] .pay-doc td.pd-issue:not(:first-child):not(.pd-sheet tr>:nth-child(2)),
+:root[data-signal] .ba-dialog td[data-flag=true] {position:relative}
+:root[data-signal] :is(.pay-doc td.pd-issue,.ba-dialog td[data-flag=true])::before {
+  content:"";position:absolute;inset:3px 5px;pointer-events:none;z-index:-1;
+  border:1px solid transparent;border-radius:9px;background:var(--issue-face);
+}
+:root[data-signal] .pay-doc td.pd-issue.pd-selected {outline:none}
+:root[data-signal] :is(.pay-doc td.pd-issue,.ba-dialog td[data-flag=true]):is(.pd-selected,:focus-visible)::before {
+  box-shadow:inset 0 0 0 1.5px var(--issue-ring),0 0 0 1px #ffffff9c;
+}
+:root[data-signal] :is(.ba-dialog mark,.fp-table input[aria-invalid=true]) {
+  background:var(--issue-face);color:var(--issue-ink);border:1px solid transparent;box-shadow:none
+}
+
+[data-palette] #workPeers button[aria-pressed=true],[data-palette] .work-page #workPeers button:hover {
+  color:var(--nx-lime);box-shadow:inset 0 0 0 1px var(--rim);background:var(--soft)
+}
+@media(max-width:510px) {
+  :lang(en) .wb-heading {flex-wrap:wrap;gap:10px}
+  :lang(en) .wb-heading .bq-start {flex-wrap:wrap}
+  :lang(en) .wb-heading .wb-button {height:34px;font-size:12px;padding-inline:9px}
+  :lang(en) .wb-legend:not(:has(button:nth-child(6))) {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 5px}
+  :lang(en) .ac-panel .ac-metric {font-size:11px}
+  :lang(en) .wb-co .co-tabs {flex-wrap:wrap}
+}
+[data-palette] .prompt-bar .prompt-chip,[data-palette] .prompt-bar .prompt-scroll {
+  color:var(--nx-text);border-color:var(--nx-line);background:var(--nx-control)
+}
+[data-palette] .prompt-bar button:is(:hover,:focus-visible) {
+  background:var(--active);box-shadow:inset 0 0 0 1px var(--rim)
+}
+[data-palette] #lanConversation .lan-turn.mine p,[data-palette] #dialogue .outgoing p {color:var(--nx-text)}

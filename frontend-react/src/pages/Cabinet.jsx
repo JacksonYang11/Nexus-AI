@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "../Icon.jsx";
@@ -35,6 +36,7 @@ function placeMenu(menu, toggle) {
 }
 
 function CompanyPicker({ code, onChoose }) {
+  const ui = useText();
   const toggle = useRef(null), menu = useRef(null), input = useRef(null), list = useRef(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -43,8 +45,8 @@ function CompanyPicker({ code, onChoose }) {
   const companies = useMemo(() => !open ? [] : Object.entries(Office.projects).map(([id, p]) => {
     const name = p.name || id;
     const label = normalize(name), key = normalize(id);
-    return { id, name, showCode: label !== key && label !== key + "公司", index: label + "\n" + key };
-  }), [open]);
+    return { id, name, showCode: label !== key && label !== key + "公司", index: label + "\n" + key + "\n" + normalize(ui(name)) };
+  }), [open,ui]);
   const needle = normalize(query);
   const matches = companies.filter(p => p.index.includes(needle));
   const selected = matches.findIndex(p => p.id === code);
@@ -118,14 +120,14 @@ function CompanyPicker({ code, onChoose }) {
   }
   return <>
     <button type="button" ref={toggle} id="cabCompanyToggle" aria-haspopup="listbox"
-      title={name} aria-label={"选择公司，当前为" + name} aria-controls="cabCompanyList" aria-expanded={open}
+      title={ui(name)} aria-label={ui("选择公司，当前为" + name)} aria-controls="cabCompanyList" aria-expanded={open}
       onClick={open ? dismiss : show} onKeyDown={e => {
         if (["ArrowDown", "ArrowUp"].includes(e.key)) {
           e.preventDefault();
           if (!open) show();
         }
       }}>
-      <Icon name="folder" /><span>{name}</span>
+      <Icon name="folder" /><span>{ui(name)}</span>
       <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="m6 9 6 6 6-6" />
       </svg>
@@ -136,45 +138,46 @@ function CompanyPicker({ code, onChoose }) {
           <circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" />
         </svg>
         <input id="cabCompanySearch" ref={input} role="combobox" aria-controls="cabCompanyList"
-          aria-expanded={open} aria-autocomplete="list" aria-label="搜索公司名称或代码"
+          aria-expanded={open} aria-autocomplete="list" aria-label={ui("搜索公司名称或代码")}
           aria-activedescendant={matches[active] ? "cab-option-" + active : undefined}
-          placeholder="搜索公司名称或代码" autoComplete="off" spellCheck={false}
+          placeholder={ui("搜索公司名称或代码")} autoComplete="off" spellCheck={false}
           value={query} onChange={e => { setQuery(e.target.value); setCursor(null); }} />
       </label>
-      <div id="cabCompanyList" ref={list} role="listbox" aria-label="公司">
+      <div id="cabCompanyList" ref={list} role="listbox" aria-label={ui("公司")}>
         {matches.map(({ id, name, showCode }, i) =>
           <div role="option" id={"cab-option-" + i} data-code={id} key={id}
-            aria-selected={id === code} title={name} data-active={active === i ? "" : undefined}
+            aria-selected={id === code} title={ui(name)} data-active={active === i ? "" : undefined}
             onMouseDown={e => e.preventDefault()} onClick={() => choose(id)}>
-            <span>{name}</span>{showCode && <small>{id}</small>}
+            <span>{ui(name)}</span>{showCode && <small>{id}</small>}
             <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>
           </div>)}
       </div>
-      <p id="cabCompanyEmpty" hidden={!!matches.length} role="status">没有匹配的公司</p>
+      <p id="cabCompanyEmpty" hidden={!!matches.length} role="status">{ui("没有匹配的公司")}</p>
     </div>
   </>;
 }
 
 function SourceFiles({ code }) {
+  const ui = useText();
   const [original, ...uploads] = Intake.files(code).filter(doc => doc.kind !== "error");
   if (!original) return null;
-  return <section className="cab-files glass" aria-label="客户资料">
-    <h2>原表</h2>
+  return <section className="cab-files glass" aria-label={ui("客户资料")}>
+    <h2>{ui("原表")}</h2>
     <div className="cab-preview-items">
       {original.sheets.map((sheet, index) =>
         <button key={sheet.key} type="button" aria-haspopup="dialog"
-          title={sheet.source} onClick={() => openPreview(original, index)}>
-          <Icon name="list"/><span>{sheet.name}</span>
+          title={ui(sheet.source)} onClick={() => openPreview(original, index)}>
+          <Icon name="list"/><span>{ui(sheet.name)}</span>
         </button>)}
     </div>
     {uploads.length > 0 && <>
-      <h2>已上传</h2>
+      <h2>{ui("已上传")}</h2>
       <div className="cab-preview-items">
         {uploads.map((doc, index) =>
           <button key={index} type="button" aria-haspopup="dialog"
-            title={doc.name} onClick={() => openPreview(doc)}>
-            <Icon name={doc.kind === "sheet" ? "list" : "folder"}/><span>{doc.name}</span>
+            title={ui(doc.name)} onClick={() => openPreview(doc)}>
+            <Icon name={doc.kind === "sheet" ? "list" : "folder"}/><span>{ui(doc.name)}</span>
           </button>)}
       </div>
     </>}
@@ -195,6 +198,7 @@ function OriginalEntry() {
 }
 
 function DocumentViewer({ code, file, body, onSelect }) {
+  const ui = useText();
   const contents = useRef(null), viewer = useRef(null), zoom = useRef(null);
   const [expanded, expand] = useState(false);
   const [readout, setReadout] = useState("");
@@ -258,31 +262,32 @@ function DocumentViewer({ code, file, body, onSelect }) {
     Office.desk(code, role, key);
   }
   return <>
-    <dialog id="cabViewer" aria-label="展开文件" ref={viewer} onCancel={e => { e.preventDefault(); resize(false); }} />
+    <dialog id="cabViewer" aria-label={ui("展开文件")} ref={viewer} onCancel={e => { e.preventDefault(); resize(false); }} />
     {createPortal(<>
       <div className="cab-doc-title">
-        <h2>{Office.projects[code].name}{file && " · " + file.title}</h2>
+        <h2>{ui(Office.projects[code].name)}{ui(file && " · " + file.title)}</h2>
         <button type="button" id="cabOwner" hidden={!file} onClick={visitOwner}>
-          {file && roles[role][1]}工位 <Icon name="arrow" />
+          {ui(file && roles[role][1])}{ui("工位")} <Icon name="arrow" />
         </button>
         <button type="button" ref={zoom} id="cabZoom" hidden={!file}
           aria-expanded={expanded} onClick={() => resize(!expanded)}>
-          <Icon name={expanded ? "back" : "expand"} />{expanded ? "返回" : "放大"}
+          <Icon name={expanded ? "back" : "expand"} />{ui(expanded ? "返回" : "放大")}
         </button>
       </div>
       <div id="cabReadout" hidden={!readout}>
         <span>{readout}</span>
-        <button aria-label="关闭金额依据" onClick={() => setReadout("")}><Icon name="close" /></button>
+        <button aria-label={ui("关闭金额依据")} onClick={() => setReadout("")}><Icon name="close" /></button>
       </div>
       {file ? <div id="cabContents" ref={contents} /> :
         <div id="cabContents" key="empty"><div className="cab-unavailable" role="status">
-          <Icon name="folder" />暂无资料
+          <Icon name="folder" />{ui("暂无资料")}
         </div></div>}
     </>, sheet)}
   </>;
 }
 
 export default function Cabinet({ code: initialCode, docKey }) {
+  const ui = useText();
   const body = useRef(null);
   const remembered = useRef(null);
   if (!remembered.current) remembered.current = savedDocuments();
@@ -316,10 +321,10 @@ export default function Cabinet({ code: initialCode, docKey }) {
     select(remembered.current[next]);
   }
   return (
-    <section className="cabinet" aria-label="文件柜">
+    <section className="cabinet" aria-label={ui("文件柜")}>
       <div className="cab-top">
-        <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> 返回</button>
-        <h1>文件柜</h1><span>{code === "A" && Office.projects.A.period === "2026-09" ? "2026 年 9 月" : "2026 年 8 月"}</span>
+        <button type="button" id="cabBack" onClick={() => Office.back()}><Icon name="back" /> {ui("返回")}</button>
+        <h1>{ui("文件柜")}</h1><span>{ui(code === "A" && Office.projects.A.period === "2026-09" ? "2026 年 9 月" : "2026 年 8 月")}</span>
       </div>
       <SourceFiles key={code} code={code}/>
       <div className="cab-body" ref={body}>
@@ -330,11 +335,11 @@ export default function Cabinet({ code: initialCode, docKey }) {
             {docs.map(d => <button key={d.key} type="button" data-key={d.key}
               aria-pressed={current === d.key} onClick={() => select(d.key)}>
               <Icon name={symbols[d.key] || "list"} />
-              <span>{d.title}<small>{d.summary}</small></span>
+              <span>{ui(d.title)}<small>{ui(d.summary)}</small></span>
             </button>)}
           </div>
           <button type="button" id="cabProject" disabled={!file} onClick={() => Office.flow(code)}>
-            进入项目 <Icon name="arrow" />
+            {ui("进入项目")} <Icon name="arrow" />
           </button>
         </aside>
       </div>

@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { homePrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
 import { getAccount } from "../accounts.js";
 import { readA } from "../aPayroll.js";
@@ -136,6 +137,7 @@ function hover(index, onHighlight, reset) {
 }
 
 function Station({ index, task, connected, highlight, reset, client }) {
+  const ui = useText();
   const [, name, title, tone] = roles[index];
   const setup = client && index < 2;
   const phase = setup ? (index === 1 && client.ruleDraft?.stage === "review" ? "waiting" : "idle") : task.phase;
@@ -143,12 +145,12 @@ function Station({ index, task, connected, highlight, reset, client }) {
   return (
     <button className={"station glass" + (connected ? " connected" : "")}
       data-state={phase} data-actor={index} style={{ "--tone": tone }}
-      aria-label={name + "，" + title + "，" + (setup ? client.name + "，" : "") + "进入工位"}
+      aria-label={ui(name + "，" + title + "，" + (setup ? client.name + "，" : "") + "进入工位")}
       {...hover(index, () => highlight(task.code), reset)}
       onClick={() => setup ? Office.setup(client.code, index) : Office.desk(task.code, index)}>
-      <span className="assignment">{label}</span>
+      <span className="assignment">{ui(label)}</span>
       <Portrait index={index} working={phase === "working"} />
-      <span className="staff-name">{name}</span>
+      <span className="staff-name">{ui(name)}</span>
     </button>
   );
 }
@@ -156,6 +158,7 @@ function Station({ index, task, connected, highlight, reset, client }) {
 // Trace once per session on this page, with explicit replay and skip controls.
 let hasTraced = false;
 function Wordmark() {
+  const ui = useText();
   const button = useRef(null);
   const [playing, setPlaying] = useState(() => !hasTraced && !reduced.matches);
   useLayoutEffect(() => {
@@ -183,7 +186,7 @@ function Wordmark() {
   }, [playing]);
   return <button ref={button} id="wordmark"
     onClick={() => setPlaying(!playing && !reduced.matches)}
-    aria-label={playing ? "跳过 Nexus-payroll 描字开场" : "重播 Nexus-payroll 开场"} />;
+    aria-label={ui(playing ? "跳过 Nexus-payroll 描字开场" : "重播 Nexus-payroll 开场")} />;
 }
 
 function projectSource(p, docs) {
@@ -202,6 +205,7 @@ function projectSource(p, docs) {
 }
 
 function ProjectCard({ project: p, current, connected, highlight, reset }) {
+  const ui = useText();
   const docs = Docs.list(p.code);
   const file = p.started ? projectSource(p, docs) : docs[0];
   const title = p.started ? file.title : docs.length + " 份资料";
@@ -216,24 +220,24 @@ function ProjectCard({ project: p, current, connected, highlight, reset }) {
       onFocus={() => highlight(p.code)} onBlur={reset}
       onPointerEnter={e => { if (e.pointerType !== "touch") highlight(p.code); }}
       onPointerLeave={reset}>
-      <button className="project-link" aria-label={(p.started ? "进入" : "预览") + p.name + "项目"}
+      <button className="project-link" aria-label={ui((p.started ? "进入" : "预览") + p.name + "项目")}
         onClick={() => Office.flow(p.code)}>
-        <span className="project-id"><strong>{p.name}</strong><small>{p.count} 人</small>
+        <span className="project-id"><strong>{ui(p.name)}</strong><small>{p.count} {ui("人")}</small>
           {p.started
-            ? <span className="stage-owner">{p.dispatching || p.archived ? "阿岚" : roles[p.role][1]}<i />{p.dispatching ? "安排核算" : stage}</span>
-            : <span className="idle-state">待安排</span>}
+            ? <span className="stage-owner">{ui(p.dispatching || p.archived ? "阿岚" : roles[p.role][1])}<i />{ui(p.dispatching ? "安排核算" : stage)}</span>
+            : <span className="idle-state">{ui("待安排")}</span>}
           <Icon name="arrow" />
         </span>
         <span className="project-line">
-          {p.started ? <><span className="stage-status">{state(p)}</span><span>{p.summary}</span></> : scope[p.code]}
+          {p.started ? <><span className="stage-status">{ui(state(p))}</span><span>{ui(p.summary)}</span></> : ui(scope[p.code])}
         </span>
-        {p.started && <span className="project-meter" aria-label={"当前进度 " + stage}>
+        {p.started && <span className="project-meter" aria-label={ui("当前进度 " + stage)}>
           {roles.map(([, name], i) => <i key={name} className={p.done || i < progress ? "past" : !p.awaitingInput && i === progress ? "now" : ""} />)}
         </span>}
       </button>
-      <button className="source" data-key={file.key} title={p.started ? summary : "查看" + p.name + "资料"}
+      <button className="source" data-key={file.key} title={ui(p.started ? summary : "查看" + p.name + "资料")}
         onClick={() => Office.files(p.code, file.key)}>
-        <Icon name={p.started ? "list" : "folder"} /><span>{title}</span><small>{summary}</small>
+        <Icon name={p.started ? "list" : "folder"} /><span>{ui(title)}</span><small>{ui(summary)}</small>
       </button>
     </article>
   );
@@ -295,6 +299,13 @@ function briefFor(p) {
   return [p.name + " · " + stage, paused(p) ? "我已保留进度，您可以回到项目继续。" : ProjectFlow.prompt(p.code)];
 }
 
+function correctionResponse(text, period) {
+  const {batch} = readA(period);
+  const open = () => {Office.changePeriod(period);Office.company("A","payroll",{batch});};
+  return {text, basis:homeBasis(Office.projects.A),
+    options:[[batch > 1 ? "查看本轮更正" : "查看当期表单",open],["查看流转",()=>{Office.changePeriod(period);Office.flow("A");}]]};
+}
+
 // Text input and the voice transcript share one explicit dispatch boundary.
 function respond(q, active, previous, client, rows) {
   const context = Office.intent(q);
@@ -322,12 +333,7 @@ function respond(q, active, previous, client, rows) {
   }
   if ((!client || context.codes.includes("A")) && (context.codes[0] || active) === "A") {
     const reply = ProjectFlow.replyA("A",q);
-    if (reply) {
-      const period = Office.projects.A.period;
-      const {batch} = readA(period);
-      const open = () => {Office.changePeriod(period);Office.company("A","payroll",{batch});};
-      return {text:reply, basis:homeBasis(Office.projects.A), options:[[batch > 1 ? "查看本轮更正" : "查看当期表单",open], ["查看流转",()=>{Office.changePeriod(period);Office.flow("A");}]]};
-    }
+    if (reply) return correctionResponse(reply,Office.projects.A.period);
   }
   const change = routeChange(q, client?.code || active, rows, "阿岚转达");
   if (change) return change;
@@ -443,6 +449,7 @@ const portraitField = (
 );
 
 function Secretary({ project, client, rows }) {
+  const ui = useText();
   const panel = useRef(null);
   const form = useRef(null);
   const input = useRef(null);
@@ -464,10 +471,16 @@ function Secretary({ project, client, rows }) {
         setAnswer(prev => prev?.options?.length ? prev : null);
       }
     }
+    function reviewed({detail}) {
+      const {result,period} = detail;
+      setAnswer(prev => ({...correctionResponse(result,period),code,turn:(prev?.turn || 0)+1}));
+    }
+    window.addEventListener("a:reviewed", reviewed);
     window.addEventListener("office:progress", progress);
     return () => {
       unbind();
       if (input.current) input.current.value = "";
+      window.removeEventListener("a:reviewed", reviewed);
       window.removeEventListener("office:progress", progress);
     };
   }, [code, name, project]);
@@ -485,34 +498,34 @@ function Secretary({ project, client, rows }) {
   const step = !client && !answer && ProjectFlow.stepNote(code);
   const basis = answer ? answer.basis : !client && detail && !step && homeBasis(project);
   return (
-    <section ref={panel} className="glass secretary" aria-label="与总秘书阿岚对话">
+    <section ref={panel} className="glass secretary" aria-label={ui("与总秘书阿岚对话")}>
       {portraitField}
       <Portrait index={4} />
       <Wordmark />
-      <h1 aria-label="阿岚，总秘书，进入对话">阿岚</h1>
+      <h1 aria-label={ui("阿岚，总秘书，进入对话")}>{ui("阿岚")}</h1>
       <div id="officeBrief" ref={reply} aria-live="polite" data-progress={step ? "" : undefined}>
-        {answer ? <span key={answer.turn}>{answer.text}<LanBasis basis={basis} reveal={openBasis}/></span> : <>
-          {client ? <strong className="setup-name" title={title}>{title}</strong> : title}
-          {detail && <p>{detail}<LanBasis basis={basis} reveal={openBasis}/></p>}
+        {answer ? <span key={answer.turn}>{ui(answer.text)}<LanBasis basis={basis} reveal={openBasis}/></span> : <>
+          {client ? <strong className="setup-name" title={ui(title)}>{ui(title)}</strong> : ui(title)}
+          {detail && <p>{ui(detail)}<LanBasis basis={basis} reveal={openBasis}/></p>}
         </>}
       </div>
       <div id="officeChoices" ref={choices} hidden>
         {!client && !answer && approval(project) && !ProjectFlow.waitingFor(project) && <button onClick={() => reviewCompany(code)}>
-          {row?.batchGate?.action || (project.awaitingInput ? "核对识别结果" : "复核与归档")}
+          {ui(row?.batchGate?.action || (project.awaitingInput ? "核对识别结果" : "复核与归档"))}
         </button>}
-        {answer?.options?.map(([label, action]) => <button key={label} onClick={action}>{label}</button>)}
+        {answer?.options?.map(([label, action]) => <button key={label} onClick={action}>{ui(label)}</button>)}
       </div>
       {prompts.bar}
       <form id="consult" ref={form} onSubmit={submit}>
-        <button type="button" id="browse" aria-label={client ? "查看公司资料" : "查看该公司的文件"}
+        <button type="button" id="browse" aria-label={ui(client ? "查看公司资料" : "查看该公司的文件")}
           onClick={() => client ? Office.setup(code, 0) : Office.files(code)}>
           <Icon name="folder" />
         </button>
-        <input id="request" ref={input} aria-label="询问总秘书" aria-haspopup="dialog"
-          placeholder={client ? "查看公司资料或制定规则" : project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资"}
+        <input id="request" ref={input} aria-label={ui("询问总秘书")} aria-haspopup="dialog"
+          placeholder={ui(client ? "查看公司资料或制定规则" : project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资")}
           autoComplete="off" maxLength={180} />
         <LanMic/>
-        <button aria-label="发送给阿岚" type="submit"><Icon name="send" /></button>
+        <button aria-label={ui("发送给阿岚")} type="submit"><Icon name="send" /></button>
       </form>
     </section>
   );
@@ -523,25 +536,27 @@ function setupStage(row) {
 }
 
 function SetupPicker({ clients, client, select }) {
+  const ui = useText();
   const pending = clients.filter(row => !row.configured || row.ruleDraft);
-  return <div className="setup-picker glass" aria-label="客户建档">
-    <select aria-label="切换建档公司" value={client?.code || ""} title={client?.name}
+  return <div className="setup-picker glass" aria-label={ui("客户建档")}>
+    <select aria-label={ui("切换建档公司")} value={client?.code || ""} title={ui(client?.name)}
       onChange={event => select(event.target.value)}>
-      <option value="">{client ? "返回当期算薪" : "客户建档 · " + clients.length + " 家"}</option>
-      {clients.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
+      <option value="">{ui(client ? "返回当期算薪" : "客户建档 · " + clients.length + " 家")}</option>
+      {clients.map(row => <option key={row.code} value={row.code}>{ui(row.name)}</option>)}
     </select>
     {client ? <>
       <span>{setupStage(client)}</span>
-      <button onClick={() => Office.setup(client.code, 0)}>小文 · 资料</button>
-      <button onClick={() => Office.setup(client.code, 1)}>小规 · 规则</button>
+      <button onClick={() => Office.setup(client.code, 0)}>{ui("小文 · 资料")}</button>
+      <button onClick={() => Office.setup(client.code, 1)}>{ui("小规 · 规则")}</button>
     </> : <>
-      <span>{pending.length ? pending.length + " 家待处理" : "规则已发布"}</span>
-      <button onClick={() => select((pending[0] || clients[0]).code)}>{pending.length ? "继续建档" : "查看档案"}</button>
+      <span>{ui(pending.length ? pending.length + " 家待处理" : "规则已发布")}</span>
+      <button onClick={() => select((pending[0] || clients[0]).code)}>{ui(pending.length ? "继续建档" : "查看档案")}</button>
     </>}
   </div>;
 }
 
 export default function Home({ code, sourceCode }) {
+  const ui = useText();
   const [highlighted, highlight] = useState(code);
   const { rows } = useBoard();
   const clients = rows.filter(row => row.setup);
@@ -561,14 +576,14 @@ export default function Home({ code, sourceCode }) {
     <div id="officeHome">
       <div className="office-team">
         <Secretary project={Office.projects[code]} client={client} rows={rows} />
-        <section className="office-staff" aria-label="专员工位">
+        <section className="office-staff" aria-label={ui("专员工位")}>
           {roles.map(([, name], i) =>
             <Station key={name} index={i} client={client} task={assignment(projects, i, highlighted)}
               connected={connected && selected.role === i} {...preview} />)}
         </section>
       </div>
-      <section className="office-projects" aria-label="本月项目" data-project={code}>
-        <div className="projects-title"><h2>项目进度</h2><span>{Office.projects.A.period==="2026-09" ? "A · 9 月试算　B/C · 8 月" : "2026 年 8 月"}</span>
+      <section className="office-projects" aria-label={ui("本月项目")} data-project={code}>
+        <div className="projects-title"><h2>{ui("项目进度")}</h2><span>{ui(Office.projects.A.period==="2026-09" ? "A · 9 月试算　B/C · 8 月" : "2026 年 8 月")}</span>
           <small>{overview(projects)}</small>
           {clients.length > 0 && <SetupPicker clients={clients} client={client} select={select} />}
         </div>

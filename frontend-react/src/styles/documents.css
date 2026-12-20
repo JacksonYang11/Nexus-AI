@@ -103,8 +103,17 @@ body:has(:is(.au-dialog,.rd-dialog,.salary-check,#cabViewer)[open]){overflow:hid
 .pay-doc th:first-child,.pay-doc table.pd-sheet thead tr>:nth-child(2){z-index:3}
 .pay-doc .pd-null{color:#9ca19f}
 .pay-doc .pd-day{min-width:3em;text-align:center;padding-inline:.34em}
-.pay-doc tbody .pd-night{background:#283237;color:#c0d5dd}
-.pay-doc tbody .pd-leave{background:#353a2e;color:#e0e7bd}
+.pay-doc [data-shift=day] { --shift-ink:#f5f6fb; --shift-bg:transparent }
+.pay-doc [data-shift=night] { --shift-ink:#e3e7ff; --shift-bg:#404775 }
+.pay-doc [data-shift=rest] { --shift-ink:#a8e5db; --shift-bg:#203e40 }
+.pay-doc [data-shift=leave] { --shift-ink:#ffe0b4; --shift-bg:#594334 }
+.pay-doc .pd-sheet td:has(.pd-shift) {padding:.33em .36em;text-align:center}
+.pay-doc .pd-shift {display:inline-grid;place-items:center;width:2.05em;height:2.05em;border-radius:7px;
+  font-size:1.03em;font-weight:550;color:var(--shift-ink);background:var(--shift-bg)}
+.pay-doc .pd-key {display:inline-flex;gap:12px;flex-wrap:wrap;margin-left:1.3em}
+.pay-doc .pd-key span {display:inline-flex;gap:5px;align-items:center;color:var(--shift-ink);font-weight:500}
+.pay-doc .pd-key span::before {content:"";width:7px;height:7px;background:currentColor;border-radius:2px}
+@media(max-width:650px){.pay-doc .pd-key {display:flex;margin:6px 0 0;gap:10px}}
 .pay-doc tbody tr:hover td{background:var(--doc-hover)}
 .pay-doc .pd-text{width:100%}
 .pay-doc .pd-text :is(th,td){text-align:left;white-space:normal;line-height:1.75}

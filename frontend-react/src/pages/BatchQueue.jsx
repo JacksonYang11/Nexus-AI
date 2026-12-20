@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useAccount } from "../accounts.js";
 import { Office, roles, deskTextures, secretaryGreeting, money, ProjectFlow } from "../runtime.js";
@@ -20,10 +21,11 @@ function download(rows) {
 }
 
 function Result({row}) {
+  const ui = useText();
   const {label,amount,trial,version} = report(row);
   return <>
-    <span className="bq-money">V{version} · {label} <strong>{money(amount)}</strong></span>
-    {trial && <small>{trial.count} 人试算 · 病假扣款 {money(trial.sickCost)} · {trial.missing} 人待补</small>}
+    <span className="bq-money">V{version} · {ui(label)} <strong>{money(amount)}</strong></span>
+    {trial && <small>{trial.count} {ui("人试算 · 病假扣款")} {money(trial.sickCost)} · {trial.missing} {ui("人待补")}</small>}
   </>;
 }
 
@@ -37,6 +39,7 @@ function message(row, gate) {
 }
 
 function CompanyLane({row}) {
+  const ui = useText();
   const p = row.project;
   const gate = row.batchGate;
   const [title, detail] = message(row, gate);
@@ -47,17 +50,17 @@ function CompanyLane({row}) {
     p.done || p.awaitingInput || paused ? "hold" : "working";
   const portrait = deskTextures[id - 1][state === "working" ? "work" : "talk"];
   return <article className="bq-lane" data-code={row.code} data-state={state}>
-    <button type="button" className="bq-name" onClick={() => Office.company(row.code, "payroll")} title="打开公司资料">
-      <b>{row.name}</b><small>{row.count} 人</small>
+    <button type="button" className="bq-name" onClick={() => Office.company(row.code, "payroll")} title={ui("打开公司资料")}>
+      <b>{ui(row.name)}</b><small>{row.count} {ui("人")}</small>
     </button>
-    <button type="button" className="bq-agent" onClick={() => Office.flow(row.code)} title="查看员工流转"
-      aria-label={"查看" + row.name + "员工流转"}>
-      <img src={portrait} alt="" key={portrait}/><span>{name}<Icon name="arrow"/></span>
+    <button type="button" className="bq-agent" onClick={() => Office.flow(row.code)} title={ui("查看员工流转")}
+      aria-label={ui("查看" + row.name + "员工流转")}>
+      <img src={portrait} alt="" key={portrait}/><span>{ui(name)}<Icon name="arrow"/></span>
     </button>
     <div className="bq-step" key={title}>
-      <b><i/>{title}</b>
+      <b><i/>{ui(title)}</b>
       {p.done ? <Result row={row}/>
-        : <span title={detail}>{detail}</span>}
+        : <span title={ui(detail)}>{ui(detail)}</span>}
     </div>
     <div className="bq-action"><BatchAction row={row}/></div>
   </article>;
@@ -78,6 +81,7 @@ function Branches({rows}) {
 
 // One August task per client. An ineligible selection never enters a group.
 export default function BatchQueue({board, compact}) {
+  const ui = useText();
   const root = useRef(null);
   const {rows} = board;
   const account = useAccount();
@@ -94,27 +98,27 @@ export default function BatchQueue({board, compact}) {
   const title = group.length + " 家 · " + people(group) + " 人";
   const progress = complete ? "全部已归档" : "已归档 " + archived + " / " + group.length + " 家";
   if (compact) return <button type="button" className="bq-short glass" onClick={Office.payroll}>
-    <Icon name="sum"/><b>批量算薪</b><span>{title}</span><span>{progress}</span><Icon name="arrow"/>
+    <Icon name="sum"/><b>{ui("批量算薪")}</b><span>{ui(title)}</span><span>{progress}</span><Icon name="arrow"/>
   </button>;
   const manager = account.id === "manager";
   const switchNeeded = group.some(row => {
     const p = row.project;
     if (p.archived) return false;
-    const owner = row.batchGate?.owner || (p.done ? "manager" : p.awaitingInput || p.waiting ? "sales" : "");
+    const owner = row.batchGate?.owner || (p.done ? "manager" : p.awaitingInput || p.waiting ? p.takenBy || "sales" : "");
     return owner && owner !== account.id;
   });
-  return <section ref={root} className="bq-panel glass" aria-label="批量算薪进度">
+  return <section ref={root} className="bq-panel glass" aria-label={ui("批量算薪进度")}>
     <div className="bq-heading">
-      <h2>批量算薪 <small>{title}</small></h2>
+      <h2>{ui("批量算薪")} <small>{ui(title)}</small></h2>
       <span aria-live="polite">{progress}</span>
       {complete && <button className="wb-button" onClick={() => {setError(""); download(group).catch(() => setError("导出失败，请重试"));}}>
-        <Icon name="download"/>导出归档清单</button>}
+        <Icon name="download"/>{ui("导出归档清单")}</button>}
       {switchNeeded && <button type="button" className="wb-button" onClick={() => window.dispatchEvent(new Event("nexus:open-accounts"))}>
-        <Icon name="compare"/>切换至{manager ? "业务员" : "审核经理"}</button>}
+        <Icon name="compare"/>{ui("切换至")}{ui(manager ? "业务员" : "审核经理")}</button>}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{ui(error)}</p>}
     <div className="bq-map">
-      <div className="bq-lead"><img src={secretaryGreeting} alt=""/><strong>阿岚</strong><small>{complete ? "已完成汇总" : "协调中"}</small></div>
+      <div className="bq-lead"><img src={secretaryGreeting} alt=""/><strong>{ui("阿岚")}</strong><small>{ui(complete ? "已完成汇总" : "协调中")}</small></div>
       <Branches rows={group}/>
       <div className="bq-jobs">
         {group.map(row => <CompanyLane key={row.code} row={row}/>)}

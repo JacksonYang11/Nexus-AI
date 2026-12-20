@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAccount } from "../accounts.js";
@@ -16,7 +17,8 @@ export function useLanPrompts(items) {
 }
 
 export function LanMic() {
-  return <button className="lan-toggle" type="button" aria-label="与阿岚语音对话" aria-haspopup="dialog"/>;
+  const ui = useText();
+  return <button className="lan-toggle" type="button" aria-label={ui("与阿岚语音对话")} aria-haspopup="dialog"/>;
 }
 
 export function projectBasis(p) {
@@ -27,8 +29,9 @@ export function projectBasis(p) {
 }
 
 export function LanBasis({basis, reveal}) {
+  const ui = useText();
   return basis ? <button className="chat-basis" type="button" data-basis={JSON.stringify(basis)}
-    onClick={() => reveal(basis)}>查看依据</button> : null;
+    onClick={() => reveal(basis)}>{ui("查看依据")}</button> : null;
 }
 
 const option = (label, text, icon) => ({label,text,icon});
@@ -43,7 +46,7 @@ const payroll = p => {
 function aOptions(p) {
   const a = readA(p.period);
   const choices = [];
-  if (sales() && (p.awaitingInput || p.waiting) && !a.archived && !a.blocker) {
+  if (sales() && !p.takenBy && (p.awaitingInput || p.waiting || p.done) && !p.archived && !a.archived && !a.blocker) {
     if (a.employees.find(e => e.id === "A-002")?.nights === 4)
       choices.push(nightEdit);
     if (p.waiting && a.meal === 104)

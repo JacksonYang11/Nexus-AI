@@ -1,7 +1,10 @@
+import { getAccount } from "./accounts.js";
+import { firstStatus, firstNotices } from "./firstPayroll.js";
+import { deliveryDeadline } from "./insights.js";
 import { recordPublished, recordReview } from "./batchRules.js";
 import { useCallback, useLayoutEffect, useMemo, useReducer } from "react";
 import { Office, ProjectFlow, Docs } from "./runtime.js";
-import { registerRuleSource, checkRule as check, runRuleValidation as validate, publishRules as publish, addProfile, removeProfile, boardRows, DEMO_MONTH, startGroup, readProfiles, saveDelivery, reviewRules, storeDraft, storeSetup, month, rememberMonth } from "./boardState.js";
+import { registerRuleSource, checkRule as check, runRuleValidation as validate, publishRules as publish, addProfile, removeProfile, boardRows, DEMO_MONTH, dispatchBatch, startGroup, readProfiles, saveDelivery, reviewRules, storeDraft, storeSetup, month, rememberMonth } from "./boardState.js";
 
 for (const code of ["A","B","C"]) registerRuleSource(code, Docs.ruleSource(code));
 
@@ -19,14 +22,18 @@ function createCompany(name) {
   return code;
 }
 
+// Keep the three reusable roster columns in this tab only, never persist an uploaded source file.
+const rosters = new Map();
 export function deleteCompany(code) {
   const profile = removeProfile(code);
+  rosters.delete(code);
   changed();
   return profile;
 }
 
-export function saveSetup(code, details) {
+export function saveSetup(code, details, roster) {
   const setup = storeSetup(code, details);
+  if (roster !== undefined) rosters.set(code, roster);
   changed();
   return setup;
 }
@@ -79,6 +86,17 @@ export function reviewCompany(code) {
 export const confirmInput = code => month === (Office.projects[code]?.period || DEMO_MONTH) && ProjectFlow.confirmInput(code);
 export const archive = code => month === (Office.projects[code]?.period || DEMO_MONTH) && ProjectFlow.archive(code);
 
+// Directory clients own separate monthly records. They never borrow an A/B/C project.
+export function withMonthlyStatus(row) {
+  if (!row.setup || row.project) return row;
+  const first = firstStatus(row);
+  const base = {...row, roster:rosters.get(row.code), first, firstNotices:firstNotices(row)};
+  if (!first) return base;
+  const {state, status, owner, issue, count} = first;
+  const result = {...base, state, status, owner, issue, count:count || row.count};
+  return {...result, ...deliveryDeadline(result)};
+}
+
 export function useBoard() {
   const [revision, refresh] = useReducer(value => value + 1, 0);
   useLayoutEffect(() => {
@@ -97,8 +115,12 @@ export function useBoard() {
     return () => clearTimeout(timer);
   }, [today]);
   const selected = month;
-  const rows = useMemo(() => boardRows(selected, Office.projects, readProfiles()), [revision, selected]);
-  const start = useCallback(codes =>
-    selected === month ? startGroup(selected, codes, Office) : [], [selected]);
+  const rows = useMemo(() => boardRows(selected, Office.projects, readProfiles()).map(withMonthlyStatus), [revision, selected]);
+  const start = useCallback(codes => {
+    if (selected !== month) return [];
+    if (getAccount().id === "manager" && codes.length === 1)
+      return dispatchBatch(selected, codes, Office);
+    return startGroup(selected, codes, Office);
+  }, [selected]);
   return { month: selected, setMonth, rows, createCompany, start };
 }

@@ -1,3 +1,4 @@
+import { useText } from "./Appearance.jsx";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Docs, Office, ProjectFlow, RawRecognition, Intake, money } from "../runtime.js";
 import { accounts, useAccount } from "../accounts.js";
@@ -7,6 +8,7 @@ import { ruleItems } from "../ruleEngine.js";
 import RuleChange, { RuleIntake } from "./RuleChange.jsx";
 import { consumeRuleRequest } from "./rule-request.js";
 import Icon from "../Icon.jsx";
+import FirstPayroll from "./FirstPayroll.jsx";
 import BatchAction from "./BatchAction.jsx";
 import { AMaterials } from "./MonthlyUpdates.jsx";
 import { openContract } from "../open-contract.js";
@@ -58,10 +60,11 @@ function setupTemplate(setup) {
 }
 
 export function SetupRules({ row, next, editorView }) {
+  const ui = useText();
   const view = useMemo(() => ({}), [row.code, row.setup?.revision]);
   if (!row.setup && !row.versions.length) return <section className="co-panel">
-    <h2>等待小文整理公司资料</h2>
-    <div className="co-actions"><button className="co-btn primary" onClick={() => Office.setup(row.code, 0)}>前往小文工位</button></div>
+    <h2>{ui("等待小文整理公司资料")}</h2>
+    <div className="co-actions"><button className="co-btn primary" onClick={() => Office.setup(row.code, 0)}>{ui("前往小文工位")}</button></div>
   </section>;
   return <CompanyView.Provider value={editorView || view}>
     <RuleBook key={row.code + ":" + row.setup?.revision} row={row} next={next} desk/>
@@ -82,6 +85,7 @@ function RuleBook(props) {
 }
 
 function RuleEditor({ row, next, desk, manager, focus }) {
+  const ui = useText();
   const {versions, code, ruleDraft:local} = row;
   const [selected, select] = useViewState("version", focus || null);
   const latest = versions.at(-1);
@@ -169,145 +173,148 @@ function RuleEditor({ row, next, desk, manager, focus }) {
   const runTrial = () => act(() => runRuleValidation(code,origin));
   return <section className="co-panel rule-review-panel">
     <div className="co-line">
-      <h2>{titles[step]}</h2>
+      <h2>{ui(titles[step])}</h2>
       {step === "published" ? <div className="co-actions">
-        {submitted ? <button className="co-btn" onClick={() => move("review")}>查看提交版本</button> :
+        {submitted ? <button className="co-btn" onClick={() => move("review")}>{ui("查看提交版本")}</button> :
           !manager && <>
-            {(local || resume) && <button className="co-btn" onClick={() => move(resume || editing)}>返回草稿</button>}
-            <button className="co-btn" onClick={() => startRequest("file")}>导入新规则</button>
-            {current === latest ? <button className="co-btn primary" onClick={() => startRequest()}>变更规则</button> :
-              <button className="co-btn primary" onClick={() => prepare({summary:text,source:"恢复自 " + versionName(current.version),details:planFields(current,row)})}>恢复此版本</button>}
+            {(local || resume) && <button className="co-btn" onClick={() => move(resume || editing)}>{ui("返回草稿")}</button>}
+            <button className="co-btn" onClick={() => startRequest("file")}>{ui("导入新规则")}</button>
+            {current === latest ? <button className="co-btn primary" onClick={() => startRequest()}>{ui("变更规则")}</button> :
+              <button className="co-btn primary" onClick={() => prepare({summary:text,source:"恢复自 " + versionName(current.version),details:planFields(current,row)})}>{ui("恢复此版本")}</button>}
           </>}
       </div> : <div className="co-actions">
-        {step === "edit" && <button className="co-btn" onClick={() => startRequest("file")}>导入或口述</button>}
-        {latest && <button className="co-btn" onClick={() => move("published")}>查看已发布版本</button>}
+        {step === "edit" && <button className="co-btn" onClick={() => startRequest("file")}>{ui("导入或口述")}</button>}
+        {latest && <button className="co-btn" onClick={() => move("published")}>{ui("查看已发布版本")}</button>}
       </div>}
     </div>
     {phase >= 0 && <ol className="rule-review-steps">{["起草条款","适用与资料","整版核对","审核发布"].map((label,i) =>
-      <li key={label} aria-current={phase === i ? "step" : undefined} data-past={i < phase}><span>0{i+1}</span>{label}</li>)}</ol>}
-    {local?.stage === "returned" && <div className="co-alert" role="status">{local.reviewer} 已退回 · {stamp(local.at)}<p>{local.reason}</p></div>}
-    {step === "waiting" && <p className="co-note">等待业务员提交薪资规则。</p>}
+      <li key={label} aria-current={phase === i ? "step" : undefined} data-past={i < phase}><span>0{i+1}</span>{ui(label)}</li>)}</ol>}
+    {local?.stage === "returned" && <div className="co-alert" role="status">{local.reviewer} {ui("已退回 ·")} {stamp(local.at)}<p>{local.reason}</p></div>}
+    {step === "waiting" && <p className="co-note">{ui("等待业务员提交薪资规则。")}</p>}
     {step === "published" && <>
       {latest?.submittedAt && <div className="co-success" role="status">
-        {latest.operator} 已发布 {versionName(latest.version)} · {stamp(latest.at)}
-        <button className="co-link" onClick={next}>{desk ? "查看公司档案" : "进入当期算薪"} <Icon name="arrow"/></button></div>}
+        {latest.operator} {ui("已发布")} {versionName(latest.version)} · {stamp(latest.at)}
+        <button className="co-link" onClick={next}>{ui(desk && !row.configured ? "查看公司档案" : "进入当期算薪")} <Icon name="arrow"/></button></div>}
       <div className="co-versions">
-        <nav aria-label="规则版本">
+        <nav aria-label={ui("规则版本")}>
           {[...versions].reverse().map(v => <button key={v.version} aria-pressed={v === current}
             onClick={() => select(v.version)}>
-            <b>{versionName(v.version)}{v === latest && " · 最新"}</b>
-            <span>{v.operator || "系统导入"}</span>
+            <b>{versionName(v.version)}{ui(v === latest && " · 最新")}</b>
+            <span>{ui(v.operator || "系统导入")}</span>
             <time>{v.at ? stamp(v.at) : "初始导入"}</time>
           </button>)}
         </nav>
         <div key={current.version}>
-          <div className="co-meta">{current.source || "初始规则"} · {lines(text).length} 条</div>
+          <div className="co-meta">{ui(current.source || "初始规则")} · {lines(text).length} {ui("条")}</div>
           <RuleRecord data={current}/>
           <Clauses text={text} items={current.items}/>
-          {row.project && <button className="co-link" onClick={() => Office.desk(code, 1, "rules")}>查看算薪依据 <Icon name="arrow"/></button>}
+          {row.project && <button className="co-link" onClick={() => Office.desk(code, 1, "rules")}>{ui("查看算薪依据")} <Icon name="arrow"/></button>}
         </div>
       </div>
     </>}
     {step === "import" && <>
       <RuleChange key={initial?.at} row={row} initial={initial} onPrepare={prepare}/>
       <div className="co-actions">
-        {draft && <button className="co-btn" onClick={() => move("edit")}>{local ? "继续编辑草稿" : generated ? "按小文资料生成" : "手动修订"}</button>}
-        {!latest && !row.setup && <button className="co-btn" onClick={() => prepare({summary:ruleTemplate,source:"通用计薪模板"})}>使用通用模板</button>}
-        {!latest && <button className="co-btn" onClick={() => prepare({summary:"",source:"手动录入"})}>手动录入</button>}
+        {draft && <button className="co-btn" onClick={() => move("edit")}>{ui(local ? "继续编辑草稿" : generated ? "按小文资料生成" : "手动修订")}</button>}
+        {!latest && !row.setup && <button className="co-btn" onClick={() => prepare({summary:ruleTemplate,source:"通用计薪模板"})}>{ui("使用通用模板")}</button>}
+        {!latest && <button className="co-btn" onClick={() => prepare({summary:"",source:"手动录入"})}>{ui("手动录入")}</button>}
       </div>
     </>}
     {step === "edit" && <>
       <div className="co-line">
-        <label className="rule-review-source">本版来源<input aria-label="规则来源" value={source} maxLength={500} onChange={e => setSource(e.target.value)}/></label>
-        <span className="co-meta">{lines(draft).length} 条 · 每行一条</span>
+        <label className="rule-review-source">{ui("本版来源")}<input aria-label={ui("规则来源")} value={source} maxLength={500} onChange={e => setSource(e.target.value)}/></label>
+        <span className="co-meta">{lines(draft).length} {ui("条 · 每行一条")}</span>
       </div>
       <Sources data={plan}/>
-      <textarea aria-label="薪资条款" value={draft} maxLength={30000}
-        placeholder="输入本公司的工资标准和计算规则" onChange={e => edit(e.target.value)}/>
-      {latest && !unchanged && <details className="rule-review-fold"><summary>对照 {versionName(latest.version)} 查看修订</summary>
+      <textarea aria-label={ui("薪资条款")} value={draft} maxLength={30000}
+        placeholder={ui("输入本公司的工资标准和计算规则")} onChange={e => edit(e.target.value)}/>
+      {latest && !unchanged && <details className="rule-review-fold"><summary>{ui("对照")} {versionName(latest.version)} {ui("查看修订")}</summary>
         <ClauseDiff current={published} draft={draft} version={latest.version}/></details>}
       <div className="co-actions">
-        <button className="co-btn" disabled={!draft.trim()} onClick={() => save(false)}>保存本地草稿</button>
-        <button className="co-btn primary" disabled={!draft.trim() || !source.trim()} onClick={() => move("settings")}>下一步 · 适用与资料 <Icon name="arrow"/></button>
+        <button className="co-btn" disabled={!draft.trim()} onClick={() => save(false)}>{ui("保存本地草稿")}</button>
+        <button className="co-btn primary" disabled={!draft.trim() || !source.trim()} onClick={() => move("settings")}>{ui("下一步 · 适用与资料")} <Icon name="arrow"/></button>
         {local?.stage === "edit" && local.summary === draft && local.source === source &&
-          <span className="co-meta" role="status">本机已保存 · {stamp(local.at)}</span>}
-        {unchanged && <span className="co-meta">条款沿用当前版本</span>}
+          <span className="co-meta" role="status">{ui("本机已保存 ·")} {stamp(local.at)}</span>}
+        {unchanged && <span className="co-meta">{ui("条款沿用当前版本")}</span>}
       </div>
     </>}
     {step === "settings" && <>
       <PlanFields plan={plan} change={update}/>
       <div className="co-actions">
-        <button className="co-btn" onClick={() => move("edit")}>返回条款</button>
-        <button className="co-btn" onClick={() => save(false)}>保存本地草稿</button>
-        <button className="co-btn primary" onClick={() => save(true)}>开始整版核对 <Icon name="arrow"/></button>
+        <button className="co-btn" onClick={() => move("edit")}>{ui("返回条款")}</button>
+        <button className="co-btn" onClick={() => save(false)}>{ui("保存本地草稿")}</button>
+        <button className="co-btn primary" onClick={() => save(true)}>{ui("开始整版核对")} <Icon name="arrow"/></button>
       </div>
     </>}
     {step === "check" && <>
-      <p>{local.scope} · {local.effectiveDate} 起 · {local.materials.length} 份月度资料 · {local.source}</p>
+      <p>{local.scope} · {local.effectiveDate} {ui("起 ·")} {local.materials.length} {ui("份月度资料 ·")} {ui(local.source)}</p>
       <Sources data={local}/>
       <RuleItems code={code} data={local} onCheck={(...args) => act(() => checkRule(code,origin,...args))}/>
       <Trial result={local.validation}/>
       <div className="co-actions">
-        <button className="co-btn" onClick={() => move("edit")}>修改草稿</button>
-        <button className="co-btn" onClick={runTrial}>{local.validation ? "重新校验" : "计算校验"}</button>
+        <button className="co-btn" onClick={() => move("edit")}>{ui("修改草稿")}</button>
+        <button className="co-btn" onClick={runTrial}>{ui(local.validation ? "重新校验" : "计算校验")}</button>
         <button className="co-btn primary" disabled={!complete || local.validation?.ok === false}
-          onClick={() => act(() => saveRuleDraft(code,local.summary,local.source,"review",origin))}>提交审核</button>
-        {!complete && <span className="co-meta">未改与删除项也需逐条确认</span>}
+          onClick={() => act(() => saveRuleDraft(code,local.summary,local.source,"review",origin))}>{ui("提交审核")}</button>
+        {!complete && <span className="co-meta">{ui("未改与删除项也需逐条确认")}</span>}
       </div>
     </>}
     {step === "review" && <>
-      <div className="co-meta">{local.submittedBy || "业务员"} 提交 · {stamp(local.submittedAt || local.at)} · {source}</div>
+      <div className="co-meta">{ui(local.submittedBy || "业务员")} {ui("提交 ·")} {stamp(local.submittedAt || local.at)} · {ui(source)}</div>
       <RuleRecord data={local} review/>
-      {local.items ? <details className="rule-review-fold"><summary>查看整版原文</summary><Clauses text={draft} items={local.items}/></details> :
-        <><Clauses text={draft}/><p className="co-alert">旧草稿缺少逐条确认记录，请退回重新核对。</p></>}
+      {local.items ? <details className="rule-review-fold"><summary>{ui("查看整版原文")}</summary><Clauses text={draft} items={local.items}/></details> :
+        <><Clauses text={draft}/><p className="co-alert">{ui("旧草稿缺少逐条确认记录，请退回重新核对。")}</p></>}
       <div className="rule-review-gates">{[[complete,"整版核对"],[local.approvedAt,"经理批准"],[local.validation?.ok,"计算校验"]].map(([pass,label]) =>
-        <span key={label} data-pass={!!pass}>{pass ? "✓" : "○"} {label}</span>)}</div>
+        <span key={label} data-pass={!!pass}>{pass ? "✓" : "○"} {ui(label)}</span>)}</div>
       {manager ? reason === null ? <div className="co-actions">
-        <button className="co-btn" onClick={() => setReason("")}>退回修改</button>
+        <button className="co-btn" onClick={() => setReason("")}>{ui("退回修改")}</button>
         {!local.approvedAt && <button className="co-btn primary" disabled={!complete || local.validation?.ok === false}
-          onClick={() => act(() => decideRules(code,origin))}>批准本版</button>}
+          onClick={() => act(() => decideRules(code,origin))}>{ui("批准本版")}</button>}
         <button className={"co-btn" + (local.approvedAt && !local.validation?.ok ? " primary" : "")} disabled={!complete} onClick={runTrial}>
-          {local.validation ? "重新校验" : "计算校验"}</button>
+          {ui(local.validation ? "重新校验" : "计算校验")}</button>
         <button className={"co-btn" + (local.approvedAt && local.validation?.ok ? " primary" : "")} disabled={!complete || !local.approvedAt || !local.validation?.ok}
-          onClick={() => act(() => publishRules(code,origin))}>发布规则</button>
+          onClick={() => act(() => publishRules(code,origin))}>{ui("发布规则")}</button>
       </div> : <>
-        <textarea className="rule-review-reason" aria-label="退回原因" maxLength={500} placeholder="请说明需要修改的条款" value={reason} onChange={e => setReason(e.target.value)}/>
+        <textarea className="rule-review-reason" aria-label={ui("退回原因")} maxLength={500} placeholder={ui("请说明需要修改的条款")} value={reason} onChange={e => setReason(e.target.value)}/>
         <div className="co-actions">
-          <button className="co-btn" onClick={() => setReason(null)}>取消</button>
-          <button className="co-btn primary" disabled={!reason.trim()} onClick={() => act(() => decideRules(code,origin,reason))}>确认退回</button>
+          <button className="co-btn" onClick={() => setReason(null)}>{ui("取消")}</button>
+          <button className="co-btn primary" disabled={!reason.trim()} onClick={() => act(() => decideRules(code,origin,reason))}>{ui("确认退回")}</button>
         </div>
-      </> : <p className="co-success" role="status">{local.approvedAt ? "已批准，等待审核经理完成发布。" : "已提交，等待审核经理确认。"}</p>}
+      </> : <p className="co-success" role="status">{ui(local.approvedAt ? "已批准，等待审核经理完成发布。" : "已提交，等待审核经理确认。")}</p>}
     </>}
-    {error && <p ref={warning} role="alert">{error}</p>}
-    <p className="co-note">规则和审核记录仅保存在此浏览器。发布新版本不会改写历史工资。</p>
+    {error && <p ref={warning} role="alert">{ui(error)}</p>}
+    <p className="co-note">{ui("规则和审核记录仅保存在此浏览器。发布新版本不会改写历史工资。")}</p>
   </section>;
 }
 
 function Clauses({ text, items }) {
+  const ui = useText();
   const active = items?.filter(item => item.kind !== "removed");
   return <ol className="co-clauses">{lines(text).map((line,i) => <li key={i}>
     {line}
     {active?.[i]?.resolution && <p className="co-success">
-      已核实 · {active[i].resolution}　{active[i].by} · {stamp(active[i].at)}
+      {ui("已核实 ·")} {active[i].resolution}　{active[i].by} · {stamp(active[i].at)}
     </p>}
   </li>)}</ol>;
 }
 
 function ClauseDiff({ current, draft, version }) {
+  const ui = useText();
   const changes = ruleItems(draft, "", {summary:current,version}).filter(item => item.kind !== "unchanged");
   return <section className="co-diff">
-    <h3>对比当前版本 {versionName(version)} · {changes.length} 处变更</h3>
+    <h3>{ui("对比当前版本")} {versionName(version)} · {changes.length} {ui("处变更")}</h3>
     {changes.map(({ id,before,text }) => <div className="co-compare" key={id}>
-      <div><b>改前</b>{before || "无此条款"}</div>
-      <div><b>{!before ? "新增" : !text ? "删除" : "改后"}</b>{text || "已移除"}</div>
+      <div><b>{ui("改前")}</b>{before || ui("无此条款")}</div>
+      <div><b>{ui(!before ? "新增" : !text ? "删除" : "改后")}</b>{text || ui("已移除")}</div>
     </div>)}
-    <details><summary>查看发布后的完整条款</summary><Clauses text={draft}/></details>
+    <details><summary>{ui("查看发布后的完整条款")}</summary><Clauses text={draft}/></details>
   </section>;
 }
 
 // The existing upload wizard and table own their DOM. Keep their hosts stable
 // across progress notifications, including a pause for a single-cell decision.
 function Evidence({ code, target, canUpload, onLocate, section = "month" }) {
+  const ui = useText();
   const view = useContext(CompanyView);
   const pane = useRef(null);
   const table = useRef(null);
@@ -351,8 +358,8 @@ function Evidence({ code, target, canUpload, onLocate, section = "month" }) {
       view[slot] = host.querySelector(".pay-doc")?.dataset.key;
     };
   }, [code,key,focus,onLocate,section,view]);
-  return <section id="evidence" ref={pane} aria-label="核对原始凭证">
-    <div className="evidence-tools"><h3>{canUpload ? "月度资料" : "原始凭证"}</h3>
+  return <section id="evidence" ref={pane} aria-label={ui("核对原始凭证")}>
+    <div className="evidence-tools"><h3>{ui(canUpload ? "月度资料" : "原始凭证")}</h3>
       <button id="resumeFollow" hidden/>
     </div>
     <div id="sourceTable" ref={table}/>
@@ -361,16 +368,17 @@ function Evidence({ code, target, canUpload, onLocate, section = "month" }) {
 }
 
 function Month({ row, board, onStart, rules }) {
+  const ui = useText();
   const { code, project, gate } = row;
   const manager = useAccount().id === "manager";
-  const canDecide = manager === (gate === "review");
+  const canDecide = manager === (gate === "review" || !!project?.takenBy);
   const locator = useRef(null);
   const [approvalError, setApprovalError] = useState("");
   if (!project) return <section className="co-panel">
-    <h2>{board.month} · 暂无月度资料</h2>
-    <p className="co-note">{code === "A" ? "A 公司目前可查 2026 年 8 月和 9 月的工资资料。" : "这家公司本月还没有算薪资料。"}</p>
-    {Docs.list(code).length ? <button className="co-btn" onClick={() => board.setMonth("2026-08")}>查看 2026 年 8 月</button> :
-      <button className="co-btn" onClick={rules}>{row.versions?.length ? "查看规则版本" : "导入规则"}</button>}
+    <h2>{board.month} {ui("· 暂无月度资料")}</h2>
+    <p className="co-note">{ui(code === "A" ? "A 公司目前可查 2026 年 8 月和 9 月的工资资料。" : "这家公司本月还没有算薪资料。")}</p>
+    {Docs.list(code).length ? <button className="co-btn" onClick={() => board.setMonth("2026-08")}>{ui("查看 2026 年 8 月")}</button> :
+      <button className="co-btn" onClick={rules}>{ui(row.versions?.length ? "查看规则版本" : "导入规则")}</button>}
   </section>;
   const question = project.waiting && !gate ? ProjectFlow.question(code) : null;
   const target = question ? ProjectFlow.evidence(code) : {
@@ -397,22 +405,25 @@ function Month({ row, board, onStart, rules }) {
   }
   return <>
     <div className="co-line co-task" data-alert={!!question || !!row.batchGate}>
-      <div><h2>{question?.heading || row.issue || (row.canStart ? "核对本月资料" : row.status)}</h2>
-        <p>{row.batchGate?.message || question?.message || (gate === "input" ? "小文已整理本月资料，小审已完成初核。请核对下表，确认后由小财试算。" :
+      <div><h2>{ui(question?.heading || row.issue || (row.canStart ? "核对本月资料" : row.status))}</h2>
+        <p>{ui(row.batchGate?.message || question?.message || (gate === "input" ? "小文已整理本月资料，小审已完成初核。请核对下表，确认后由小财试算。" :
           gate === "review" ? "小审已复核。请核对工资明细和交接记录，再确认归档。" :
           row.canStart ? row.payroll ? "小文将核对本月资料。如需更正夜班次数，请先上传考勤表并确认更改。" : "小文将按已有资料核对。新上传的文件仅供预览。" :
-          project.archived ? "本月结果已归档，可查阅核算明细和交接记录。" : "可查看办理进度和原始凭证。")}</p>
+          project.archived ? "本月结果已归档，可查阅核算明细和交接记录。" : "可查看办理进度和原始凭证。"))}</p>
       </div>
       <div className="co-actions">
-        {question && <button className="co-btn" onClick={() => locator.current?.()}>{target.label || "定位问题"}</button>}
-        {question && code === "A" && <button className="co-btn" onClick={() => RawRecognition.open({results:true, issueCell:"G13"})}>原件 G13</button>}
-        {row.canStart && manager ? <span className="co-note">等待业务员发起</span> :
-          row.canStart ? <button className="co-btn primary" onClick={() => onStart([code])}>识别本月资料 <Icon name="arrow"/></button> : <>
-          <button className="co-btn" onClick={flow}>{project.done ? "查看报告" : "查看流转"} <Icon name="arrow"/></button>
-          {project.groupId && (gate || question || project.done) ? <BatchAction row={row}/> : <>
-            {(gate || question) && !canDecide && <span className="co-note">等待{manager ? "业务员" : "审核经理"}确认</span>}
+        {question && <button className="co-btn" onClick={() => locator.current?.()}>{ui(target.label || "定位问题")}</button>}
+        {question && code === "A" && <button className="co-btn" onClick={() => RawRecognition.open({results:true, issueCell:"G13"})}>{ui("原件 G13")}</button>}
+        {manager && !row.batchGate && (gate === "input" || question) &&
+          <button className="co-btn" onClick={()=>ProjectFlow.takeOver(code,!project.takenBy)}>
+            {ui(project.takenBy ? "交还业务员" : "接管本次核对")}
+          </button>}
+        {row.canStart ? <button className="co-btn primary" onClick={() => onStart([code])}>{ui("识别本月资料")} <Icon name="arrow"/></button> : <>
+          <button className="co-btn" onClick={flow}>{ui(project.done ? "查看报告" : "查看流转")} <Icon name="arrow"/></button>
+          {(project.groupId || row.batchGate || code !== "A") && (gate || question || project.done) ? <BatchAction row={row}/> : <>
+            {(gate || question) && !canDecide && <span className="co-note">{ui("等待")}{ui(manager ? "业务员" : "审核经理")}{ui("确认")}</span>}
             {(gate || question) && canDecide && <button className="co-btn primary" disabled={!!row.payroll?.blocker} onClick={proceed}>
-              {gate === "input" ? "确认资料并计算" : gate === "review" ? "确认结果并归档" : question.confirm}</button>}
+              {ui(gate === "input" ? "确认资料并计算" : gate === "review" ? "确认结果并归档" : question.confirm)}</button>}
           </>}
         </>}
       </div>
@@ -441,6 +452,7 @@ function issueGroups(log) {
 }
 
 function IssueReview({ group, open, batch }) {
+  const ui = useText();
   const { first, request, answer, transfer } = group;
   const historical = batch && (first.batch || 1) < batch;
   const resolved = answer?.type === "决策";
@@ -453,31 +465,33 @@ function IssueReview({ group, open, batch }) {
       {answer && <time>{stamp(answer.at)} · {resolved ? "已确认" : "已暂缓"}</time>}
     </div>
     <div>
-      <strong className={resolved ? "" : "co-alert"}>{first.issue || first.work}</strong>
+      <strong className={resolved ? "" : "co-alert"}>{ui(first.issue || first.work)}</strong>
       {request && <p>{request.work}</p>}
-      <p className="co-result">{historical ? "历史批次 · " + (answer?.decision || "已更正，重新核对") : answer ?
+      <p className="co-result">{ui(historical ? "历史批次 · " + (answer?.decision || "已更正，重新核对") : answer ?
         ProjectFlow.actorName(answer.from) + " · " + answer.decision + (transfer ? "，交由" + transfer.to + "继续处理" : "") :
-        "等待" + ProjectFlow.actorName(request?.to || first.to) + "确认"}</p>
-      {resolved && answer.result && <p>{answer.result}</p>}
+        "等待" + ProjectFlow.actorName(request?.to || first.to) + "确认")}</p>
+      {resolved && answer.result && <p>{ui(answer.result)}</p>}
       {(answer?.outstanding || request?.outstanding) && <p>{answer?.outstanding || request.outstanding}</p>}
       <div className="co-actions">
         {historical ?
-          <button className="co-link" onClick={() => Office.company("A","payroll",{batch:(first.batch || 1)+1})}>查看本次更正 <Icon name="arrow"/></button> :
-          <button className="co-link" onClick={() => open(proof)}>{proof.label || first.source || "原始凭证"} <Icon name="arrow"/></button>}
+          <button className="co-link" onClick={() => Office.company("A","payroll",{batch:(first.batch || 1)+1})}>{ui("查看本次更正")} <Icon name="arrow"/></button> :
+          <button className="co-link" onClick={() => open(proof)}>{ui(proof.label || first.source || "原始凭证")} <Icon name="arrow"/></button>}
         {first.issueId === "meals" && <button className="co-link"
-          onClick={() => RawRecognition.open({ results:true, issueCell:"G13" })}>查看原件 G13 <Icon name="arrow"/></button>}
+          onClick={() => RawRecognition.open({ results:true, issueCell:"G13" })}>{ui("查看原件 G13")} <Icon name="arrow"/></button>}
       </div>
     </div>
   </article>;
 }
 
 function Journal({ row, filter, setFilter }) {
+  const ui = useText();
   const [proof, setProof] = useViewState("journalProof", null);
   const open = item => setProof(item ? { key:item.key, focus:item.focus } : null);
   const [limit, show] = useViewState("journalLimit", 6);
   const log = row.project ? [...ProjectFlow.history(row.code)] : (row.setup?.events || []).map(item => ({
     ...item, type:"交接", work:item.action,
   }));
+  for (const item of row.first?.events || []) log.push({...item, type:"交接", work:item.action});
   const versions = (row.versions || []).filter(v => v.at).map(v => ({
     at:v.at, from:v.operator, to:v.submittedBy || "小规",
     work:"发布规则 " + versionName(v.version), result:[v.source,v.scope,v.effectiveDate && v.effectiveDate + " 起"].filter(Boolean).join(" · "), version:v,
@@ -508,61 +522,66 @@ function Journal({ row, filter, setFilter }) {
   }[filter];
   useLayoutEffect(() => () => RawRecognition.close(), []);
   if (proof) return <>
-    <button className="co-link" onClick={() => open(null)}><Icon name="back"/>返回{filter === "全部" ? "交接记录" : filter}</button>
+    <button className="co-link" onClick={() => open(null)}><Icon name="back"/>{ui("返回")}{ui(filter === "全部" ? "交接记录" : filter)}</button>
     <Evidence code={row.code} section="journal" target={proof}/>
   </>;
   return <section className="co-panel">
     <div className="co-line">
-      <h2>交接记录 · {entries.length}</h2>
-      <nav className="co-filters" aria-label="筛选交接记录">{logFilters.map(name =>
-        <button key={name} aria-pressed={name === filter} onClick={() => { setFilter(name); show(6); }}>{name}</button>)}</nav>
+      <h2>{ui("交接记录 ·")} {entries.length}</h2>
+      <nav className="co-filters" aria-label={ui("筛选交接记录")}>{logFilters.map(name =>
+        <button key={name} aria-pressed={name === filter} onClick={() => { setFilter(name); show(6); }}>{ui(name)}</button>)}</nav>
     </div>
-    {!entries.length && <p className="co-note">暂无{filter === "全部" ? "" : filter}记录。</p>}
+    {!entries.length && <p className="co-note">{ui("暂无")}{ui(filter === "全部" ? "" : filter)}{ui("记录。")}</p>}
     {entries.slice(0,limit).map((item,i) => filter === "问题复盘" ?
       <IssueReview key={item.key} batch={row.payroll?.batch} group={item} open={open}/> :
       <article key={filter + i} className="co-event">
         <div><time>{stamp(item.at)}</time><b>{[item.from,item.to].filter(Boolean).map(ProjectFlow.actorName).join(" → ")}</b></div>
-        <div><strong>{item.work}</strong>
-          {item.issue && item.issue !== item.work && <p className="co-alert">{item.issue}</p>}
-          {item.decision && item.decision !== item.work && <p>{item.decision}</p>}
-          {item.result && item.result !== item.work && <p>{item.result}</p>}
-          {item.outstanding && <p>{item.outstanding}</p>}
-          {item.key && <button className="co-link" onClick={() => open(item)}>{item.source || "原始凭证"} <Icon name="arrow"/></button>}
-          {item.version && <details><summary>查看条款</summary><RuleRecord data={item.version}/><Clauses text={item.version.summary} items={item.version.items}/></details>}
+        <div><strong>{ui(item.work)}</strong>
+          {item.issue && item.issue !== item.work && <p className="co-alert">{ui(item.issue)}</p>}
+          {item.decision && item.decision !== item.work && <p>{ui(item.decision)}</p>}
+          {item.result && item.result !== item.work && <p>{ui(item.result)}</p>}
+          {item.outstanding && <p>{ui(item.outstanding)}</p>}
+          {item.key && <button className="co-link" onClick={() => open(item)}>{ui(item.source || "原始凭证")} <Icon name="arrow"/></button>}
+          {item.version && <details><summary>{ui("查看条款")}</summary><RuleRecord data={item.version}/><Clauses text={item.version.summary} items={item.version.items}/></details>}
         </div>
       </article>)}
-    {entries.length > limit && <button className="co-link" onClick={() => show(limit+6)}>加载更多 · 还剩 {entries.length-limit} 条</button>}
+    {entries.length > limit && <button className="co-link" onClick={() => show(limit+6)}>{ui("加载更多 · 还剩")} {entries.length-limit} {ui("条")}</button>}
   </section>;
 }
 
 function Outputs({ row }) {
+  const ui = useText();
   const [chosen, choose] = useViewState("template", null);
   const docs = row.project ? Docs.list(row.code).filter(d => d.role >= 2) : [];
   if (chosen) return <>
-    <button className="co-link" onClick={() => choose(null)}><Icon name="back"/>输出模板</button>
+    <button className="co-link" onClick={() => choose(null)}><Icon name="back"/>{ui("输出模板")}</button>
     <Evidence code={row.code} section="template" target={{ key:chosen }}/>
   </>;
   return <section className="co-panel">
-    <h2>输出模板</h2>
-    {!docs.length && <p className="co-note">暂无输出模板。</p>}
+    <h2>{ui("输出模板")}</h2>
+    {!docs.length && <p className="co-note">{ui("暂无输出模板。")}</p>}
     {docs.map(d => <article className="co-output" key={d.key}>
-      <h3>{d.title}</h3>
-      <p>{Docs.data(row.code,d.key).columns.join("　/　")}</p>
+      <h3>{ui(d.title)}</h3>
+      <p>{ui(Docs.data(row.code,d.key).columns.join("　/　"))}</p>
       <div className="co-actions">
-        <button className="co-btn" onClick={() => choose(d.key)}>预览报表</button>
-        <button className="co-btn" onClick={() => Docs.export(row.code,d.key)}><Icon name="download"/>导出 CSV</button>
+        <button className="co-btn" onClick={() => choose(d.key)}>{ui("预览报表")}</button>
+        <button className="co-btn" onClick={() => Docs.export(row.code,d.key)}><Icon name="download"/>{ui("导出 CSV")}</button>
       </div>
     </article>)}
   </section>;
 }
 
 function Personnel({ row }) {
+  const ui = useText();
   const [q, search] = useViewState("employeeSearch", "");
   const [limit, more] = useViewState("employeeLimit", 20);
   const [employeeId, view] = useViewState("employeeId", new URLSearchParams(location.search).get("contract"));
-  const sheet = row.project && Docs.data(row.code, "salary");
+  const sheet = row.project ? Docs.data(row.code, "salary") : row.first?.people?.length ? {
+    title:"当期员工表", source:row.month, columns:["序号","员工编号","岗位"],
+    rows:row.first.people.map(({id,job},i)=>[i+1,id,job])
+  } : null;
   const record = sheet?.rows.find(r => r[1] === employeeId);
-  const start = () => openContract(row.code, record[1], row.code === "C" ? "" : record[2]);
+  const start = () => openContract(row.code, record[1], row.code === "C" ? "" : record[2], row.name);
   useLayoutEffect(() => {
     const url = new URL(location.href);
     if (!url.searchParams.has("contract")) return;
@@ -570,29 +589,29 @@ function Personnel({ row }) {
     history.replaceState(history.state, "", url);
     if (record) start();
   }, []);
-  if (!row.project) return <section className="co-panel">暂无本期员工档案。</section>;
+  if (!sheet) return <section className="co-panel">{ui("暂无本期员工档案。")}</section>;
   const members = sheet.rows.filter(r => String(r[1]).toUpperCase().includes(q.trim().toUpperCase()));
   if (record) return <>
-    <button className="co-link" onClick={() => view(null)}><Icon name="back"/>员工档案</button>
+    <button className="co-link" onClick={() => view(null)}><Icon name="back"/>{ui("员工档案")}</button>
     <section className="co-panel">
       <div className="co-line">
-        <h2>{record[1]}{row.code !== "C" && " · " + record[2]}</h2>
-        <button className="co-btn primary" onClick={start} aria-haspopup="dialog"><Icon name="list"/>生成劳动合同</button>
+        <h2>{ui(record[1])}{row.code !== "C" && " · " + record[2]}</h2>
+        <button className="co-btn primary" onClick={start} aria-haspopup="dialog"><Icon name="list"/>{ui("生成劳动合同")}</button>
       </div>
-      <p className="co-meta">{sheet.title} · {sheet.source}</p>
+      <p className="co-meta">{ui(sheet.title)} · {ui(sheet.source)}</p>
       <dl className="co-record">{sheet.columns.map((field,i) =>
-        <div key={i}><dt>{field}</dt><dd>{record[i] ?? "—"}</dd></div>)}</dl>
+        <div key={i}><dt>{ui(field)}</dt><dd>{record[i] ?? "—"}</dd></div>)}</dl>
     </section>
   </>;
   return <section className="co-panel">
-    <div className="co-line"><h2>员工档案 · {members.length}</h2>
-      <input aria-label="搜索员工编号" placeholder="搜索员工编号" value={q} onChange={e => {search(e.target.value);more(20);}}/>
+    <div className="co-line"><h2>{ui("员工档案 ·")} {members.length}</h2>
+      <input aria-label={ui("搜索员工编号")} placeholder={ui("搜索员工编号")} value={q} onChange={e => {search(e.target.value);more(20);}}/>
     </div>
-    <p className="co-meta">来自《{sheet.title}》的员工档案</p>
+    <p className="co-meta">{ui("来自《")}{ui(sheet.title)}{ui("》的员工档案")}</p>
     <div className="co-people">{members.slice(0,limit).map(r =>
-      <button className="co-btn" key={r[1]} onClick={() => view(r[1])}><Icon name="person"/>{r[1]}<Icon name="arrow"/></button>)}</div>
-    {!members.length ? <p className="co-note">未找到匹配的员工。</p> : limit < members.length &&
-      <button className="co-link" onClick={() => more(limit+20)}>加载更多</button>}
+      <button className="co-btn" key={r[1]} onClick={() => view(r[1])}><Icon name="person"/>{ui(r[1])}<Icon name="arrow"/></button>)}</div>
+    {!members.length ? <p className="co-note">{ui("未找到匹配的员工。")}</p> : limit < members.length &&
+      <button className="co-link" onClick={() => more(limit+20)}>{ui("加载更多")}</button>}
   </section>;
 }
 
@@ -602,6 +621,7 @@ const deliveryDates = [
 ];
 
 function DeliverySettings({ row, month, close }) {
+  const ui = useText();
   const dialog = useRef(null);
   const [error, setError] = useState("");
   useLayoutEffect(() => {
@@ -619,29 +639,29 @@ function DeliverySettings({ row, month, close }) {
       setError(err.message);
     }
   }
-  return <dialog className="wb-modal co-delivery" ref={dialog} aria-label="交付设置"
+  return <dialog className="wb-modal co-delivery" ref={dialog} aria-label={ui("交付设置")}
     onCancel={e => { e.preventDefault(); close(); }}
     onClick={e => { if (e.target === dialog.current) close(); }}>
     <div>
-      <header><h2>交付设置</h2>
-        <button onClick={close} aria-label="关闭交付设置"><Icon name="close"/></button>
+      <header><h2>{ui("交付设置")}</h2>
+        <button onClick={close} aria-label={ui("关闭交付设置")}><Icon name="close"/></button>
       </header>
-      <p>{row.name}　/　{month}</p>
+      <p>{ui(row.name)}　/　{month}</p>
       <form onSubmit={save} onChange={() => setError("")}>
         <div className="co-dates">
-          {deliveryDates.map(([id,label]) => <label key={id}>{label}
+          {deliveryDates.map(([id,label]) => <label key={id}>{ui(label)}
             <input type="date" name={id} defaultValue={row.delivery?.[id] || ""}
               min="1900-01-01" max="9999-12-31"/>
           </label>)}
         </div>
-        <label>交付负责人
-          <input name="owner" placeholder="填写负责人（选填）" maxLength={40}
+        <label>{ui("交付负责人")}
+          <input name="owner" placeholder={ui("填写负责人（选填）")} maxLength={40}
             autoComplete="off" defaultValue={row.delivery?.owner || ""}/>
         </label>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{ui(error)}</p>}
         <footer>
-          <button type="button" className="wb-button" onClick={close}>取消</button>
-          <button className="wb-button wb-primary">保存设置</button>
+          <button type="button" className="wb-button" onClick={close}>{ui("取消")}</button>
+          <button className="wb-button wb-primary">{ui("保存设置")}</button>
         </footer>
       </form>
     </div>
@@ -649,11 +669,12 @@ function DeliverySettings({ row, month, close }) {
 }
 
 function CompanyProfile({ row }) {
+  const ui = useText();
   const data = row.setup;
   const manager = useAccount().id === "manager";
   const reviewing = row.ruleDraft?.stage === "review";
   const message = reviewing ? row.rule : row.ruleDraft?.stage === "returned" ? "规则已退回，等待业务员修改。" :
-    row.ruleDraft ? "小规的规则草稿已保存在本机。" : row.configured ? "档案与薪资规则已就绪，暂无当期算薪资料。" :
+    row.ruleDraft ? "小规的规则草稿已保存在本机。" : row.configured ? "档案与薪资规则已就绪。"  :
     "小文已提交资料，等待小规制定并审核规则。";
   const fields = data && [
     ["服务类型",data.service], ["计薪方式",data.period], ["计薪基数",data.base],
@@ -662,25 +683,26 @@ function CompanyProfile({ row }) {
   ];
   return <section className="co-panel">
     <div className="co-line">
-      <h2>公司资料</h2>
+      <h2>{ui("公司资料")}</h2>
       <div className="co-actions">
         {(data || !manager) && <button className={"co-btn" + (!data ? " primary" : "")} onClick={() => Office.setup(row.code, 0)}>
-          小文 · {manager || reviewing ? "查看资料" : data ? "编辑资料" : "补充资料"}<Icon name="arrow"/>
+          {ui("小文 ·")} {ui(manager || reviewing ? "查看资料" : data ? "编辑资料" : "补充资料")}<Icon name="arrow"/>
         </button>}
         {(data || row.versions.length > 0) && <button className="co-btn primary" onClick={() => Office.setup(row.code, 1)}>
-          小规 · {reviewing && manager ? (row.ruleDraft.approvedAt ? "校验与发布" : "审核规则") : manager || reviewing || row.configured ? "查看规则" : "制定规则"}<Icon name="arrow"/>
+          {ui("小规 ·")} {ui(reviewing && manager ? (row.ruleDraft.approvedAt ? "校验与发布" : "审核规则") : manager || reviewing || row.configured ? "查看规则" : "制定规则")}<Icon name="arrow"/>
         </button>}
       </div>
     </div>
     {data ? <>
       <dl className="co-record">{fields.map(([key,value]) =>
-        <div key={key}><dt>{key}</dt><dd>{value || "—"}</dd></div>)}</dl>
-      <p className="co-note">{message}</p>
-    </> : <p className="co-note">先由小文整理公司资料和计薪规则。</p>}
+        <div key={key}><dt>{ui(key)}</dt><dd>{ui(value || "—")}</dd></div>)}</dl>
+      <p className="co-note">{ui(message)}</p>
+    </> : <p className="co-note">{ui("先由小文整理公司资料和计薪规则。")}</p>}
   </section>;
 }
 
 function Detail({ row,board,onStart }) {
+  const ui = useText();
   const [settings, showSettings] = useState(false);
   const [filter, setFilter] = useViewState("journalFilter", "全部");
   const [tab, switchTab] = useViewState("tab", { rules:1, people:2, templates:3, history:4 }[Office.getSnapshot().section] ?? 0);
@@ -690,26 +712,29 @@ function Detail({ row,board,onStart }) {
   const amount = doc ? money(doc.rows.reduce((sum,r) => sum + Number(r[doc.total] || 0),0)) : "—";
   const amountLabel = { A:"预计应发", B:"参考应发", C:"预计基础工资" }[code] || "应发工资";
   const info = [["员工人数",row.count || "—"],[amountLabel,amount],["规则状态",row.payroll && !row.payroll.blocker && !row.ruleDraft ? "V" + row.payroll.version + " · " + row.rule : row.rule],["当前经办",row.owner || "—"]];
-  if (profile) info[1] = ["计薪方式", row.setup?.period || "—"];
+  if (profile) info[1] = row.first?.total != null ? ["预计应发",money(row.first.total)] : ["计薪方式", row.setup?.period || "—"];
   return <div className="wb-co">
     <header className="co-line">
-      <button className="co-btn" onClick={Office.customerList}><Icon name="back"/>客户列表</button>
-      {project?.groupId && <button className="co-btn" onClick={Office.payroll}>批量算薪 <Icon name="arrow"/></button>}
-      <h1>{row.name}</h1>
+      <button className="co-btn" onClick={Office.customerList}><Icon name="back"/>{ui("客户列表")}</button>
+      {project?.groupId && <button className="co-btn" onClick={Office.payroll}>{ui("批量算薪")} <Icon name="arrow"/></button>}
+      <h1>{ui(row.name)}</h1>
       <span>{board.month}</span>
-      <strong data-state={row.state}>{row.status}</strong>
-      <button className="co-btn co-delivery-open" aria-label="交付设置" onClick={() => showSettings(true)}>
-        <Icon name="calendar"/>交付设置{row.dueDate && <small>{row.dueLabel} {row.dueDate}</small>}
+      <strong data-state={row.state}>{ui(row.status)}</strong>
+      <button className="co-btn co-delivery-open" aria-label={ui("交付设置")} onClick={() => showSettings(true)}>
+        <Icon name="calendar"/>{ui("交付设置")}{row.dueDate && <small>{row.dueLabel} {row.dueDate}</small>}
       </button>
     </header>
     {settings && <DeliverySettings row={row} month={board.month} close={() => showSettings(false)}/>}
-    <dl className="co-stats">{info.map(([label,val]) => <div key={label}><dt>{label}</dt><dd>{val}</dd></div>)}</dl>
-    <nav className="co-tabs" aria-label="公司资料">{tabs.map((name,i) =>
-      <button key={name} aria-pressed={tab === i} onClick={() => switchTab(i)}>{profile && i === 0 ? "公司资料" : name}</button>)}</nav>
-    {tab===0 && (profile ? <CompanyProfile row={row}/> : <Month {...{row,board,onStart}} rules={() => switchTab(1)}/>)}
+    <dl className="co-stats">{info.map(([label,val]) => <div key={label}><dt>{ui(label)}</dt><dd>{ui(val)}</dd></div>)}</dl>
+    <nav className="co-tabs" aria-label={ui("公司资料")}>{tabs.map((name,i) =>
+      <button key={name} aria-pressed={tab === i} onClick={() => switchTab(i)}>{ui(profile && i === 0 && !row.configured && !row.first ? "公司资料" : name)}</button>)}
+      {profile && (row.configured || row.first) && <button aria-pressed={tab===5} onClick={()=>switchTab(5)}>{ui("公司资料")}</button>}
+    </nav>
+    {tab===5 && <CompanyProfile row={row}/>}
+    {tab===0 && (profile ? (row.configured || row.first ? <FirstPayroll key={code+board.month} row={row} board={board}/> : <CompanyProfile row={row}/>) : <Month {...{row,board,onStart}} rules={() => switchTab(1)}/>)}
     {tab===1 && row.batchGate?.kind === "rule" && row.batchGate.stage !== "existing" &&
       <div className="co-line co-task" data-alert="true">
-        <div><h2>{row.batchGate.title}</h2><p>{row.batchGate.message}</p></div>
+        <div><h2>{ui(row.batchGate.title)}</h2><p>{ui(row.batchGate.message)}</p></div>
         <BatchAction row={row} trigger="查看冲突与修订"/>
       </div>}
     {tab===1 && (profile && !row.setup && !row.versions.length ?

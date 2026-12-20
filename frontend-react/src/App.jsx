@@ -10,6 +10,8 @@ import SetupDesk from './pages/SetupDesk.jsx'
 import Desk from './pages/Desk.jsx'
 import Flow from './pages/Flow.jsx'
 import Album from './Album.jsx'
+import CorrectionReview from './pages/CorrectionReview.jsx'
+import { AppearanceProvider, useText } from './pages/Appearance.jsx'
 import Contract from './pages/Contract.jsx'
 import Icon from './Icon.jsx'
 import './styles/transitions.css'
@@ -17,6 +19,7 @@ import './styles/transitions.css'
 const pages = { board: Workbench, clients: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
 
 function Header({ screen, album }) {
+  const ui = useText();
   const [accountHost, setAccountHost] = useState(null)
   const business = pages[screen.page] === Workbench || screen.page === 'files'
   const openAlbum = () => album.current?.(screen.role ?? 4)
@@ -25,21 +28,21 @@ function Header({ screen, album }) {
   return (
     <header>
       {business && <SideNav screen={screen} openAlbum={openAlbum} accountRef={setAccountHost} />}
-      <button className="brand" aria-label="Nexus-AI，查看员工工牌" aria-haspopup="dialog"
+      <button className="brand" aria-label={ui("Nexus-AI，查看员工工牌")} aria-haspopup="dialog"
         onClick={openAlbum}>
         <img src="./Nexus-AI-nav.svg" width="150" height="28" alt="Nexus-AI" draggable={false} />
       </button>
-      <span className="environment-label">脱敏演示环境</span>
+      <span className="environment-label">{ui("脱敏演示环境")}</span>
       {pages[screen.page] === Workbench ? <div id="workbenchTools" /> : !business && <nav className="line">
-        <button id="openBoard" title={label || "打开工作台"} onClick={Office.switchBoard}>
-          <Icon name={label ? 'back' : 'work'} />工作台
+        <button id="openBoard" title={ui(label || "打开工作台")} onClick={Office.switchBoard}>
+          <Icon name={label ? 'back' : 'work'} />{ui("工作台")}
         </button>
         {screen.page !== 'setup' && <button id="openFiles" onClick={() => Office.files()}>
-          <Icon name="folder" /> 文件柜
+          <Icon name="folder" /> {ui("文件柜")}
         </button>}
       </nav>}
-      {screen.page === 'files' && <button className="wb-secretary am-files-home" aria-label="阿岚，进入数字员工办公室" onClick={Office.switchHome}>
-        <img src={secretaryGreeting} alt=""/><span>阿岚</span><Icon name="arrow"/>
+      {screen.page === 'files' && <button className="wb-secretary am-files-home" aria-label={ui("阿岚，进入数字员工办公室")} onClick={Office.switchHome}>
+        <img src={secretaryGreeting} alt=""/><span>{ui("阿岚")}</span><Icon name="arrow"/>
       </button>}
       <AccountMenu accountHost={business ? accountHost : null} />
     </header>
@@ -72,7 +75,8 @@ export default function App() {
   }, [ready, screen])
 
   return (
-    <>
+    <AppearanceProvider>
+      <CorrectionReview />
       <Contract key={screen.serial} />
       <BoardArt />
       <Header screen={screen} album={album} />
@@ -80,6 +84,6 @@ export default function App() {
         {ready && <Page key={screen.serial} {...screen} />}
       </main>
       <Album album={album} />
-    </>
+    </AppearanceProvider>
   )
 }

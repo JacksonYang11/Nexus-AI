@@ -1,5 +1,5 @@
 import { gateForProject, ruleVersions } from "../boardState.js";
-import { readA, changeA, lockA, archiveA, setAEditGuard } from "../aPayroll.js";
+import { readA, requestCorrection, lockA, archiveA, setAEditGuard } from "../aPayroll.js";
 import { aRequest } from "../aConversation.js";
 import { accounts, getAccount } from "../accounts.js";
 import { roles, money } from "./ui.js";
@@ -21,7 +21,7 @@ export const ProjectFlow =  (() => {
   const manager = accounts.find(a => a.id === "manager");
   function decisionOwner(p) {
     if ((p.done && !p.archived) || gateForProject(p)?.owner === "manager") return manager;
-    return p.awaitingInput || p.waiting ? sales : null;
+    return p.awaitingInput || p.waiting ? (p.takenBy === manager.id ? manager : sales) : null;
   }
   function waitingFor(p) {
     const owner = decisionOwner(p);
@@ -411,8 +411,11 @@ export const ProjectFlow =  (() => {
         if (p.prechecking && i === 3) return ["算前核实", p.checkTitle, p.stageDoc];
         if (p.prechecking && i === 2) return [...idleCards[i], key];
       }
-      if (p.awaitingInput && p.groupId && i === p.role && i < 2)
-        return [p.status, i ? "第 2 条 · 病假扣款" : "7 人 · 驻场出勤", p.stageDoc];
+      if (p.awaitingInput && i === p.role && i < 2 && code !== "A") {
+        const gate = gateForProject(p);
+        const label = {supply:"待补件", approve:"待审核", validate:"待校验", publish:"待发布"};
+        return [label[gate?.stage] || "待核对", i ? "第 2 条 · 病假扣款" : "7 人 · 驻场出勤", p.stageDoc];
+      }
       if (p.awaitingInput && i === 3) return ["算前核实", p.status, p.stageDoc];
       if (i === 1 && p.batchRuleVersion) return ["V" + p.batchRuleVersion, "病假按病假天数扣减", "rules"];
       if (p.awaitingInput && i > 0) return [...idleCards[i], roleFiles[i]];
@@ -479,7 +482,7 @@ export const ProjectFlow =  (() => {
   const message = (from, text, basis) => ({
     from:from === "我" ? getAccount().name : from, text, ...(basis && {basis}),
   });
-  const gateBasis = code => code === "B" ? {key:"onsite",focus:{key:"onsite",rowIndex:0,column:4}} :
+  const gateBasis = code => code === "B" ? {key:"onsite",focus:{key:"onsite",rowIndex:0,column:5}} :
     {key:"rules", focus:{key:"rules", rowIndex:2, column:2}};
   function evidence(code) {
     const p = project(code);
@@ -487,6 +490,7 @@ export const ProjectFlow =  (() => {
       const target = Docs.evidence?.(issue(code)) || {key:question(code).doc,focus:issue(code)};
       return code === "A" ? {...target, label:"用餐表 G13 · " + currentA().meal + " 元"} : target;
     }
+    if (gateForProject(p)) return gateBasis(code);
     return {key: primary(code)};
   }
   const remaining = {
@@ -516,6 +520,7 @@ export const ProjectFlow =  (() => {
     const p = project(code);
     Office.save(code, {
       ...patch,
+      ...(p.takenBy && (patch.awaitingInput === false || patch.waiting === false) ? {takenBy:null} : {}),
       messages: [...(p.messages || []), ...messages],
       events: [...p.events, ...events],
       legacyEventCount:p.legacyEventCount ?? p.events.length,
@@ -568,7 +573,7 @@ export const ProjectFlow =  (() => {
   // pending review, but keeps its evidence and handoff history.
   setAEditGuard(period => {
     const p = project("A");
-    return p.period === period && !p.archived && !p.active && getAccount().id === sales.id;
+    return p.period === period && !p.takenBy && !p.archived && !p.active && getAccount().id === sales.id;
   });
   // A question changes the conversation and its trace only. A correction
   // hands off through the same source event as a board edit.
@@ -607,23 +612,28 @@ export const ProjectFlow =  (() => {
       else {
         try {
           const source = actor + "对话" + (role != null && role !== 0 ? " · 阿岚转小文" : "");
-          const data = changeA(p.period,{...parsed,origin:actor,source});
-          target = "小文";
-          const update = data.changes.at(-1);
-          basis = update.field === "meal" ? {key:"meals",focus:{key:"meals",id:"A-011",sourceRow:13,column:6}} :
-            {key:"attendance",focus:{key:"attendance",id:update.id,column:3}};
-          const unit = update.field === "meal" ? " 元" : " 班";
-          const field = update.field === "meal" ? "跨期餐费（G13）" : "夜班数";
-          const person = role == null ? "小文" : "我";
-          reply = person + "已把 " + update.id + " 的" + field + "从 " + update.from + unit + "改为 " + update.to + unit +
-            (p.started ? "。复查后再交给小审核实。" : "。工作台已同步，等您安排算薪。");
+          basis = parsed.field === "meal" ? {key:"meals",focus:{key:"meals",id:"A-011",sourceRow:13,column:6}} :
+            {key:"attendance",focus:{key:"attendance",id:parsed.id,column:3}};
+          const draft = requestCorrection(p.period,{...parsed,origin:actor,source},update => {
+            if (p !== project("A")) return;
+            const messages = [];
+            if (update && role != null && role !== 0) messages.push(message(actor,"我已请阿岚转给小文更正资料。"));
+            const result = update
+              ? (role == null ? "小文已更新" : "我已更新") + "第 " + update.batch + " 批资料。" + updateText(update) +
+                (p.started ? "。复查后再交给小审核实。" : "。工作台已同步，等您安排算薪。")
+              : "我保留了原来的资料，本次没有更改。";
+            messages.push({...message(update && role != null ? "小文" : actor,result,basis),direct:true});
+            record(code, {}, messages);
+            window.dispatchEvent(new CustomEvent("office:progress",{detail:{code}}));
+            if (role == null) window.dispatchEvent(new CustomEvent("a:reviewed",{detail:{result,period:p.period}}));
+          });
+          reply = updateText(draft) + "，" + (draft.delta ? "预计应发" + (draft.delta > 0 ? "增加 " : "减少 ") + money(Math.abs(draft.delta)) : "应发不变") + "。请先核对更正影响。";
         } catch(e) { reply = e.message; }
       }
     }
     const messages = [message("我",text)];
     if (target !== actor && role != null) {
-      const action = target === "小财" ? "解释明细" : "更正资料";
-      messages.push(message(actor,"我已请阿岚转给" + target + action + "。"));
+      messages.push(message(actor,"我已请阿岚转给" + target + "解释明细。"));
     }
     messages.push({...message(role == null ? actor : target,reply,basis),direct:true});
     record(code, {}, messages, [], log);
@@ -699,7 +709,7 @@ export const ProjectFlow =  (() => {
     record(code, {
       ...patch, summary, status, role:gate ? 1 : 3, stageDoc:gate ? key : "attendance",
       docKey:gate ? key : "attendance",
-    }, [message("我",action), message("阿岚",summary)], [getAccount().name + " · " + action, summary], [
+    }, [message("我",action), message("阿岚",summary,gateBasis(code))], [getAccount().name + " · " + action, summary], [
       entry(code,"决策","我","阿岚",action,key,{decision:action, ...(source && {source}), result:summary}),
       entry(code,"交接","阿岚",worker,action,key),
       entry(code,code === "B" ? "整理" : "规则",worker,"阿岚",summary,key),
@@ -729,7 +739,7 @@ export const ProjectFlow =  (() => {
       return notify(code,0);
     }
     const summary = "小文整理了 " + p.count + " 人的资料，小审已核对。请您确认识别结果，我再安排试算。";
-    const version = p.groupId && code === "C" ? {batchRuleVersion:ruleVersions("C",true).at(-1).version} : {};
+    const version = code === "C" ? {batchRuleVersion:ruleVersions("C",true).at(-1).version} : {};
     record(code, {
       ...version, role: 3, active: false, awaitingInput: true, status: "待确认识别结果", summary,
       docKey: "attendance", stageDoc: "attendance",
@@ -743,7 +753,7 @@ export const ProjectFlow =  (() => {
   }
   function confirmInput(code) {
     const p = project(code);
-    if (!p?.awaitingInput || getAccount().id !== sales.id || p.active || p.waiting || p.done || p.held) return false;
+    if (!p?.awaitingInput || getAccount().id !== decisionOwner(p)?.id || p.active || p.waiting || p.done || p.held) return false;
     if (gateForProject(p)) return false;
     if (code === "A") {
       try { lockA(p.period); }
@@ -754,12 +764,26 @@ export const ProjectFlow =  (() => {
       }
     }
     const decision = "确认识别结果";
-    const version = code === "C" && p.groupId ? {batchRuleVersion:ruleVersions(code,true).at(-1).version} : {};
+    const version = code === "C" ? {batchRuleVersion:ruleVersions(code,true).at(-1).version} : {};
     record(code, { ...version, role: code === "A" ? 3 : 0, awaitingInput: false, inputConfirmed: true },
       [message("我", decision)], [getAccount().name + " · " + decision], [
         entry(code, "决策", "我", "阿岚", decision, "attendance", { decision, result: "按确认的资料继续" }),
       ]);
     run(code, code === "A" ? -2 : p.phase + 1);
+    return true;
+  }
+  // Manager intervention is limited to the current monthly decision.
+  // Rule approval, document supplementation and final review keep their original owners.
+  function takeOver(code, take) {
+    const p = project(code);
+    if (!p || getAccount().id !== manager.id || !p.started || p.done || p.active ||
+      !(p.awaitingInput || p.waiting) || gateForProject(p) || !!p.takenBy === take) return false;
+    const work = take ? "接管本次核对" : "交还本次核对";
+    const text = manager.name + (take ? "已接管" : "已交还") + p.name + "当前待确认事项。";
+    record(code,{takenBy:take ? manager.id : null},[message("阿岚",text)],[text],[
+      entry(code,"交接",take ? sales.name : manager.name,take ? manager.name : sales.name,work,p.stageDoc,{result:text}),
+    ]);
+    notify(code,0);
     return true;
   }
   function archive(code) {
@@ -1056,7 +1080,10 @@ export const ProjectFlow =  (() => {
     // Text, voice and quick replies all reach the same role check. Looking
     // at underlying evidence remains available to both accounts.
     const gate = gateForProject(p);
-    if (gate) return reply(gate.message + "请到薪资核算页处理本次批量任务。");
+    if (gate) {
+      const next = waitingFor(p) || "请先打开「" + gate.action + "」核对";
+      return reply(gate.message + next + "。", {}, [], gateBasis(code));
+    }
     const blocked = waitingFor(p);
     if (blocked && !(p.waiting && isEvidence)) return reply(blocked + "。");
     if (p.awaitingInput && /^(确认识别结果|确认资料并计算)$/.test(q)) return confirmInput(code);
@@ -1213,6 +1240,7 @@ export const ProjectFlow =  (() => {
     get operatorName() { return getAccount().name; },
     actorName,
     decisionOwner,
+    takeOver,
     waitingFor,
     holdPreview,
     confirmInput,
