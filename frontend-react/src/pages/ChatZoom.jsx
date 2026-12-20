@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useText } from "./Appearance.jsx";
 import Icon from "../Icon.jsx";
-import { animateChat } from "../shared/chat-zoom.js";
+import { deskActors } from "../shared/ui.js";
+import { animateChat, followConversation } from "../shared/chat-zoom.js";
 import "../styles/chat-zoom.css";
 
 // Move the live side into the browser's top layer. The original input keeps
@@ -32,6 +33,8 @@ export function useChatZoom(name, context) {
     modal.append(panel);
     field.autofocus = true;
     modal.showModal();
+    const profile=panel.querySelector(".work-profile");
+    const stopPortrait=followConversation(profile,log,deskActors.get(Number(profile.dataset.actor)));
     field.autofocus = false;
     field.focus({preventScroll:true});
     field.setSelectionRange(start,end);
@@ -41,6 +44,7 @@ export function useChatZoom(name, context) {
     function restore(dispose = false) {
       animation?.cancel();
       const distance = fromBottom();
+      stopPortrait();
       modal.close();
       slot.replaceWith(panel);
       session.current = null;

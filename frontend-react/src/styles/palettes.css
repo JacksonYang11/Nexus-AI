@@ -194,8 +194,8 @@
   background:radial-gradient(ellipse 64% 85% at 16% 58%,var(--rim),transparent),var(--wall);
   color:var(--nx-text)
 }
-:root[data-palette] #deskChat.chat-zoom .work-profile,
-:root[data-palette] #lanConversation .lan-portrait {background:radial-gradient(ellipse at center,var(--soft),transparent 70%),var(--sheet)}
+:root #deskChat.chat-zoom .work-profile,
+:root #lanConversation .lan-portrait {background:none;border:0;box-shadow:none}
 :root[data-palette] #lanConversation :is(.lan-play,.lan-actions button,.lan-cancel,.lan-capture,.lan-mic.recording) {color:var(--nx-lime)}
 :root[data-palette] #lanConversation .lan-wave i {background:var(--nx-lime)}
 :root[data-palette] #historyPanel .history-tabs,
@@ -228,6 +228,9 @@
   text-decoration-thickness:1px;text-underline-offset:.22em
 }
 :root button.chat-basis:is(:hover,:focus-visible) {color:white;text-decoration-thickness:2px}
+:root[data-palette=mist] :is(#dialogue b,.sd-log b,#lanConversation .lan-turn:not(.mine) .lan-author,
+  .ba-speaker b,#briefing .task-line>b) {color:var(--nx-lime)}
+:root[data-palette=mist] button.chat-basis {color:#ff9ec5}
 :root[data-palette] :is(#consult,#workInput,.lan-write,.sd-composer):focus-within {
   box-shadow:inset 0 0 0 1px var(--selection-edge)
 }

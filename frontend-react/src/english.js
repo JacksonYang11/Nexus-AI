@@ -285,6 +285,8 @@ const labels = {
   "进入数字员工办公室": "Open agent office",
   "返回数字员工办公室": "Back to agent office",
   "阿岚，总秘书，进入对话": "Chat with Lan",
+  "条未读消息": "unread messages",
+  "与阿岚对话": "Chat with Lan",
   "询问总秘书": "Ask Lan",
   "与阿岚语音对话": "Talk to Lan",
   "您想先算哪家公司的工资？": "Which company should we run payroll for first?",

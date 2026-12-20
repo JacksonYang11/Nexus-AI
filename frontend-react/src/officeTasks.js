@@ -60,3 +60,19 @@ export function orderTasks(tasks,focus) {
   const selected=tasks.find(item=>item.id===focus && item.status!=="done");
   return selected ? [selected,...tasks.filter(item=>item!==selected)] : tasks;
 }
+
+// A visible task can be waiting on someone else. Identify each handoff once,
+// independently of the six checklist updates, rotation order and UI language.
+export function officeNotice(task, accountId) {
+  if (task?.status !== "waiting") return;
+  if (task.edition) {
+    const draft = task.row.ruleDraft;
+    if (draft?.stage === "review" && accountId === "manager")
+      return draft.submittedAt || draft.at || "review";
+    if (draft?.stage === "returned" && accountId === "sales")
+      return draft.at || "returned";
+    return;
+  }
+  const owner = task.project ? (task.project.takenBy ? "manager" : "sales") : task.row.first?.assignee;
+  if (!owner || owner === accountId) return task.at || task.stage;
+}

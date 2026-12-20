@@ -1,5 +1,5 @@
 import { tabStore } from "../dataStore.js";
-import { animateChat } from "./chat-zoom.js";
+import { animateChat, followConversation } from "./chat-zoom.js";
 import { accounts, getAccount } from "../accounts.js";
 import { deskActors, reduced } from "./ui.js";
 import { secretaryTexture } from "./portraits.js";
@@ -66,11 +66,21 @@ export const Conversation =  (() => {
       // replies arrive via the project messages above and are read once.
       if (!b.reply.hasAttribute("data-progress") && text && text !== b.last && b.data.turns.at(-1)?.text !== text)
         add(b, "阿岚", text, now(), basis);
-    } else if (!b.reply.hasAttribute("data-progress") && text && (b.sent || text !== b.last)) {
-      const last = b.data.turns.at(-1);
-      if (!initial || !last || (basis && text !== last.text) ||
-          (last.from === getAccount().name && text !== b.data.turns.at(-2)?.text))
+    } else if (text) {
+      const {notice, task, receipt} = b.reply.dataset;
+      // Rotating the project rail must not deliver the same handoff twice.
+      const delivered = b.data.delivered ||= {};
+      const incoming = notice === "reply" || notice === "waiting";
+      const delivery = receipt || text;
+      const fresh = b.sent || (incoming && delivered[task] !== delivery);
+      if (fresh || (!b.data.turns.length && !b.reply.hasAttribute("data-progress"))) {
+        if (incoming) delivered[task] = delivery;
+        if (fresh && !b.view?.isExpanded()) {
+          b.data.unread = (b.data.unread || 0) + 1;
+          b.setUnread?.(b.data.unread);
+        }
         add(b, "阿岚", text, now(), basis);
+      }
     }
     // A session saved before inline sources were available can still be open.
     const last = b.data.turns.at(-1);
@@ -86,7 +96,10 @@ export const Conversation =  (() => {
   function bind(b) {
     b.period = Office.projects[b.code]?.period || "2026-08";
     const { panel, input, form, reply, choices } = b;
+    // Keep the original demo account's existing home history and drafts.
+    if (b.context === "home" && getAccount().id !== "sales") b.topic = topic(b) + ":" + getAccount().id;
     b.data = historyFor(b);
+    b.setUnread?.(b.data.unread || 0);
     input.value = b.data.draft || input.value;
     const name = panel.querySelector("h1, .task-line > b");
     const node = b.context === "project" ? document.getElementById("secretaryNode") : null;
@@ -95,7 +108,7 @@ export const Conversation =  (() => {
     mic.innerHTML = micPath;
     const open = event => {
       if (b.view?.isExpanded() || !panel.isConnected) return;
-      if (event.target === input || event.target === form || mic.contains(event.target)) {
+      if (event.target === input || event.target === form || event.target.closest(".lan-inbox") || mic.contains(event.target)) {
         b.view = expand(b, targets, true);
         if (mic.contains(event.target)) b.view.startVoice();
         return;
@@ -155,7 +168,7 @@ export const Conversation =  (() => {
         b.view?.close();
     };
     const watch = new MutationObserver(() => readPanel(b));
-    watch.observe(reply, {childList:true,subtree:true,characterData:true});
+    watch.observe(reply, {childList:true,subtree:true,characterData:true,attributeFilter:["data-notice","data-receipt","data-task"]});
     watch.observe(choices, {childList:true,subtree:true});
     panel.addEventListener("click", open);
     input.addEventListener("input", sync);
@@ -239,7 +252,7 @@ export const Conversation =  (() => {
     let running=false, silence=0, resumeTimer, answerTimer, listenTimer;
     const actor = deskActors.get(4);
     const project=b.context==="project";
-    let wasChatting;
+    let wasChatting, stopPortrait;
     const slot = document.createComment("secretary");
     function movePortrait() {
       if(actor?.el.isConnected) {
@@ -606,6 +619,7 @@ export const Conversation =  (() => {
       document.removeEventListener("visibilitychange",suspend);
       window.removeEventListener("pagehide",destroy);
       targets.forEach(el=>el.setAttribute("aria-expanded","false"));
+      stopPortrait?.();
       restorePortrait();
       dialog.close();
       dialog.remove();
@@ -629,7 +643,9 @@ export const Conversation =  (() => {
     }
     function collapse() {
       destroy();
-      if (fromComposer && b.input.isConnected) {
+      if (fromComposer && b.input.hidden) {
+        b.form.querySelector(".lan-inbox")?.focus({preventScroll:true});
+      } else if (fromComposer && b.input.isConnected) {
         b.input.focus({preventScroll:true});
         b.input.setSelectionRange(draft.selectionStart, draft.selectionEnd);
       }
@@ -656,8 +672,14 @@ export const Conversation =  (() => {
       targets.forEach(el=>el.setAttribute("aria-expanded","true"));
       document.body.append(dialog);
       dialog.showModal();
+      if (b.setUnread && b.data.unread) {
+        b.data.unread = 0;
+        b.setUnread(0);
+        save(b);
+      }
       b.prompts.setHost(find(".lan-prompts"));
       render();options();status();sync();
+      stopPortrait=followConversation(find(".lan-portrait"),log,actor);
       if(!reduced.matches && dialog.animate)zoom(false);
       if(fromComposer || innerWidth>680)draft.focus({preventScroll:true});
       if(fromComposer)draft.setSelectionRange(b.input.selectionStart, b.input.selectionEnd);

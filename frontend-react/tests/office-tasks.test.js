@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {officeTasks,orderTasks,day} from "../src/officeTasks.js";
+import {officeNotice,officeTasks,orderTasks,day} from "../src/officeTasks.js";
 
 const month="2026-08";
 const rows=["A","B","C"].map(code=>({code,month}));
@@ -48,4 +48,21 @@ test("rule handoffs track the submitted edition across return and resubmission, 
   assert.equal(published.status,"done");
   assert.match(published.detail,/2026-09-01/);
   assert.equal(officeTasks([row],[],day+60).length,0);
+});
+
+test("rule checks stay on the rail and each submission or return notifies only its recipient",()=>{
+  const task=ruleDraft=>officeTasks([{code:"A",versions:[{version:1}],ruleDraft}],[])[0];
+  for(let i=0;i<=6;i++) {
+    const checking=task({checking:true,at:10+i,items:Array(i).fill({status:"confirmed"})});
+    assert.equal(checking.status,"waiting");
+    for(const role of ["sales","manager"]) assert.equal(officeNotice(checking,role),undefined);
+  }
+  const first=task({stage:"review",submittedAt:21,at:22});
+  const returned=task({stage:"returned",submittedAt:21,at:23});
+  const second=task({stage:"review",submittedAt:24,at:25});
+  assert.equal(officeNotice(first,"manager"),21);
+  assert.equal(officeNotice(first,"sales"),undefined);
+  assert.equal(officeNotice(returned,"manager"),undefined);
+  assert.equal(officeNotice(returned,"sales"),23);
+  assert.equal(officeNotice(second,"manager"),24);
 });

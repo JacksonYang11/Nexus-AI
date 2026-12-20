@@ -7,7 +7,7 @@ import { routeChange } from "./rule-request.js";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import "../styles/home-digits.css";
-import { officeTasks, orderTasks, day } from "../officeTasks.js";
+import { officeNotice, officeTasks, orderTasks, day } from "../officeTasks.js";
 import "../styles/task-rail.css";
 import CompanySearch from "./CompanySearch.jsx";
 import { reviewCompany, useBoard } from "../board.js";
@@ -443,6 +443,7 @@ function Secretary({ project, client, rows, spotlight }) {
   const input = useRef(null);
   const reply = useRef(null);
   const choices = useRef(null);
+  const [unread, setUnread] = useState(0);
   const [response, setAnswer] = useState(null);
   const { code, name } = client || project;
   const row = rows.find(row => row.code === code);
@@ -459,7 +460,7 @@ function Secretary({ project, client, rows, spotlight }) {
   useLayoutEffect(() => {
     const unbind = Conversation.bind({
       panel: panel.current, input: input.current, form: form.current,
-      reply: reply.current, choices: choices.current, code, context: "home", prompts, reveal:openBasis,
+      reply: reply.current, choices: choices.current, code, context: "home", setUnread, prompts, reveal:openBasis,
       ...(!Office.projects[code] && { topic: "setup:" + code, title: name + "　/　客户建档" }),
     });
     function progress({ detail }) {
@@ -502,6 +503,8 @@ function Secretary({ project, client, rows, spotlight }) {
     !client && !spotlight && !row?.project ? [row?.month+" · "+ui("暂无算薪任务")] : client ? [client.name, "小文已登记 " + client.count + " 人 · " + setupStage(client)]
     : spotlight && (!spotlight.project || !local) ? [spotlight.row.name + " · " + spotlight.stage, spotlight.detail]
     : briefFor(shown);
+  const receipt = !answer && (!client || rule) && officeNotice(spotlight, account.id);
+  const notify = receipt || (!spotlight && !client && pending(project) && !ProjectFlow.waitingFor(project));
   const step = !rule && !client && !answer && local && (spotlight?.project || row?.project) && ProjectFlow.stepNote(shown.code);
   const basis = answer ? answer.basis : !client && (!spotlight || spotlight.project) && local && detail && !step && homeBasis(shown);
   return (
@@ -510,7 +513,9 @@ function Secretary({ project, client, rows, spotlight }) {
       <Portrait index={4} />
       <Wordmark />
       <h1 aria-label={ui("阿岚，总秘书，进入对话")}>{ui("阿岚")}</h1>
-      <div id="officeBrief" ref={reply} aria-live="polite" data-rule={rule?.edition} data-progress={step ? "" : undefined}>
+      <div id="officeBrief" ref={reply} hidden data-notice={answer ? "reply" : notify ? "waiting" : undefined}
+        data-receipt={receipt || undefined}
+        data-task={spotlight?.id || code} data-rule={rule?.edition} data-progress={step ? "" : undefined}>
         {answer ? <span key={answer.turn}>{ui(answer.text)}<LanBasis basis={basis} reveal={openBasis}/></span> : <>
           {client ? <strong className="setup-name" title={ui(title)}>{ui(title)}</strong> : ui(title)}
           {detail && <p>{ui(detail)}<LanBasis basis={basis} reveal={openBasis}/></p>}
@@ -528,11 +533,11 @@ function Secretary({ project, client, rows, spotlight }) {
           onClick={() => client ? Office.setup(code, 0) : Office.files(code)}>
           <Icon name="folder" />
         </button>
-        <input id="request" ref={input} aria-label={ui("询问总秘书")} aria-haspopup="dialog"
-          placeholder={ui(client ? "查看公司资料或制定规则" : rule || project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资")}
-          autoComplete="off" maxLength={180} />
+        <input id="request" ref={input} hidden autoComplete="off" maxLength={180} />
+        <button className="lan-inbox" type="button" aria-haspopup="dialog">
+          {unread > 0 ? <><b>{unread}</b>{ui("条未读消息")}</> : ui("与阿岚对话")}
+        </button>
         <LanMic/>
-        <button aria-label={ui("发送给阿岚")} type="submit"><Icon name="send" /></button>
       </form>
     </section>
   );

@@ -352,7 +352,7 @@ export const EmployeeDesk=(()=>{
   el.append(pool[id].cv);
   const a={id,el,img,near,person,hover:false,chat:false,speaking:false,until:0,level:0,t:0,waveAge:0,
    from:person.state,to:person.state,progress:1,began:-1000,press:0,strike:-1,
-   state(){return this.hover||this.chat||this.speaking||performance.now()<this.until?'talk':this.person.state;}};
+   state(){if(this.chatPose)return this.speaking?"talk":this.chatPose;return this.hover||this.chat||this.speaking||performance.now()<this.until?'talk':this.person.state;}};
   a.visible=true;stations.set(el,a);visibility?.observe(el);live.add(a);start();return a;
  }
  return {make,src,toggleSound};

@@ -177,3 +177,28 @@ body:has(#lanConversation[open]) {overflow:hidden}
 .lan-toggle svg {width:19px; height:19px}
 ::view-transition-group(lan-dispatch) {animation-duration:.5s;animation-timing-function:cubic-bezier(.2,.78,.23,1);}
 ::view-transition-old(lan-dispatch),::view-transition-new(lan-dispatch) {height:100%;object-fit:cover;object-position:left top;overflow:hidden;}
+
+#officeHome #consult .lan-inbox {
+  display:flex;flex:1;align-items:center;justify-content:flex-start;gap:8px;
+  min-width:0;min-height:40px;color:var(--nx-text);text-align:left;
+}
+#consult .lan-inbox b {
+  display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;
+  border-radius:20px;background:var(--nx-lime);color:var(--nx-bg);font-size:13px;
+}
+
+#deskChat .work-profile {isolation:isolate}
+.lan-portrait:has(.chat-digits)::before {display:none}
+.chat-digits {
+  position:absolute;inset:0;z-index:-1;display:flex;justify-content:space-around;
+  overflow:hidden;pointer-events:none;user-select:none;color:var(--nx-lime);
+  font:400 clamp(9px,.73vw,12px)/1.6 ui-monospace,Menlo,monospace;
+  visibility:hidden;mask-size:100% 100%;opacity:.73;
+}
+.chat-digits > i {font-style:normal;height:max-content;animation:chat-fall linear infinite}
+.chat-digits > i:nth-child(even) {color:var(--alt,var(--nx-muted))}
+.chat-digits > i::before,.chat-digits > i::after {display:block;white-space:pre;content:attr(data-run)}
+@keyframes chat-fall {from{transform:translateY(-50%)}to{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce) {.chat-digits > i {animation:none}}
+#deskChat.chat-zoom .work-profile::before {content:none}
+#deskChat.chat-zoom .work-profile:hover:not(:focus-visible) {outline:none}
