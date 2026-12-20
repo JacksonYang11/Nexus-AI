@@ -502,6 +502,273 @@ class Flow(TestCase):
                     suggest("audit", "分析异常")
                 self.assertEqual(err.exception.status_code, 502)
 
+    def test_thinking_policy_and_retry(self):
+        from .agents import suggest
+
+        requests = []
+        with (
+            patch.dict(
+                os.environ,
+                NEXUS_PROVIDER="bailian",
+                NEXUS_REASONING_PROVIDER="deepseek",
+                NEXUS_MODEL="qwen-plus",
+                DASHSCOPE_API_KEY="test",
+                DEEPSEEK_API_KEY="test",
+            ),
+            patch("backend.agents.urlopen") as call,
+        ):
+
+            def replies(values):
+                def send(req, **kwargs):
+                    requests.append(json.loads(req.data))
+                    response = call.return_value.__enter__.return_value
+                    response.read.return_value = json.dumps(
+                        {
+                            "choices": [
+                                {
+                                    "message": {
+                                        "content": json.dumps(next(values)),
+                                        "reasoning_content": "不得保存的内部推理",
+                                    }
+                                }
+                            ]
+                        }
+                    ).encode()
+                    return call.return_value
+
+                call.side_effect = send
+
+            replies(
+                iter(
+                    [{"action": "progress", "complexity": "simple", "uncertain": False}]
+                )
+            )
+            result = suggest("route", "查进度")
+            self.assertEqual(result["thinking"]["mode"], "off")
+            self.assertFalse(requests[-1]["enable_thinking"])
+            self.assertEqual(len(requests), 1)
+
+            replies(iter([{"rule": {"night_rate": 18}, "questions": []}]))
+            result = suggest("rules", "调整夜餐")
+            self.assertEqual(requests[-1]["thinking"], {"type": "enabled"})
+            self.assertEqual(result["thinking"]["policy"], "on")
+            self.assertNotIn("不得保存", json.dumps(result, ensure_ascii=False))
+
+            replies(
+                iter(
+                    [
+                        {"complexity": "simple"},
+                        {"columns": {"gross": 0}},
+                        {"columns": {"gross": 12}, "questions": []},
+                    ]
+                )
+            )
+            result = suggest("mapping", "工资表")
+            self.assertEqual(
+                [r["enable_thinking"] for r in requests[-3:]], [False, False, True]
+            )
+            self.assertNotIn("response_format", requests[-1])
+            self.assertEqual(result["suggestion"]["columns"], {"gross": 12})
+
+            replies(
+                iter(
+                    [
+                        {"complexity": "complex", "reason": "有冲突"},
+                        {"answer": "需要核对", "questions": ["适用范围？"]},
+                    ]
+                )
+            )
+            result = suggest("consult", "复杂咨询")
+            self.assertEqual(
+                [r["enable_thinking"] for r in requests[-2:]], [False, True]
+            )
+            self.assertEqual(result["suggestion"]["questions"], ["适用范围？"])
+
+    def test_conversations_and_stream(self):
+        api = self.api
+        _, c = self.setup_client("会话隔离")
+        a = api(
+            c + "/conversations", {"month": "2026-08", "title": "第一条"}, status=201
+        )
+        b = api(
+            c + "/conversations", {"month": "2026-08", "title": "第二条"}, status=201
+        )
+        path = c + "/conversations/" + a["id"]
+        payload = dict(
+            month="2026-08",
+            text="普通咨询",
+            intent="consult",
+            model=True,
+            cleared=True,
+            request_id="req-1",
+        )
+        entered = threading.Event()
+        release = threading.Event()
+
+        def consult(task, text):
+            entered.set()
+            self.assertTrue(release.wait(10))
+            return dict(
+                suggestion=dict(answer="请核对资料", questions=[]),
+                thinking={"policy": "auto"},
+            )
+
+        with patch("backend.agents.suggest", side_effect=consult) as call:
+            message = api(path + "/messages", payload, status=202)
+            self.assertTrue(entered.wait(5))
+            key = message["id"]
+            msg = c + "/messages/" + key
+            try:
+                self.assertEqual(api(msg)["status"], "running")
+                self.assertEqual(
+                    api(path + "/messages", payload, status=202)["id"], key
+                )
+                api(
+                    path + "/messages",
+                    dict(payload, text="重复编号的不同消息"),
+                    status=409,
+                )
+                api(
+                    path + "/messages",
+                    dict(payload, month="2026-09", request_id="req-2"),
+                    status=422,
+                )
+                api(path, who="boss", status=404)
+                api(msg + "/trace", who="boss", status=404)
+                api(msg, who="other", status=403)
+                with urlopen(
+                    Request(
+                        self.base + msg + "/stream",
+                        headers={"Authorization": "Bearer " + self.accounts["one"][1]},
+                    ),
+                    timeout=10,
+                ) as stream:
+                    # Events are visible before the model completes.
+                    self.assertIn(b"id:", stream.readline())
+                    self.assertIn(b"message.accepted", stream.readline())
+                    release.set()
+                    self.assertIn("请核对资料", stream.read().decode())
+                self.assertEqual(api(msg)["reply"]["text"], "请核对资料")
+                trace = api(msg + "/trace")["events"]
+                self.assertEqual(trace[-1]["stage"], "message.done")
+                self.assertEqual(
+                    api(msg + "/trace?after=" + str(trace[-1]["seq"]))["events"], []
+                )
+                self.assertEqual(call.call_count, 1)
+            finally:
+                release.set()
+        self.assertEqual(len(api(path)["messages"]), 1)
+        self.assertEqual(api(c + "/conversations/" + b["id"])["messages"], [])
+        self.assertEqual(len(api(c + "/conversations?month=2026-08")), 2)
+        self.assertEqual(api(c + "/conversations", who="boss"), [])
+        with patch(
+            "backend.agents.suggest",
+            return_value=dict(
+                suggestion=dict(answer="补充标准", questions=["适用范围？"])
+            ),
+        ) as follow:
+            second = api(
+                c + "/messages",
+                dict(
+                    payload,
+                    text="还需要什么",
+                    conversation_id=a["id"],
+                    request_id="req-2",
+                ),
+            )
+            self.assertEqual(second["status"], "needs_input")
+            self.assertIn("请核对资料", follow.call_args.args[1])
+        failed = api(
+            path + "/messages",
+            dict(payload, intent="explain", request_id="req-3", model=False),
+            status=202,
+        )
+        for _ in range(50):
+            item = api(c + "/messages/" + failed["id"])
+            if item["status"] == "failed":
+                break
+            time.sleep(0.02)
+        self.assertEqual(item["status"], "failed")
+        self.assertIn("还没有核算结果", item["error"])
+
+    def test_legacy_chat_and_recovery(self):
+        from . import chat
+        from .dialogue import Message
+        from .store import Actor, Store, connection
+
+        api = self.api
+        client, c = self.setup_client("历史恢复")
+        gen = connection()
+        db = next(gen)
+        try:
+            s = Store(db, client, Actor("one", "clerk"))
+            with db:
+                s.begin()
+                legacy = s.save(
+                    "message",
+                    dict(
+                        id="old-message",
+                        author="one",
+                        month="2026-08",
+                        text="旧对话",
+                        action="progress",
+                        agent="lan",
+                    ),
+                    "lan.reply",
+                )
+            history = api(c + "/conversations?month=2026-08")
+            self.assertEqual(len(history), 1)
+            path = c + "/conversations/" + history[0]["id"]
+            self.assertEqual(api(path)["messages"][0]["id"], legacy["id"])
+            self.assertEqual(api(path)["messages"][0]["status"], "done")
+            self.assertEqual(api(c + "/messages/old-message/trace")["events"], [])
+
+            payload = Message(
+                month="2026-08", text="处理中", intent="progress", request_id="recovery"
+            )
+            pending, _ = chat.accept(s, payload, history[0]["id"])
+            chat.start(s, pending["id"])
+            chat.recover(db)
+            item = api(c + "/messages/" + pending["id"])
+            self.assertEqual(item["status"], "interrupted")
+            self.assertEqual(
+                api(c + "/messages/" + pending["id"] + "/trace")["events"][-1]["stage"],
+                "message.interrupted",
+            )
+            self.assertEqual(
+                api(path + "/messages", payload.model_dump(mode="json"), status=202)[
+                    "status"
+                ],
+                "interrupted",
+            )
+            second = api(
+                c + "/messages",
+                dict(
+                    month="2026-08",
+                    text="查看进度",
+                    intent="progress",
+                    request_id="new",
+                ),
+            )
+            self.assertEqual(second["conversation_id"], history[0]["id"])
+            self.assertEqual(second["status"], "done")
+            self.assertEqual(len(api(path)["messages"]), 3)
+        finally:
+            gen.close()
+
+        api(c + "?confirm_name=历史恢复", method="DELETE")
+        # Client deletion must remove chat traces as well as the previous records.
+        gen = connection()
+        try:
+            self.assertEqual(
+                next(gen)
+                .execute("SELECT count(*) FROM chat_events WHERE client=?", (client,))
+                .fetchone()[0],
+                0,
+            )
+        finally:
+            gen.close()
+
     def wait_for_job(self, c, job):
         for _ in range(700):
             status = self.api(c + "/jobs/" + job["id"])
@@ -627,9 +894,18 @@ class Flow(TestCase):
             ),
             patch("backend.agents.urlopen") as send,
         ):
-            send.return_value.__enter__.return_value.read.return_value = (
-                b'{"choices":[{"message":{"content":"{}"}}]}'
+            body = send.return_value.__enter__.return_value
+            values = iter(
+                [
+                    {},
+                    {"action": "progress", "complexity": "simple"},
+                    {"complexity": "simple"},
+                    {"facts": [{"field": "rooms", "value": 5}]},
+                ]
             )
+            body.read.side_effect = lambda *args: json.dumps(
+                {"choices": [{"message": {"content": json.dumps(next(values))}}]}
+            ).encode()
             self.assertEqual(suggest("audit", "核对")["provider"], "deepseek")
             self.assertEqual(suggest("route", "办理")["provider"], "bailian")
             self.assertEqual(suggest("image", "核实", b"file")["provider"], "bailian")

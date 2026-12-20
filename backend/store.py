@@ -63,6 +63,9 @@ def connection():
       CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, client TEXT, kind TEXT, content BLOB);
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, client TEXT, actor TEXT,
           at TEXT, target TEXT, action TEXT);
+      CREATE TABLE IF NOT EXISTS chat_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          client TEXT NOT NULL, message TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS chat_event_lookup ON chat_events(client,message,seq);
     """)
     db.row_factory = sqlite3.Row
     try:
@@ -133,7 +136,7 @@ class Store:
         )
         return [json.loads(row[0]) for row in records]
 
-    def save(self, kind, obj, action):
+    def save(self, kind, obj, action=None):
         self.access()
         obj["revision"] = obj.get("revision", 0) + 1
         obj["updated"] = now()
@@ -141,7 +144,8 @@ class Store:
             "INSERT INTO records VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
             (obj["id"], self.client, kind, dump(obj)),
         )
-        self.log(obj["id"], action)
+        if action:
+            self.log(obj["id"], action)
         return json.loads(dump(obj))
 
     def add_file(self, kind, content):

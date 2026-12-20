@@ -111,7 +111,7 @@ def remove(confirm_name: str, s: Store = Depends(scoped)):
             "DELETE FROM seen WHERE seq IN (SELECT seq FROM events WHERE client=?)",
             (s.client,),
         )
-        for table in ("files", "records", "events", "client_info"):
+        for table in ("files", "records", "events", "client_info", "chat_events"):
             s.db.execute(f"DELETE FROM {table} WHERE client=?", (s.client,))
         s.db.execute("DELETE FROM clients WHERE id=?", (s.client,))
         return {"deleted": s.client}

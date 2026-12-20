@@ -1,6 +1,7 @@
 """Local API. A request is a single transaction, events are committed with the state."""
 
 from calendar import monthrange
+from contextlib import asynccontextmanager
 from typing import Literal
 from decimal import Decimal
 import json
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import Field, ValidationError
 from docx import Document
-from . import agents, sheets, workbench, dialogue, jobs, grid
+from . import agents, sheets, workbench, dialogue, jobs, grid, chat
 from .engine import (
     validate_release,
     Rule,
@@ -23,12 +24,23 @@ from .engine import (
 )
 from .store import Store, scoped, actor, connection, check, now, uid
 
-app = FastAPI(title="Nexus Payroll 本地接口", version="0.2.0")
+
+@asynccontextmanager
+async def lifespan(app):
+    gen = connection()
+    try:
+        chat.recover(next(gen))
+    finally:
+        gen.close()
+    yield
+
+
+app = FastAPI(title="Nexus Payroll 本地接口", version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://127.0.0.1:18837", "http://localhost:18837"],
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "Last-Event-ID"],
 )
 root = "/v1/clients"
 prefix = root + "/{client}"
@@ -73,7 +85,7 @@ class Decision(Schema):
 
 
 class Proposal(Schema):
-    task: Literal["route", "rules", "audit", "mapping"]
+    task: Literal["route", "rules", "audit", "mapping", "consult"]
     redacted_text: str = Field(min_length=1, max_length=30000)
     cleared: Literal[True]
 
@@ -389,8 +401,30 @@ def extract_image(
         )
     location = json.loads(region)
     content = agents.prepare_copy(upload(redacted), s.read_file(ref, "image"), location)
+
+    def validate_image(suggestion):
+        if layout == "meals":
+            agents.meal_facts(suggestion, identities)
+        else:
+            facts = suggestion.get("facts", [])
+            check(
+                isinstance(facts, list) and 0 < len(facts) <= 1000, "图片字段无效", 422
+            )
+            for item in facts:
+                check(isinstance(item, dict), "图片字段需要核实", 422)
+                Fact.model_validate(
+                    dict(
+                        item,
+                        employee=str(item.get("employee") or ""),
+                        cross_period=cross_period,
+                    )
+                )
+
     answer = agents.suggest(
-        "meals" if layout == "meals" else "image", instructions, content
+        "meals" if layout == "meals" else "image",
+        instructions,
+        content,
+        validate=validate_image,
     )
     suggestion = answer["suggestion"]
     facts = (
@@ -426,6 +460,7 @@ def extract_image(
             extracted=extracted,
             unread=unread,
             model=answer.get("model"),
+            thinking=answer.get("thinking"),
             region=location,
             layout=layout,
             instructions=instructions,
@@ -647,15 +682,28 @@ def preview(
             for pos, label in info["labels"].items()
             if int("".join(x for x in pos if x.isdigit())) >= info["header_row"]
         }
+
+        def validate_mapping(suggestion):
+            check(
+                all(
+                    k in info["fields"] and type(v) is int and 1 <= v <= info["width"]
+                    for k, v in suggestion["columns"].items()
+                ),
+                "表头映射需要核实",
+                422,
+            )
+
         result = agents.suggest(
             "mapping",
             json.dumps(
                 {"headers": headers, "fields": info["fields"]}, ensure_ascii=False
             ),
+            validate=validate_mapping,
         )
         proposed = result["suggestion"].get("columns", {})
         check(isinstance(proposed, dict), "表头映射结果格式错误", 502)
         info["model"] = result["model"]
+        info["thinking"] = result.get("thinking")
         info["questions"] = result["suggestion"].get("questions", [])
         info["suggested"] = {
             k: v

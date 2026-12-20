@@ -20,7 +20,7 @@ router = APIRouter(prefix="/v1/clients/{client}/jobs")
 
 class Command(Schema):
     request_id: Label
-    action: Literal["calculate", "route", "rules", "mapping", "audit"]
+    action: Literal["calculate", "route", "rules", "mapping", "audit", "consult"]
     batch: Optional[Label] = None
     revision: Optional[int] = None
     redacted_text: str = Field(default="", max_length=30000)
