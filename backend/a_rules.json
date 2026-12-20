@@ -1,0 +1,8 @@
+{
+  "base": {"宾馆服务员":2500,"宾馆服务员（综合）":2500,"门卫巡守员":3000,"综合维修工":2500},
+  "performance":650,"quality":600,"safety":500,"night_rate":15,
+  "divisor":"21.75","minimum":2660,"holiday_by_base":["门卫巡守员"],
+  "excluded":["宾馆服务员（综合）"],
+  "tiers":[[0,0],[1,10],[6,33],[11,66],[21,100]],
+  "meal_rates":["4.4","12.3","7.3"],"leave_calendar":"weekdays","probation":"base_only"
+}

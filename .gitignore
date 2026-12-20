@@ -2,3 +2,7 @@
 
 # 本地临时测试目录
 /test/
+/backend/__pycache__/
+/backend/.venv/
+/.ruff_cache/
+/backend/.env
