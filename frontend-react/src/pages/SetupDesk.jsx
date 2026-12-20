@@ -1,3 +1,4 @@
+import { tabStore } from "../dataStore.js";
 import { useText } from "./Appearance.jsx";
 import PromptBar from "./PromptBar.jsx";
 import { setupPrompts } from "./deskPrompts.js";
@@ -15,6 +16,7 @@ import { usePortrait } from "./Workspace.jsx";
 import { useChatZoom } from "./ChatZoom.jsx";
 import { ZoomForm } from "./ZoomForm.jsx";
 import { SetupRules } from "./Company.jsx";
+import RuleRelay from "./RuleRelay.jsx";
 import "../styles/setup-desk.css";
 
 const steps = ["客户资料", "计薪标准", "核对交接"];
@@ -26,7 +28,7 @@ const when = new Intl.DateTimeFormat("zh-CN", {
 function initialDraft(code, row) {
   const source = row?.setup;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(draftKey(code)));
+    const saved = JSON.parse(tabStore.getItem(draftKey(code)));
     if (saved && saved.version === (source?.revision || 0)) return saved;
   } catch {}
   return {
@@ -130,7 +132,7 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
   const mismatch = !!draft.recognized && Number(draft.count) !== draft.recognized;
   const bind = name => ({ value:draft[name], onChange:e => update({ [name]:e.target.value }) });
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
     if (reading || saving) return;
     if (!draft.name.trim()) return error("请输入公司名称。");
@@ -139,13 +141,13 @@ function ProfileForm({ code, row, create, draft, update, reading, busy, err, err
     const { name, service, count, period, base, attendance, extras, payDay, attachments } = draft;
     try {
       setSaving(true);
-      created.current ??= row?.code || create(name.trim());
-      const saved = saveSetup(created.current, {
+      created.current ??= row?.code || await create(name.trim());
+      const saved = await saveSetup(created.current, {
         version:draft.version, service, count:Number(count), period, base:base.trim(), attendance:attendance.trim(),
         extras:extras.trim(), payDay:payDay.trim(), attachments,
         summary:[service, count + " 人", period, base.trim(), attendance.trim()].join(" · "),
       }, period === "月薪" ? draft.roster : []);
-      try { sessionStorage.removeItem(draftKey(code)); } catch {}
+      try { tabStore.removeItem(draftKey(code)); } catch {}
       document.querySelector(".sd-form-dialog[open] .sd-expand")?.click();
       if (saved.revision !== draft.version && !reduced.matches) onTransfer(created.current);
       else Office.setup(created.current, 1);
@@ -211,10 +213,13 @@ function feedback(row, draft, role, reading, sales) {
     if (plan.approvedAt) return plan.validation?.ok
       ? "本版已获批准，计算校验也已通过。" + (sales ? "正在等经理发布。" : "请确认发布。")
       : "本版已获批准。" + (sales ? "正在等经理校验计算结果。" : "请先校验计算结果，再发布规则。");
-    return sales ? "我已把本版条款交给审核经理，正在等审核结果。" : "业务员已提交新版规则，请您核对条款和适用范围。";
+    if (plan.returns?.length) return sales ? "阿岚已把修订稿重新交给审核经理，我会跟进审核结果。" : "业务员已重新提交，请对照上次退回意见核对本版修改。";
+    return sales ? "阿岚已把您确认的规则交给审核经理，我会跟进审核结果。" : "业务员已提交新版规则，请您核对条款和适用范围。";
   }
   if (plan?.stage === "edit") return "我已保存草稿。请核对条款和来源，确认后再提交审核。";
-  if (plan?.stage === "returned") return "经理已退回本版，请修改后重新提交。" + (plan.reason || "");
+  if (plan?.stage === "returned") return (sales ? "阿岚已转来退回意见，我会和您一起修改。" : "已退回业务员修改。") + (plan.reason || "");
+  const published = row.versions.at(-1);
+  if (row.configured && published?.submittedBy) return [published.operator, "已发布", "V"+published.version, published.effectiveDate && published.effectiveDate+" 起"].filter(Boolean).join(" · ");
   if (row.configured) return "这家公司的薪资规则已发布。" + (sales ? "您想调整哪一条？也可以把新制度发给我。" : "您可以查阅历次修订和发布记录。");
   return row.setup ? "我已收到小文整理的资料。" + row.name + "登记了 " + row.setup.count + " 人，按" + row.setup.period + "计薪。请您核对条款。"
     : "公司资料还不齐，请先交给小文建档。";
@@ -223,11 +228,13 @@ function feedback(row, draft, role, reading, sales) {
 function Discussion({ role, row, draft, reading, intake }) {
   const ui = useText();
   const [, name, job] = roles[role];
-  const portrait = usePortrait(role,"working",true);
+  const reviewing = role === 1 && row.ruleDraft?.stage==="review";
+  const portrait = usePortrait(role,reviewing ? "waiting":"working",true);
   const { panel, modal, expanded, toggle } = useChatZoom(name, row?.name || draft.name || "新建客户");
   const version = row?.versions.at(-1)?.version;
   const sales = useAccount().id === "sales";
   const brief = role && intake === "reading" ? "小文正在整理原文和出处，我会逐条对照现行规则。" :
+    role && (reviewing || row.ruleDraft?.stage==="returned") ? feedback(row,draft,role,reading,sales) :
     role && ["editing","edit","settings"].includes(intake) && version ?
       "我正在修订 V" + version + "，新版发布前仍沿用已生效条款。" :
     feedback(row,draft,role,reading,sales);
@@ -241,28 +248,39 @@ function Discussion({ role, row, draft, reading, intake }) {
     return found + parsed.effectiveDate + " 起，" + parsed.scope + (parsed.night ? "每班发 " + parsed.rate + " 元，其余条款沿用原版" : "适用新标准") + "。请您核对这次调整。";
   }
   const instruction = useRef(role === 1 && pendingRuleRequest(row?.code));
+  const receipt = role === 1 && (row.ruleDraft?.stage==="returned" ? row.ruleDraft.at :
+    row.ruleDraft?.submittedAt || row.ruleDraft?.returns?.at(-1)?.at || row.versions.at(-1)?.at);
   const [messages, setMessages] = useState(() => instruction.current?.text ?
-    [{text:instruction.current.text, reply:explain(instruction.current.text)}] : []);
+    [{text:instruction.current.text, reply:explain(instruction.current.text),receipt}] : []);
+  const latest = messages.findIndex(message=>message.receipt===receipt);
+  const split = latest < 0 ? messages.length : latest;
+  const renderMessage = ({text,reply},i) => <div key={i}>
+    <p className="sd-question">{text}</p><b>{ui(name)}</b><p>{ui(reply)}</p>
+  </div>;
   const list = useRef(null);
   const source = role === 1 ? row.setup : draft;
   const records = [...(row?.setup?.events || [])];
   const manager = accounts.find(a => a.id === "manager").name;
   const versions = row?.versions || [];
   for (const item of [...versions, row?.ruleDraft].filter(Boolean)) {
-    for (const r of item.returns || []) {
-      records.push({at:r.submittedAt,from:r.submittedBy,to:r.reviewer,action:"提交规则审核"});
-      records.push({at:r.at, from:r.reviewer, to:r.submittedBy, action:"规则退回 · " + r.reason});
-    }
-    if (item.submittedAt && item.stage !== "returned") records.push({
-      at:item.submittedAt, from:item.submittedBy, to:item.operator || manager, action:"提交规则审核",
+    const edition = "V" + (item.stage ? item.version+1 : item.version);
+    const submissions = [...(item.returns || [])];
+    if (item.submittedAt && item.stage!=="returned") submissions.push(item);
+    submissions.forEach((event,i) => {
+      if (!event.submittedAt) return;
+      const label = i ? "重新提交审核" : "提交审核";
+      records.push({at:event.submittedAt,from:event.submittedBy,to:event.reviewer || item.operator || manager,
+        action:edition+" · "+label+" · "+(event.changeReason || event.source || "小规")});
+      if (event.reviewer) records.push({at:event.at,from:event.reviewer,to:event.submittedBy,
+        action:edition+" · 规则已退回 · "+event.reason});
     });
-    if (item.approvedAt) records.push({at:item.approvedAt,from:item.approvedBy,to:"小规",action:"批准规则版本"});
-    if (item.validation?.at) records.push({at:item.validation.at,from:item.validation.by,to:"小规",action:item.validation.ok ? "计算校验通过" : "计算校验未通过"});
+    if (item.approvedAt) records.push({at:item.approvedAt,from:item.approvedBy,to:"小规",action:edition+" · 批准规则版本"});
+    if (item.validation?.at) records.push({at:item.validation.at,from:item.validation.by,to:"小规",action:edition+" · "+(item.validation.ok ? "计算校验通过" : "计算校验未通过")});
     if (item.version && item.operator && item.at) records.push({
-      at:item.at, from:item.operator, to:item.submittedBy || "小规", action:"发布规则 V" + item.version,
+      at:item.at, from:item.operator, to:item.submittedBy || "小规", action:edition+" · 已发布",
     });
   }
-  records.sort((a,b) => b.at - a.at);
+  records.reverse().sort((a,b) => b.at - a.at);
   useLayoutEffect(() => { list.current.scrollTop = list.current.scrollHeight; }, [brief,messages]);
 
   function ask(text) {
@@ -277,7 +295,7 @@ function Discussion({ role, row, draft, reading, intake }) {
         check:row.ruleDraft?.validation?.ok === false
           ? "试算结果与预期不符。请您核对公式和金额，重新校验后再提交。"
           : row.ruleDraft?.items?.every(item => item.status === "confirmed")
-          ? "全部条款已确认，您可以提交审核。经理批准后还需校验计算结果。"
+          ? "全部条款已确认，您可以提交审核。经理批准时会自动校验，校验通过后发布。"
           : "请您逐条核对。遇到疑问，请先核实并记下答复，再确认该条款。",
       };
       reply = next[intake] || (row.configured && !row.ruleDraft && intake !== "reading" ?
@@ -311,7 +329,7 @@ function Discussion({ role, row, draft, reading, intake }) {
     else if (/员工表|资料|文件/.test(text)) reply = source?.attachments.length
       ? "我在档案中查到的员工表是 " + source.attachments.join("、") + "。原文件仅在导入时可预览。"
       : "请把带员工编号的表格交给我，支持 XLSX、XLS、CSV 和 TSV。也可以直接填写总人数。";
-    setMessages(previous => [...previous,{text,reply}].slice(-8));
+    setMessages(previous => [...previous,{text,reply,receipt}].slice(-8));
   }
 
   return <><aside className="sd-side" {...panel}>
@@ -320,10 +338,9 @@ function Discussion({ role, row, draft, reading, intake }) {
     </div>
     <div className="sd-chat glass">
       <div role="log" ref={list} className="sd-log">
-        <b>{ui(name)}</b><p>{ui(brief)}</p>
-        {messages.map(({text,reply},i) => <div key={i}>
-          <p className="sd-question">{text}</p><b>{ui(name)}</b><p>{ui(reply)}</p>
-        </div>)}
+        {messages.slice(0,split).map(renderMessage)}
+        <b>{ui(name)}</b><p key={receipt}>{ui(brief)}</p>
+        {messages.slice(split).map(renderMessage)}
       </div>
       {expanded && <PromptBar items={setupPrompts({role,row,sales,intake})} onPick={ask}/>}
       <form className="sd-composer" onSubmit={e => {
@@ -383,8 +400,8 @@ function SetupPath({ code, row, role, transferring, reading, draft, ruleView, in
   const first = intake === "reading" ? "提取条款" : sample ? "查看资料" : transferring ? "交接中" : handed ? "已交接" : role ? "待补充" :
     reading ? "识别中" : draft.step === 2 ? "核对资料" : "整理资料";
   const second = transferring || intake === "reading" ? "接收中" : !ready ? "待交接" : row?.ruleDraft?.approvedAt ? (row.ruleDraft.validation?.ok ? "待发布" : "待校验") : submitted === "review" ? "待审核" :
-    stage === "check" ? "整版核对" : editing ? "修订中" :
-    submitted === "returned" ? "已退回" : submitted === "edit" ? "草稿" :
+    submitted === "returned" ? "已退回" : stage === "check" ? "整版核对" : editing ? "修订中" :
+    submitted === "edit" ? "草稿" :
     row.configured ? version + " 已发布" : "制定规则";
   function node(i, label) {
     const [id, name] = roles[i];
@@ -431,7 +448,7 @@ export default function SetupDesk({code, role}) {
     const next = { ...draft, ...fields };
     setDraft(next);
     error("");
-    try { sessionStorage.setItem(draftKey(code), JSON.stringify({...next,roster:undefined})); } catch {}
+    try { tabStore.setItem(draftKey(code), JSON.stringify({...next,roster:undefined})); } catch {}
   }
   if (code !== "new" && !row) return <section className="wb-co">
     <div className="co-panel"><h2>{ui("该客户已删除")}</h2>
@@ -445,10 +462,11 @@ export default function SetupDesk({code, role}) {
       <div className="sd-client">
         <button onClick={row ? details : Office.clients}><Icon name="back"/>{ui(row ? "公司详情" : "我的客户")}</button>
         <strong>{row?.name || visible.name || ui("新建客户")}</strong>
+        {role===1 && <RuleRelay row={row}/>}
       </div>
     </div>
     <div className="work-columns">
-      <Discussion draft={visible} {...{row,role,reading,intake}}/>
+      <Discussion key={account.id} draft={visible} {...{row,role,reading,intake}}/>
       <ZoomForm>
         {role === 1 ? <RuleIntake.Provider value={report}><SetupRules row={row} next={details} editorView={ruleView}/></RuleIntake.Provider> :
           locked ? <section className="co-panel">

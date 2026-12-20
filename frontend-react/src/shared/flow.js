@@ -1,5 +1,7 @@
-import { gateForProject, ruleVersions } from "../boardState.js";
-import { readA, requestCorrection, lockA, archiveA, setAEditGuard } from "../aPayroll.js";
+import { dataset } from "../localData.js";
+import { gateForProject, ruleVersions, isInactive } from "../boardState.js";
+import { chooseASource } from "./a-source.js";
+import { applySource, readA, requestCorrection, lockA, archiveA, setAEditGuard } from "../aPayroll.js";
 import { aRequest } from "../aConversation.js";
 import { accounts, getAccount } from "../accounts.js";
 import { roles, money } from "./ui.js";
@@ -20,103 +22,19 @@ export const ProjectFlow =  (() => {
   const sales = accounts.find(a => a.id === "sales");
   const manager = accounts.find(a => a.id === "manager");
   function decisionOwner(p) {
-    if ((p.done && !p.archived) || gateForProject(p)?.owner === "manager") return manager;
+    if (p.done && !p.archived) return p.takenBy ? manager : sales;
+    if (gateForProject(p)?.owner === "manager") return manager;
     return p.awaitingInput || p.waiting ? (p.takenBy === manager.id ? manager : sales) : null;
   }
   function waitingFor(p) {
+    if (p.done && p.takenBy && !p.archived)
+      return getAccount().id === manager.id ? "请交还业务员确认归档" : "等待审核经理交还业务员";
     const owner = decisionOwner(p);
     if (!owner || owner.id === getAccount().id) return "";
     const action = gateForProject(p)?.action || (p.done ? "复核归档" : p.awaitingInput ? "确认识别结果" : "核对差异");
     return "等待" + owner.role + owner.name + action;
   }
-  const cases = {
-    A: {
-      tasks: [
-        ["4 份资料", "11 人 · 已整理", "attendance"],
-        ["当期版本", "已配置", "rules"],
-        ["应发", "应发合计", "salary"],
-        ["跨期", "跨期餐费", "review"],
-      ],
-      steps: [
-        [
-          2,
-          "核对工资表",
-          "我已请小财单列这笔跨期餐费，再核对应发工资。",
-          "salary",
-        ],
-        [
-          3,
-          "复核餐费",
-          "我已请小审再核对用餐表第 13 行。",
-          "review",
-        ],
-      ],
-    },
-    B: {
-      tasks: [
-        ["252 + 7", "按工号合并", "attendance"],
-        ["7 个城市", "匹配月薪标准", "rules"],
-        ["7 人", "驻场月薪", "onsite"],
-        ["259 人", "应发核对", "review"],
-      ],
-      evidence:
-        "原表有 252 人，另有 7 名驻场人员按所在城市的月薪标准计薪。出勤和延付还需核实，服务费不计入工资。",
-      finish:
-        "259 人的费用表列明应发 ¥2,785,709.77。7 名驻场人员暂按满月、不延付试算，共 ¥37,465。出勤记录和 6 笔延付差异仍待核实。",
-      steps: [
-        [
-          2,
-          "匹配驻场标准",
-          "我已请小财按各城市的月薪标准试算。7 人暂按满月、不延付计算，出勤记录仍待补齐。",
-          "onsite",
-        ],
-        [
-          3,
-          "复核 259 个工号",
-          "我已把 259 人的工资明细转给小审，逐人核对延付金额。",
-          "review",
-        ],
-      ],
-    },
-    C: {
-      tasks: [
-        ["原图 6", "姓名待归属", "attendance"],
-        ["21.75 天", "核对缺勤规则", "rules"],
-        ["22 人", "基础工资试算", "salary"],
-        ["分表核对", "差异待核实", "review"],
-      ],
-      evidence:
-        "图 6 的第 6 条记录看不清姓名，另有 1 人缺考勤。这两件事需要分开核实。",
-      finish:
-        "22 人的基础工资暂计 ¥91,320。图 6 有一条记录未确认姓名，C-012 的考勤和 0 元工资标准也待核实。",
-      steps: [
-        [
-          0,
-          "标记缺勤待核",
-          "小文已按补漏表登记 C-012 的法定加班、病假和事假，三项暂记 0 天，待补考勤。",
-          "missing",
-        ],
-        [
-          1,
-          "核对请假规则",
-          "我已把补漏表交给小规，核对加班和请假的计算规则。",
-          "rules",
-        ],
-        [
-          2,
-          "汇总基础工资",
-          "我已请小财汇总 22 人的基础工资。C-012 的工资标准是 0 元，我会单独标出。",
-          "salary",
-        ],
-        [
-          3,
-          "复核分表",
-          "我已收到小财的基础工资明细，正请小审逐一核对费用分表。",
-          "review",
-        ],
-      ],
-    },
-  };
+  const cases = dataset.cases;
   const questions = {
     meals: {
       confirm: "确认跨期补扣",
@@ -520,7 +438,6 @@ export const ProjectFlow =  (() => {
     const p = project(code);
     Office.save(code, {
       ...patch,
-      ...(p.takenBy && (patch.awaitingInput === false || patch.waiting === false) ? {takenBy:null} : {}),
       messages: [...(p.messages || []), ...messages],
       events: [...p.events, ...events],
       legacyEventCount:p.legacyEventCount ?? p.events.length,
@@ -532,6 +449,7 @@ export const ProjectFlow =  (() => {
     return project(code);
   }
   function start(code, request) {
+    if (isInactive(code)) return false;
     const p = project(code);
     if (!p || p.started || !request?.trim()) return false;
     const intent = Office.intent(request);
@@ -573,7 +491,7 @@ export const ProjectFlow =  (() => {
   // pending review, but keeps its evidence and handoff history.
   setAEditGuard(period => {
     const p = project("A");
-    return p.period === period && !p.takenBy && !p.archived && !p.active && getAccount().id === sales.id;
+    return !isInactive("A") && p.period === period && !p.takenBy && !p.archived && !p.active && getAccount().id === sales.id;
   });
   // A question changes the conversation and its trace only. A correction
   // hands off through the same source event as a board edit.
@@ -641,6 +559,7 @@ export const ProjectFlow =  (() => {
     return reply;
   }
   function updateText(change) {
+    if(change.field==="rule") return "夜餐补助每班 " + change.from + " → " + change.to + " 元";
     const field = change.field === "meal" ? "跨期餐费 G13" : "夜班数";
     return change.edits.length > 1 ? "本次更正 " + change.edits.length + " 处资料" :
       change.id + " " + field + " " + change.from + " → " + change.to + (change.field === "meal" ? " 元" : " 班");
@@ -654,7 +573,7 @@ export const ProjectFlow =  (() => {
     const log = relayA(detail.origin,"小文",title,key,"交接");
     log.push(entry("A","更正",detail.by,"小文",title,key,{
       decision:detail.reason, source:detail.source + " · 第 " + detail.batch + " 批",
-      result:p.done ? "已撤回旧审批，等待重新核实。" : "提交第 " + detail.batch + " 批资料。",
+      result:p.done ? "已撤回原结果，等待重新核实。" : "提交第 " + detail.batch + " 批资料。",
     }));
     if (!p.started) {
       record("A",{},[],[title],log);
@@ -665,6 +584,7 @@ export const ProjectFlow =  (() => {
     if (!detail.origin || detail.origin === "小文")
       log.push(entry("A","交接","阿岚","小文","复查本期更正，重新提交小审核实",key,{result:reason}));
     record("A",{
+      ...(detail.reopened ? {archived:false,archivedAt:null} : {}),
       role:0, phase:-4, intakeStep:4, intakeTitle:"复查修订", awaitingInput:false,
       active:true, waiting:false, done:false, held:false, dispatching:false, finding:null,
       prechecking:false, decisions:{}, inputConfirmed:false, reviewSubmittedAt:null,
@@ -772,15 +692,14 @@ export const ProjectFlow =  (() => {
     run(code, code === "A" ? -2 : p.phase + 1);
     return true;
   }
-  // Manager intervention is limited to the current monthly decision.
-  // Rule approval, document supplementation and final review keep their original owners.
+  // A manager keeps custody across processing steps until explicitly returning the batch.
   function takeOver(code, take) {
     const p = project(code);
-    if (!p || getAccount().id !== manager.id || !p.started || p.done || p.active ||
-      !(p.awaitingInput || p.waiting) || gateForProject(p) || !!p.takenBy === take) return false;
+    if (!p || getAccount().id !== manager.id || !p.started || p.archived || p.active ||
+      !(p.awaitingInput || p.waiting || (p.done && !take)) || gateForProject(p) || !!p.takenBy === take) return false;
     const work = take ? "接管本次核对" : "交还本次核对";
     const text = manager.name + (take ? "已接管" : "已交还") + p.name + "当前待确认事项。";
-    record(code,{takenBy:take ? manager.id : null},[message("阿岚",text)],[text],[
+    record(code,{takenBy:take ? manager.id : null, ...(!take && p.done ? {summary:"已交还业务员，请确认本期结果并归档。",reviewSubmittedAt:Date.now()} : {})},[message("阿岚",text)],[text],[
       entry(code,"交接",take ? sales.name : manager.name,take ? manager.name : sales.name,work,p.stageDoc,{result:text}),
     ]);
     notify(code,0);
@@ -788,7 +707,7 @@ export const ProjectFlow =  (() => {
   }
   function archive(code) {
     const p = project(code);
-    if (!p?.done || getAccount().id !== manager.id || p.archived || p.active || p.waiting || p.held || p.awaitingInput) return false;
+    if (!p?.done || getAccount().id !== sales.id || p.takenBy || p.archived || p.active || p.waiting || p.held || p.awaitingInput) return false;
     const required = { A: ["meals"], B: ["onsite", "deferred"], C: ["unassigned", "missing"] };
     if (!required[code]?.every(key => p.decisions[key])) return false;
     if (code === "A") archiveA(p.period);
@@ -962,7 +881,7 @@ export const ProjectFlow =  (() => {
       ],
       [entry(code,"核对",roles[p.role][1],"阿岚",finding.heading,docKey,
           {issueId,issue:finding.heading,result:"发现差异，暂停当前步骤"}),
-       entry(code,"请示","阿岚",sales.name,finding.message,docKey,
+       entry(code,"请示","阿岚",p.takenBy ? manager.name : sales.name,finding.message,docKey,
           {issueId,issue:finding.heading,result:"等待确认",unresolved:code==="A" ? "请核实跨期餐费所属期" : outstanding(code, issueId)})],
     );
   }
@@ -973,7 +892,7 @@ export const ProjectFlow =  (() => {
       const finish = code === "B" && p.onsiteSupplied ?
         "259 人的费用表参考应发 ¥2,785,709.77。7 名驻场人员已补齐满月考勤，延付 0 元，月薪合计 ¥37,465。另有 6 笔延付差异单列送审。" :
         code === "A" ? "跨期 " + currentA().meal + " 元已单列，两笔餐费共 " + money(84 + currentA().meal) + "。本期预计应发 " + money(currentA().total) + "。" : cases[code].finish;
-      const result = finish + "我已提交给" + manager.name + "复核。";
+      const result = finish + (p.takenBy ? "小审已复核，请交还业务员确认归档。" : "小审已复核，请确认本期结果并归档。");
       record(
         code,
         {
@@ -991,7 +910,7 @@ export const ProjectFlow =  (() => {
         ["小审 → 阿岚　复核完成", "阿岚汇报 · " + result],
         [entry(code,"交接","小审","阿岚","复核 "+p.count+" 人的试算结果。","review",
           {result}),
-         entry(code,"汇报","阿岚",manager.name,p.name+" " + monthLabel(code) + "工资试算完成。","salary",
+         entry(code,"汇报","阿岚",p.takenBy ? manager.name : sales.name,p.name+" " + monthLabel(code) + "工资试算完成。","salary",
           {result})],
       );
       return;
@@ -1179,7 +1098,43 @@ export const ProjectFlow =  (() => {
       }, delay),
     );
   }
+  let sourceOpen=false;
+  function resumeSource() {
+    const p=project("A");
+    if(sourceOpen || !p.awaitingSource || getAccount().id!==sales.id) return;
+    sourceOpen=true;
+    const cancel = draft => {
+      sourceOpen=false;
+      if(p===project("A") && p.awaitingSource) {
+        Office.save("A",{sourceDraft:draft || p.sourceDraft});
+        notify("A",0);
+      }
+    };
+    chooseASource(p, result=>{
+      sourceOpen=false;
+      if(p!==project("A") || !p.awaitingSource || getAccount().id!==sales.id) return;
+      applySource(p.period,result);
+      record("A",{awaitingSource:false,sourceDraft:null,sourceReview:result,active:true},
+        [message("小文",result.summary)], [result.summary],
+        [entry("A","核对",result.by,"小文",result.summary,"attendance",{
+          source:result.mode==="images"?"考勤影像与工作表":"月度四表",result:"已确认资料来源"})]);
+      arrange("A",0);
+    },cancel).catch(error=>{
+      cancel();
+      if(p===project("A")) record("A",{summary:error.message},[message("小文",error.message)]);
+    });
+  }
   function run(code, phase, first = false) {
+    const current=project(code);
+    if(code==="A" && phase===-paperwork.A.length && current.dispatching &&
+        current.period==="2026-08" && !current.groupId && typeof HTMLDialogElement!=="undefined" &&
+        getAccount().id===sales.id) {
+      const summary="请选用整理后的月度表，或先核对原始影像。";
+      record(code,{active:false,dispatching:false,awaitingSource:true,status:"待选择资料",summary},
+        [message("阿岚",summary)]);
+      notify(code,0);
+      return resumeSource();
+    }
     if (phase === -paperwork[code].length && !project(code).decisions?.unassigned)
       return arrange(code,0);
     if (phase < 0) prepare(code, phase);
@@ -1237,6 +1192,7 @@ export const ProjectFlow =  (() => {
   }
   return {
     project,
+    resumeSource,
     get operatorName() { return getAccount().name; },
     actorName,
     decisionOwner,

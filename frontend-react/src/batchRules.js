@@ -1,6 +1,6 @@
 import {
-  batchClauses, batchGate, batchSource, checkRule, gateForProject, publishRules,
-  reviewRules, ruleVersions, runRuleValidation, storeDraft, validSickRule,
+  batchClauses, batchGate, batchSource, checkRule, gateForProject, releaseRules,
+  reviewRules, ruleVersions, storeDraft, validSickRule,
 } from "./boardState.js";
 import { getAccount } from "./accounts.js";
 import { Office } from "./shared/office.js";
@@ -42,14 +42,8 @@ export function resolveGate(row, evidence, reason) {
     }
     storeDraft("C", summary, batchSource, "review", {...expected,draftAt:draft.at});
     ProjectFlow.recordGate("C", "确认整版并提交审核", "我已请小规将病假公式改为病假天数 × 日工资 × 20%，整版规则已提交刘总审核。", {}, note);
-  } else if (gate.stage === "approve") {
-    recordReview(reviewRules("C", expected));
-  } else if (gate.stage === "validate") {
-    recordReview(runRuleValidation("C", expected), true);
-  } else if (gate.stage === "publish") {
-    if (!validSickRule(row.ruleDraft)) throw new Error("请确认本版适用 8 月全员并已校验病假扣款");
-    const version = publishRules("C", expected);
-    recordPublished(version);
+  } else if (["approve","validate","publish"].includes(gate.stage)) {
+    recordPublished(releaseRules("C",expected));
   }
 }
 

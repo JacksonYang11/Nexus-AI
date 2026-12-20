@@ -1,3 +1,4 @@
+import { dataset } from "../localData.js";
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { getAccount, useSignedOut } from "../accounts.js";
@@ -20,10 +21,8 @@ function initial(person, kind) {
 
 function examples(data) {
   const company = data.companyName || data.code + " 公司";
-  const sample = {
-    agency:"派遣机构（示例）", client:data.agency === company ? "用工单位（示例）" : company,
-    job:"后勤服务员（示例）", start:"2027-01-01", end:"2028-12-31", salary:"4500", payday:"15",
-  };
+  const sample = {...dataset.examples.contract};
+  if (data.agency !== company) sample.client = company;
   const next = {...data};
   for (const [key,value] of Object.entries(sample)) if (!next[key].trim()) next[key]=value;
   if (!next.location.trim()) next.location=next.client.slice(0,32)+"项目现场（示例）";

@@ -1,5 +1,8 @@
+import { dataset } from "../localData.js";
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
+import { nightRate, ruleItems } from "../ruleEngine.js";
+import { readA } from "../aPayroll.js";
 import { demoResolution } from "./deskPrompts.js";
 import "../styles/rule-review.css";
 
@@ -7,32 +10,12 @@ const kinds = { added:"新增", changed:"修改", unchanged:"未改", removed:"�
 const states = { confirmed:"已确认", disputed:"有疑问", pending:"待核对" };
 const when = at => at && new Date(at).toLocaleString("zh-CN", { hour12:false });
 const amount = value => Number.isFinite(value) ? "¥" + value.toFixed(2) : "—";
-const monthly = {
-  A:[
-    "逐日考勤 · 编号、日期、班制、夜班数、年休折算 · 每月必交",
-    "用餐明细 · 编号、归属、个人缴纳、餐补 · 每月必交",
-    "质量扣款 · 编号、扣款金额、事由 · 每月必交，无扣款须说明",
-    "月度指标 · 指标、数值、单位、所属期、范围 · 计发当月绩效时必交",
-  ],
-  B:[
-    "单位薪资原表 · 工号、岗位、底薪、津贴、延付 · 每月必交",
-    "驻场月薪标准 · 编号、城市、月工资、出勤、延付 · 有驻场员工时必交",
-    "费用表 · 工号、所属期、延付金额 · 核对延付差异时必交",
-  ],
-  C:[
-    "考勤纸质转录 · 图号、编号、逐日考勤、加班、病事假 · 每月必交",
-    "独立补漏表 · 编号、加班、病事假、依据 · 缺少原始考勤时必交",
-    "费用分表 · 工资所属月、项目、编号、金额 · 跨月核对费用时必交",
-  ],
-  default:[
-    "员工及工资标准 · 工号、岗位、计薪标准 · 每月必交",
-    "逐日考勤 · 工号、日期、班次、出勤、夜班数 · 按出勤或夜班计薪时必交",
-  ],
-};
+const monthly = dataset.monthly;
 const materialFields = ["资料名称","所需字段","必交条件"];
 
 export function planFields(data, row) {
   return {
+    changeReason:data?.stage === "edit" ? data.changeReason || "" : "",
     scope:data?.scope ?? (row.setup ? row.setup.service + "全体员工" : ""),
     effectiveDate:data?.effectiveDate || "",
     materials:data?.materials?.length ? data.materials : [...(monthly[row.code] || monthly.default)],
@@ -151,7 +134,7 @@ export function RuleItems({ code, data, onCheck }) {
     "待核对":items.filter(v => v.status === "pending"), "有疑问":items.filter(v => v.status === "disputed"),
   };
   const list = groups[filter];
-  const active = list.find(v => v.id === target) || list.find(v => v.status !== "confirmed") || list[0];
+  const active = list.find(v => v.id === target) || list.find(v => v.status !== "confirmed") || list.find(v => v.kind !== "unchanged") || list[0];
   useLayoutEffect(() => {
     const el = selected.current;
     if (el) el.parentElement.scrollTop = el.offsetTop - el.parentElement.clientHeight / 3;
@@ -199,21 +182,91 @@ export function RuleRecord({ data, review = false }) {
   const ui = useText();
   if (!data?.items?.length) return null;
   return <section className="rule-review-record">
-    <div className="co-line">
+    {!review && <div className="co-line">
       <span>{data.scope} · {data.effectiveDate} {ui("起")}</span>
+      {data.changeReason && <span>{ui("修订说明")} · {data.changeReason}</span>}
       {data.approvedAt && <span className="co-meta">{data.approvedBy} {ui("已批准 ·")} {when(data.approvedAt)}</span>}
-    </div>
+    </div>}
     <details className="rule-review-fold">
       <summary>{ui("月度资料清单 ·")} {data.materials.length} {ui("份")}</summary>
       {data.materials.map((line,i) => <p key={i}>{line}</p>)}
     </details>
     <Sources data={data}/>
     {data.returns?.length > 0 && <details className="rule-review-fold"><summary>{ui("退回记录 ·")} {data.returns.length} {ui("次")}</summary>
-      {data.returns.map(r => <p key={r.at}>{r.reviewer} · {when(r.at)} · {ui(r.reason)}</p>)}
+      {data.returns.map(r => <details key={r.at} className="rule-review-fold">
+        <summary>{r.reviewer} · {when(r.at)} · {ui(r.reason)}</summary>
+        <p>{r.submittedBy} · {when(r.submittedAt)} · {r.scope} {r.effectiveDate}</p>
+        {r.changeReason && <p>{r.changeReason}</p>}
+        <p>{r.summary}</p>
+        <Sources data={r}/>
+      </details>)}
     </details>}
     <details className="rule-review-fold" open={review && !data.approvedAt}><summary>{ui("条款核对与变更记录 ·")} {ui(data.items.length)} {ui("项")}</summary>
       <RuleItems data={data}/>
     </details>
     <Trial result={data.validation}/>
   </section>;
+}
+
+// A comparison against the dated roster, never a write to a payroll batch.
+// Only quote an amount when this is a single supported rate change.
+function nightImpact(code,data,changes) {
+  const period = data.effectiveDate?.slice(0,7);
+  if (code !== "A" || !["2026-08","2026-09"].includes(period) ||
+      data.effectiveDate !== period+"-01" || changes.length !== 1 ||
+      changes[0].kind !== "changed" || data.validation?.ok === false) return;
+  const old = nightRate(changes[0].before), next = nightRate(changes[0].text);
+  if (!old || !next || old === next) return;
+  const everyone = /^(?:A\s*公司)?(?:全体员工|所有员工|全员)$/.test(data.scope);
+  if (!everyone && !/^原(?:有|来|先)?(?:享有|享受|有|具备|适用)?夜餐补助(?:资格)?(?:的)?(?:人员|人|员工)$/.test(data.scope)) return;
+  const run = readA(period);
+  if (run.blocker || run.rate !== old) return;
+  const eligible = run.employees.filter(e => e.nights && (everyone || e.originalNights));
+  if (!eligible.length || eligible.some(e => e.rate !== old)) return;
+  const nights = eligible.reduce((sum,e) => sum + e.nights,0);
+  return {period,people:eligible.length,nights,old,next,delta:nights*(Math.round(next*100)-Math.round(old*100))/100};
+}
+
+function Differences({items}) {
+  const ui = useText();
+  return items.map(item => <div key={item.id} className="rr-diff">
+    <div><small>{ui("改前")}</small>{item.before || ui("无此条款")}</div>
+    <div><small>{ui("本版")}</small>{item.text || ui("已移除")}</div>
+  </div>);
+}
+
+export function ReviewBrief({row}) {
+  const ui = useText();
+  const {ruleDraft:data, versions} = row;
+  const previous = versions.at(-1);
+  const rejected = data.returns?.at(-1);
+  const changes = data.items?.filter(i=>i.kind!=="unchanged") || [];
+  const amended = rejected?.summary ? ruleItems(data.summary,"",rejected).filter(i=>i.kind!=="unchanged") : [];
+  const impact = nightImpact(row.code,data,changes);
+  return <div className="rr-brief">
+    <div className="co-line">
+      <strong>{ui(previous ? "规则变更" : "首次发布")}　{previous && "V"+previous.version+" → "}V{versions.length+1}</strong>
+      <span>{ui(data.submittedBy || "业务员")} · {ui(rejected ? "重新提交" : "提交审核")} · {when(data.submittedAt || data.at)}</span>
+    </div>
+    {rejected && <p className="rr-opinion">{ui("上次退回")} · {rejected.reviewer}　{rejected.reason}</p>}
+    {data.changeReason && <p>{ui("修订说明")}　{data.changeReason}</p>}
+    <dl className="rr-conditions">
+      <div><dt>{ui("适用人员")}</dt><dd>{previous?.scope && previous.scope!==data.scope && <del>{previous.scope}</del>} {data.scope}</dd></div>
+      <div><dt>{ui("生效日期")}</dt><dd>{data.effectiveDate}</dd></div>
+      <div><dt>{ui("规则来源")}</dt><dd>{ui(data.source)}</dd></div>
+    </dl>
+    {previous && <Differences items={changes.slice(0,2)}/>}
+    {previous && changes.length>2 && <details className="rule-review-fold"><summary>{ui("更多变更")} · {changes.length-2}</summary>
+      <Differences items={changes.slice(2)}/>
+    </details>}
+    {rejected && amended.length>0 && <details className="rule-review-fold">
+      <summary>{ui("对比上次提交")} · {amended.length}</summary><Differences items={amended}/>
+    </details>}
+    {impact && <div className="rr-impact">
+      <span>{ui("夜餐补助试算")} · {impact.period} · {impact.people} {ui("人")} · {impact.nights} {ui("班")}</span>
+      <span>{amount(impact.nights * impact.old)} → {amount(impact.nights * impact.next)}</span>
+      <strong>{impact.delta>0?"+":"−"}{amount(Math.abs(impact.delta))}</strong>
+      {impact.period==="2026-09" && <small>{ui("9 月试算沿用 8 月的班次。")}</small>}
+    </div>}
+  </div>;
 }

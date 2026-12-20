@@ -5,7 +5,7 @@
 :is(.wb-tools,.wb-directory,.wb-modal) button:hover { color:var(--nx-lime) }
 :is(.wb-tools,.wb-directory,.wb-modal) button:disabled { color:var(--nx-muted); opacity:.55 }
 .wb-directory small,.wb-modal small { color:var(--nx-muted); font-size:13px }
-.wb-tools,.wb-month,.wb-month label,.wb-secretary,.wb-button,.wb-heading,.wb-bar,.wb-controls,.wb-query,.wb-switch,.wb-select,.wb-company,.wb-progress,.wb-steps,.wb-actions,.wb-action,.wb-footer,.wb-pages,.wb-modal header,.wb-modal footer,.wb-todo { display:flex; align-items:center; gap:9px }
+.wb-tools,.wb-month,.wb-month .period-trigger,.wb-secretary,.wb-button,.wb-heading,.wb-bar,.wb-controls,.wb-query,.wb-switch,.wb-select,.wb-company,.wb-progress,.wb-steps,.wb-actions,.wb-action,.wb-footer,.wb-pages,.wb-modal header,.wb-modal footer,.wb-todo { display:flex; align-items:center; gap:9px }
 .wb-tools,.wb-controls { color:var(--nx-muted); font-size:13px }
 .wb-tools { gap:14px }
 .wb-heading + .wb-bar { margin-top:0 }
@@ -16,9 +16,8 @@
 .wb-month,.wb-secretary,.wb-query,.wb-select,.wb-switch,.wb-button,.wb-action { background:var(--nx-control); box-shadow:var(--nx-edge); border-radius:11px; height:38px }
 .wb-month,.wb-secretary,.wb-button { color:var(--nx-text) }
 .wb-month { gap:2px }
-.wb-month label,.wb-select { position:relative; white-space:nowrap }
-.wb-month input,.wb-select select { font-size:14px; position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
-.wb-month input::-webkit-calendar-picker-indicator { position:absolute; inset:0; width:100%; height:100%; cursor:pointer }
+.wb-month .period-trigger,.wb-select { position:relative; white-space:nowrap }
+.wb-select select { font-size:14px; position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
 .wb-month button,.wb-switch button,.wb-pages button,.wb-modal header button { width:32px; height:32px; display:grid; place-items:center }
 .wb-secretary { padding:0 11px 0 4px; border-radius:21px; gap:7px }
 .wb-secretary img { object-fit:cover; object-position:50% 12%; filter:brightness(1.6); width:31px; height:31px; background:#141619; border-radius:50% }
@@ -127,7 +126,7 @@
 .wb-query,.wb-select { padding:0 13px }
 .wb-query input { width:clamp(140px,14vw,222px); min-width:0; color:var(--nx-text); outline:none }
 .wb-query input::placeholder,.wb-modal input::placeholder { color:#929794 }
-:is(.wb-query,.wb-select,.wb-month label):focus-within,.wb-modal input:focus { outline:1px solid var(--nx-lime); outline-offset:2px }
+:is(.wb-query,.wb-select,.wb-month .period-trigger):focus-within,.wb-modal input:focus { outline:1px solid var(--nx-lime); outline-offset:2px }
 .wb-switch { padding:3px; gap:2px }
 .wb-switch button { border-radius:8px }
 .wb-switch button[aria-pressed=true] { background:#ffffff12; color:var(--nx-text) }
@@ -238,12 +237,12 @@
   .wb-heading { margin-bottom:17px }
 }
 @media (max-width:450px) {
-  .wb-month label { gap:4px }
+  .wb-month .period-trigger { gap:4px }
   .wb-month button { width:24px }
   .wb-tools { gap:6px }
 }
 @media (max-width:380px) {
-  .wb-month label svg { display:none }
+  .wb-month .period-trigger svg { display:none }
   .wb-tools { gap:5px }
   .wb-cardset .wb-client { padding:15px; column-gap:9px }
   .wb-config { font-size:11px }

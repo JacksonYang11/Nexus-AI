@@ -1,3 +1,4 @@
+import { tabStore } from "../dataStore.js";
 import { activeA, requestCorrection } from "../aPayroll.js";
 import { getAccount } from "../accounts.js";
 import { byId, safe } from "./ui.js";
@@ -48,7 +49,7 @@ export const Intake =  (() => {
   // review was opened, never the copied files or any changes to the payroll.
   const reviewedKey = "nexus:raw-a:202608:reviewed";
   let reviewed = false;
-  try { reviewed = sessionStorage.getItem(reviewedKey) === "1"; } catch {}
+  try { reviewed = tabStore.getItem(reviewedKey) === "1"; } catch {}
   function labelOriginal(button) {
     const action = reviewed ? "回看" : "识别";
     button.querySelector("em").textContent = action;
@@ -80,7 +81,7 @@ export const Intake =  (() => {
           onClose,
           onComplete() {
             reviewed = true;
-            try { sessionStorage.setItem(reviewedKey, "1"); } catch {}
+            try { tabStore.setItem(reviewedKey, "1"); } catch {}
             document.querySelectorAll("[data-raw-a]").forEach(labelOriginal);
           },
         })) onClose();
@@ -103,15 +104,15 @@ export const Intake =  (() => {
       return `<svg viewBox="0 0 84 106" class="intake-form form-${variant}">
         <path d="M4 1H68L83 16V102Q83 105 79 105H5Q1 105 1 101V5Q1 1 4 1" fill="var(--sheet-ink)" stroke="#ffffff61" stroke-width=".7"/>
         <path d="M68 1v11q0 4 4 4h11" fill="#d3d6d766" stroke="#ffffff91" stroke-width=".65"/>
-        <path d="M8 10h13m2 0h${10 + variant * 4}" fill="none" stroke="#edeeeb" stroke-width="2.3"/>
-        <path d="M8 15h22m3 0h12M8 20h7m3 0h13" stroke="#ecedef" opacity=".6" stroke-width="1.2"/>
-        <rect x="7" y="24" width="70" height="7" fill="#d4d9e050"/>
-        <g fill="none" stroke="#e7eae8" stroke-width=".6" opacity=".58">
+        <path d="M8 10h13m2 0h${10 + variant * 4}" fill="none" stroke="var(--iw-text)" stroke-width="2.3"/>
+        <path d="M8 15h22m3 0h12M8 20h7m3 0h13" stroke="var(--iw-text)" opacity=".6" stroke-width="1.2"/>
+        <rect x="7" y="24" width="70" height="7" fill="var(--iw-accent)" fill-opacity=".28"/>
+        <g fill="none" stroke="var(--iw-text)" stroke-width=".6" opacity=".58">
           <path d="M7 24h70v55H7zM32 24v55m17-55v55m16-55v55M7 31h70m-70 8h70m-70 8h70m-70 8h70m-70 8h70m-70 8h70"/>
           <path d="M8 86h27m3 0h9M8 91h16m4 0h7"/>
         </g>
-        <g stroke="#f6f8f5" stroke-width="1.4" opacity=".75">${stripes}</g>
-        ${variant === 2 ? '<path d="M57 17v-5m3 5V8m3 9V6" stroke="#c9d996" stroke-width="1.6"/>' : '<circle cx="59" cy="13" r="4" fill="none" stroke="#d7dadd9c" stroke-width="1.4"/>'}
+        <g stroke="var(--iw-text)" stroke-width="1.4" opacity=".75">${stripes}</g>
+        ${variant === 2 ? '<path d="M57 17v-5m3 5V8m3 9V6" stroke="var(--iw-accent)" stroke-width="1.6"/>' : '<circle cx="59" cy="13" r="4" fill="none" stroke="var(--iw-alt)" stroke-opacity=".7" stroke-width="1.4"/>'}
       </svg>`;
     };
     return `<span class="intake-folder" aria-hidden="true">

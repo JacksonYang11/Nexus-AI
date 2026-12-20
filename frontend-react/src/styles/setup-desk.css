@@ -151,3 +151,22 @@
 @media(prefers-reduced-motion:reduce) {
   .sd-progress:after { animation:none }
 }
+.sd-client .rule-relay {margin-left:auto;max-width:360px;flex:1 0 250px}
+@media(max-width:1060px) {
+  .sd-client:has(.rule-relay) {flex-wrap:wrap;gap:8px 12px}
+  .sd-client .rule-relay {flex-basis:100%;margin-left:0}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .sd-log>p {animation:sd-update .44s ease-out}
+  @keyframes sd-update {from{opacity:.25;transform:translateY(5px)}}
+}
+:root[data-palette] .sd-desk {--nx-glass:var(--surface)}
+:root[data-palette] .sd-path .sd-face {background:radial-gradient(ellipse at 52% 30%,var(--nx-control),var(--nx-bg))}
+:root[data-palette] .sd-path button[aria-current] {background:var(--soft);box-shadow:inset 0 0 0 1px var(--rim)}
+:root[data-palette] .sd-path button[aria-current] small {color:var(--nx-lime)}
+:root[data-palette] .sd-trace {color:var(--nx-lime)}
+:root[data-palette] .sd-trace i::before {background:var(--rim)}
+:root[data-palette] .sd-question {background:var(--soft)}
+:root[data-palette] .sd-composer button {background:var(--primary);color:var(--on-primary)}
+:root[data-palette] .sd-composer:focus-within {box-shadow:inset 0 0 0 1px var(--rim)}
+.sd-side .work-profile .art:not(.desk-ready) {mix-blend-mode:screen}

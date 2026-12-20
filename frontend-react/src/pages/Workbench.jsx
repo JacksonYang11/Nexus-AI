@@ -1,15 +1,17 @@
+import { tabStore } from "../dataStore.js";
+import PeriodPicker from "./PeriodPicker.jsx";
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAccount, useAccount } from "../accounts.js";
-import { useBoard, deleteCompany } from "../board.js";
-import { MonthlyUpdates } from "./MonthlyUpdates.jsx";
+import { useBoard, disableCompany, deleteCompany } from "../board.js";
+import { MonthlyUpdates, describeRules } from "./MonthlyUpdates.jsx";
 import { DEMO_MONTH } from "../boardState.js";
 import { Intake, Office, secretaryGreeting } from "../runtime.js";
 import Icon from "../Icon.jsx";
 import Company from "./Company.jsx";
 import BatchQueue from "./BatchQueue.jsx";
-import Decisions from "./Decisions.jsx";
+import Decisions, { RuleInbox } from "./Decisions.jsx";
 import Achievements from "./Achievements.jsx";
 import ClientFolder from "./ClientFolder.jsx";
 import DotNumber from "./DotNumber.jsx";
@@ -40,14 +42,14 @@ const viewKey = page => "nexus:workbench:view" + (page === "board" ? "" : ":" + 
 function readView(page = "board", month) {
   const defaults = { ...initial, cards: page !== "payroll" || window.innerWidth < 970 };
   try {
-    const saved = JSON.parse(sessionStorage.getItem(viewKey(page)));
+    const saved = JSON.parse(tabStore.getItem(viewKey(page)));
     const view = { ...defaults, ...saved };
     if (month && saved?.month && month !== saved.month) return { ...view, selected: [], offset: 0 };
     return view;
   } catch { return defaults; }
 }
 function saveView(view, page = "board") {
-  try { sessionStorage.setItem(viewKey(page), JSON.stringify(view)); } catch { /* Ephemeral preview. */ }
+  try { tabStore.setItem(viewKey(page), JSON.stringify(view)); } catch { /* Ephemeral preview. */ }
 }
 
 // The secretary only prepares a scope. The user initiates work in Batch.
@@ -206,10 +208,7 @@ function BoardTools({ month, change }) {
     <span>{ui("工资所属月")}</span>
     <div className="wb-month">
       <button aria-label={ui("上个月")} disabled={month <= "1900-01"} onClick={() => step(-1)}><Mark name="prev" /></button>
-      <label><Mark name="calendar" />{month.replace("-", " · ")}
-        <input type="month" value={month} min="1900-01" max="9999-12" aria-label={ui("工资所属月份")}
-          onChange={e => { if (e.target.value && e.target.validity.valid) change(e.target.value); }} />
-      </label>
+      <PeriodPicker month={month} change={change}/>
       <button aria-label={ui("下个月")} disabled={month >= "9999-12"} onClick={() => step(1)}><Mark name="next" /></button>
     </div>
     <button className="wb-secretary" aria-label={ui("阿岚，" + title)} title={ui(title)} onClick={Office.switchHome}>
@@ -272,14 +271,16 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
   const task = tasks[0];
   const rules = row.ruleDraft?.stage === "review";
   const ruleAction = account.id === "manager" ? (tasks.find(t => t.section === "rules")?.action || "") :
-    rules ? "查看规则" : custom && row.setup ? "更改规则" :
+    rules ? "查看规则" : row.ruleDraft?.stage === "returned" ? "修改规则" : row.versions.length || (custom && row.setup) ? "更改规则" :
     row.ruleDraft || (row.setup && !row.configured) ? "制定规则" : !row.configured ? "小文建档" : "";
-  const setup = () => Object.hasOwn(Office.projects, row.code) || account.id === "manager"
-    ? Office.company(row.code, "rules")
-    : Office.setup(row.code, row.setup ? 1 : 0, custom ? "edit" : undefined);
+  const setup = () => {
+    if (rules || account.id==="manager") return Office.company(row.code,"rules",{submittedAt:row.ruleDraft?.submittedAt});
+    const edit = row.versions.length && !row.ruleDraft;
+    Office.setup(row.code,row.setup || row.versions.length ? 1 : 0,edit?"edit":undefined);
+  };
   const open = () => Office.company(row.code, row.first ? "payroll" : undefined);
   const deadline = dueState(row);
-  const flow = !!row.project && row.action !== "进入公司" && !row.gate;
+  const flow = !!row.project && !row.project.awaitingSource && row.action !== "进入公司" && !row.gate;
   const inspect = () => Office.flow(row.code);
   const canStart = row.canStart;
   const action = row.first ? (tasks.find(t => t.section === "payroll")?.action || (row.state === "idle" && account.id === "sales" ? "导入资料" : "查看当期")) : canStart ? "发起算薪" : row.issue ? tasks.find(t => t.section === "payroll")?.action || "查看进度" : row.action;
@@ -309,8 +310,9 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
         <button className="wb-action" onClick={proceed}>{ui(action)}<Mark name="forward"/></button>
       </> : <>
         {flow && <button onClick={inspect}>{ui(row.issue && !task ? "查看进度" : row.action)}</button>}
+        {row.project?.awaitingSource && <button onClick={open}>{ui("继续选择")}</button>}
         {ruleAction && <button onClick={setup} title={ui(rules && custom ? "审核中，仅可查看" : undefined)}>{ui(ruleAction)}</button>}
-        {custom && <button className="wb-delete" onClick={() => onDelete(row)} aria-haspopup="dialog">{ui("删除")}</button>}
+        {account.id==="sales" && (custom || row.hasRecords) && <button className={row.hasRecords ? "" : "wb-delete"} onClick={() => onDelete(row)} aria-haspopup="dialog">{ui(row.hasRecords ? "停用" : "删除")}</button>}
         <button className="wb-action" onClick={open}>{ui("进入公司")}<Mark name="forward"/></button>
       </>}
     </div>
@@ -320,7 +322,7 @@ function Client({ row, cards, month, checked, change, payroll, onStart, onDelete
 function Todos({ rows, month }) {
   const ui = useText();
   const account = useAccount();
-  const waiting = rows.flatMap(row => tasksFor(row, account));
+  const waiting = rows.flatMap(row => tasksFor(row, account)).sort((a,b)=>Number(b.section==="rules")-Number(a.section==="rules"));
   return <section className="wb-directory">
     <div className="wb-heading"><h1>{ui("待办中心")} <small>{waiting.length}</small></h1>
       <button className="wb-button" onClick={() => Office.board()}><Mark name="back"/>{ui("工作台")}</button>
@@ -328,9 +330,9 @@ function Todos({ rows, month }) {
     {waiting.length === 0 && <div className="wb-empty glass"><Mark name="done"/>{month} {ui("暂无待处理问题")}</div>}
     {waiting.map(({row, section, owner, issue, detail, action}) =>
       <article className="wb-todo glass" key={row.code + section} data-code={row.code}>
-        <div><CompanyLabel row={row}/><small>{month} · {ui(owner)}</small></div>
+        <div><CompanyLabel row={row}/><small>{section==="rules"? "V"+(row.ruleDraft.version+1)+" · "+ui(row.ruleDraft.submittedBy || row.ruleDraft.reviewer) : month+" · "+ui(owner)}</small></div>
         <h2>{ui(issue)}</h2>
-        <p>{ui(detail)}</p>
+        <p>{section==="rules" && <>{ui(describeRules(row.ruleDraft))} · {row.ruleDraft.effectiveDate} {ui("起")}<br/></>}{ui(detail)}</p>
         <button className="wb-action" onClick={() => action === "继续处理" ? Office.flow(row.code) : Office.company(row.code, section)}>
           {ui(action)}<Mark name="forward"/></button>
       </article>)}
@@ -344,6 +346,7 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
   const dashboard = page === "board";
   const sales = useAccount().id === "sales";
   const [removing, setRemoving] = useState(null);
+  const [retired, showRetired] = useState(false);
   useLayoutEffect(() => { if (!sales) setRemoving(null); }, [sales]);
   const payroll = page === "payroll";
   const { month } = board;
@@ -394,12 +397,14 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
         {!payroll && <button className="wb-button wb-primary" onClick={onCreate}><Mark name="plus"/>{ui("创建公司")}</button>}
       </div>}
     </div>
+    {retired && <InactiveList board={board} close={()=>showRetired(false)}/>}
     {sales && removing && <DeleteCompany row={removing} onClose={() => setRemoving(null)} onDeleted={() => {
       const remaining = selected.filter(code => code !== removing.code);
       update({ selected:remaining, offset:shown.length === 1 ? Math.max(0, start - pageSize) : start });
       setRemoving(null);
     }}/>}
     {dashboard && <div className="wb-dashboard">
+      <RuleInbox rows={rows}/>
       <Metrics rows={rows} month={month} pick={pick}/>
       <BatchQueue board={board} compact/>
       <div className="wb-stats">
@@ -417,6 +422,7 @@ function Directory({ page, board, view, update, onStart, onCreate, onBatch }) {
         {ui(filters.find(([id]) => id === filter)?.[1])}<Mark name="close"/>
       </button>}
       <div className="wb-controls">
+        {(page==="clients" || dashboard && board.inactive.length>0) && <button className="wb-button" onClick={()=>showRetired(true)}>{ui("已停用")} · {board.inactive.length}</button>}
         <label className="wb-query"><Mark name="search"/><input type="search" placeholder={ui("搜索公司名称")} aria-label={ui("搜索公司名称")}
           value={query} onChange={e => change({query:e.target.value})}/></label>
         <Select options={options} value={filter} label="筛选" icon="filter" onChange={filter => change({filter})}/>
@@ -473,22 +479,46 @@ function Modal({ title, onClose, children }) {
   </dialog>;
 }
 
+function InactiveList({board,close}) {
+  const ui = useText();
+  const [query, search] = useState("");
+  const rows = board.inactive.filter(row=>normalize(row.name+row.code).includes(normalize(query)));
+  function inspect(row) {
+    const latest = row.history[0];
+    if (latest) board.setMonth(latest.month);
+    close();
+    Office.company(row.code,latest ? "payroll" : "rules");
+  }
+  return <Modal title="已停用" onClose={close}>
+    <input type="search" aria-label={ui("搜索公司名称")} placeholder={ui("搜索公司名称")} value={query} onChange={e=>search(e.target.value)}/>
+    <ul>{rows.map(row=><li key={row.code}><span>{ui(row.name)}</span>
+      <button className="wb-action" onClick={()=>inspect(row)}>{ui("查阅记录")}<Mark name="forward"/></button>
+    </li>)}</ul>
+    {!rows.length && <p className="co-note">{ui("没有符合条件的客户")}</p>}
+  </Modal>;
+}
+
 function DeleteCompany({ row, onClose, onDeleted }) {
   const ui = useText();
   const [error, setError] = useState("");
-  function remove() {
+  const [confirmation, setConfirmation] = useState("");
+  const disable = row.hasRecords;
+  async function remove() {
+    if (!disable && confirmation !== row.name) return;
     try {
-      deleteCompany(row.code);
+      if (disable) await disableCompany(row.code);
+      else await deleteCompany(row.code);
       onDeleted();
     } catch (err) { setError(err.message); }
   }
-  return <Modal title={ui("删除客户公司")} onClose={onClose}>
-    <p className="wb-delete-name">{ui("确认删除「")}{ui(row.name)}」？</p>
-    <p className="wb-delete-impact">{ui("公司资料、规则草稿与历史版本、交接记录及交付设置将一并删除，无法恢复。")}</p>
+  return <Modal title={disable ? "停用客户" : "删除客户公司"} onClose={onClose}>
+    <p className="wb-delete-name">{ui(disable ? "确认停用「" : "确认删除「")}{ui(row.name)}」？</p>
+    <p className="wb-delete-impact">{ui(disable ? "停用后移出工作台，历史记录仍可查阅。" : "公司资料、规则草稿与历史版本、交接记录及交付设置将一并删除，无法恢复。")}</p>
+    {!disable && <input value={confirmation} onChange={e=>setConfirmation(e.target.value)} aria-label={ui("输入公司名称确认")} placeholder={ui("输入公司名称确认")}/>}
     {error && <p role="alert">{ui(error)}</p>}
     <footer>
       <button className="wb-button" onClick={onClose}>{ui("取消")}</button>
-      <button className="wb-button wb-delete" onClick={remove}>{ui("确认删除")}</button>
+      <button className={disable ? "wb-button wb-primary" : "wb-button wb-delete"} disabled={!disable && confirmation !== row.name} onClick={remove}>{ui(disable ? "确认停用" : "确认删除")}</button>
     </footer>
   </Modal>;
 }
@@ -523,7 +553,7 @@ function Batch({ month, rows, selected, onClose, submit }) {
 export default function Workbench({ page, code }) {
   const board = useBoard();
   const { rows, month } = board;
-  const current = rows.find(r => r.code === code);
+  const current = rows.find(r => r.code === code) || board.inactive.find(r=>r.code===code);
   const [view, setView] = useState(() => readView(page, month));
   const [batch, setBatch] = useState(page === "payroll" && view.reviewScope ? view.selected : null);
   useLayoutEffect(() => {
@@ -534,11 +564,11 @@ export default function Workbench({ page, code }) {
     saveView({ ...next, month }, page);
     setView(next);
   }
-  function onStart(codes) {
+  async function onStart(codes) {
     if (!Array.isArray(codes)) codes = [codes || code];
     const selected = rows.filter(row => codes.includes(row.code));
     if (selected.length === 1 && selected[0].canStart) {
-      const [started] = board.start(codes);
+      const [started] = await board.start(codes);
       if (started) {
         update({ selected: [] });
         Office.flow(started);
@@ -560,8 +590,8 @@ export default function Workbench({ page, code }) {
         : <Directory page={page} board={board} view={view} update={update} onStart={onStart} onBatch={setBatch} onCreate={create}/>}
     </div>
     {batch && <Batch month={month} rows={rows} selected={batch} onClose={() => setBatch(null)}
-      submit={codes => {
-        const started = board.start(codes);
+      submit={async codes => {
+        const started = await board.start(codes);
         update({ selected: [] });
         setBatch(null);
         if (started.length === 1) Office.flow(started[0]);

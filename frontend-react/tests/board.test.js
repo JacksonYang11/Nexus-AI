@@ -4,7 +4,7 @@ import { setAccount } from '../src/accounts.js'
 import { validateRulePlan } from '../src/ruleEngine.js'
 import { parseRoute, routeURL } from '../src/routes.js'
 import {
-  registerRuleSource, checkRule, runRuleValidation, publishRules, addProfile, boardRows, DEMO_MONTH, dispatchBatch, readProfiles, ruleVersions, saveDelivery, reviewRules, storeSetup, storeDraft, removeProfile,
+  registerRuleSource, checkRule, runRuleValidation, publishRules, addProfile, boardRows, DEMO_MONTH, dispatchBatch, readProfiles, ruleVersions, saveDelivery, reviewRules, storeSetup, storeDraft, removeProfile, disableProfile, isInactive,
 } from '../src/boardState.js'
 
 // The test file runs in an isolated Node process. Mount only the browser
@@ -197,6 +197,11 @@ test('deleted customer links, stale drafts and notifications cannot bind to a re
   assert.throws(()=>removeProfile(code),/业务员/)
   setAccount('sales')
   for (const fixed of ['A','M04']) assert.throws(()=>removeProfile(fixed),/业务员/)
+  assert.throws(()=>removeProfile(code),/审核中/)
+  assert.throws(()=>disableProfile(code),/审核中/)
+  setAccount('manager')
+  reviewRules(code,stale,'请修改')
+  setAccount('sales')
   removeProfile(code)
   assert.throws(()=>removeProfile(code),/删除/)
   assert.throws(()=>approve(code,stale),/档案/)
@@ -261,14 +266,12 @@ test('ungrouped payroll requires the same source checks, exceptions and final ap
       } else {
         assert.equal(line(code).batchGate.stage,'submit')
         handle(code, '客户核实 8 月全员按病假天数计算')
-        for (const stage of ['approve','validate','publish']) {
-          assert.equal(line(code).batchGate.stage,stage)
-          assert.equal(ProjectFlow.confirmInput(code), false)
-          assert.throws(() => handle(code))
-          setAccount('manager')
-          handle(code)
-          setAccount('sales')
-        }
+        assert.equal(line(code).batchGate.stage,'approve')
+        assert.equal(ProjectFlow.confirmInput(code), false)
+        assert.throws(() => handle(code))
+        setAccount('manager')
+        handle(code)
+        setAccount('sales')
         assert.equal(project.batchRuleVersion,2)
         assert.equal(line(code).versions[1].validation.checks[0].actual,60)
       }
@@ -306,17 +309,18 @@ test('ungrouped payroll requires the same source checks, exceptions and final ap
     const row = rows().find(r => r.code === code)
     assert.equal(row.gate, 'review')
     assert.equal(row.state, 'waiting')
+    const manager = setAccount('manager')
     assert.equal(ProjectFlow.archive(code), false)
     ProjectFlow.answer(code, '确认归档')
     assert.ok(!row.project.archived)
-    assert.match(row.project.messages.at(-1).text, /审核经理/)
-    const manager = setAccount('manager')
-    assert.equal(ProjectFlow.history(code).at(-1).to, manager.name)
+    assert.match(row.project.messages.at(-1).text, /业务员/)
+    setAccount('sales')
+    assert.equal(ProjectFlow.history(code).at(-1).to, sales.name)
     assert.ok(row.project.reviewSubmittedAt > 0)
     assert.equal(ProjectFlow.archive(code), true)
     setAccount('sales')
     const history = ProjectFlow.history(code)
-    assert.equal(history.at(-1).from, manager.name)
+    assert.equal(history.at(-1).from, sales.name)
     const managerActions = ['批准规则','校验规则','发布 V2']
     assert.ok(history.filter(e => e.type === '决策').every(e =>
       e.from === (code === 'C' && managerActions.includes(e.decision) ? manager.name : sales.name)))
@@ -341,4 +345,21 @@ test('built-in August rules use actual clause text and reject unsupported formul
         assert.equal(validateRulePlan(code,{...sample,summary:summary.replace('20%','20%'+suffix)},first).ok,false)
     }
   }
+})
+
+test('在办批次拦截停用，有历史记录禁止删除，停用后保留历史并拦截旧入口写入',()=>{
+  setAccount("sales")
+  const code=addProfile("存档客户",projects)
+  const key="nexus:first:v1:"+code+":2026-07"
+  storage.set(key,JSON.stringify({stage:"review"}))
+  assert.throws(()=>disableProfile(code),/在办/)
+  assert.throws(()=>removeProfile(code),/在办/)
+  storage.set(key,JSON.stringify({stage:"archived",total:998}))
+  assert.throws(()=>removeProfile(code),/只能停用/)
+  disableProfile(code)
+  assert.ok(isInactive(code))
+  assert.equal(JSON.parse(storage.get(key)).total,998)
+  assert.throws(()=>storeSetup(code,{}),/已停用/)
+  assert.throws(()=>saveDelivery(code,DEMO_MONTH,{}),/已停用/)
+  assert.throws(()=>removeProfile(code),/已停用/)
 })

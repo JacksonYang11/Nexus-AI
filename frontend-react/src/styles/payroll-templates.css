@@ -1,0 +1,28 @@
+.pr-layout {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.pr-report {align-content:start}
+.pr-report strong {font-size:clamp(24px,2.2vw,34px);letter-spacing:.02em;color:var(--nx-lime);font-weight:400}
+.pr-report .pr-actions {border-top:1px solid var(--nx-line);padding-top:15px}
+.pr-report :is(.pr-window,select) {color:var(--nx-text);border:1px solid var(--nx-line);font:inherit}
+.pr-report select {min-width:0;max-width:100%;padding:10px;background:var(--nx-control);border-radius:12px}
+.pr-report select[aria-invalid=true] {color:var(--nx-red);border-color:var(--nx-text)}
+.pr-window {background:var(--nx-panel);width:min(1100px,95vw);max-height:88dvh;padding:clamp(16px,2.5vw,32px);border-radius:24px;box-shadow:var(--nx-edge);margin:auto}
+.pr-window[open] {display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:18px;grid-template-columns:minmax(0,1fr)}
+.pr-window::backdrop {background:color-mix(in srgb,var(--nx-bg) 75%,transparent);backdrop-filter:blur(8px)}
+.pr-grid {overflow:auto;overscroll-behavior:contain;max-height:58dvh}
+.pr-grid table {text-align:right;border-spacing:0;white-space:nowrap;min-width:100%;font-size:13px}
+.pr-grid :is(th,td) {padding:11px 13px;border-bottom:1px solid var(--nx-line)}
+.pr-grid th {position:sticky;top:0;background:var(--nx-control);font-weight:500}
+.pr-grid th small {display:block;color:var(--nx-muted);margin-bottom:4px}
+.pr-grid td:nth-child(2) {position:sticky;left:0;background:var(--nx-panel)}
+.pr-grid th:nth-child(2) {left:0;z-index:1}
+.pr-grid tfoot td {position:sticky;bottom:0;background:var(--nx-panel);color:var(--nx-lime)}
+.pr-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:4px 32px;padding:4px}
+.pr-fields label {display:grid;grid-template-columns:1fr minmax(0,60%);align-items:center;gap:12px;padding:7px 0;border-block-start:1px solid var(--nx-line)}
+.salary-step .pay-schedule [data-pay-step] {background:transparent;border:0;padding:0;font:inherit;text-decoration:underline;text-decoration-color:var(--nx-line);text-underline-offset:4px}
+.salary-step .pay-schedule [data-pay-step]:hover {color:var(--nx-lime);text-decoration-color:currentColor}
+@media (prefers-reduced-motion:no-preference) {
+  .pr-window[open] {animation:pr-open .25s ease-out}
+  .pr-fields label {animation:pr-recognized .35s ease-out backwards;animation-delay:calc(var(--pr-index) * 35ms)}
+}
+@keyframes pr-open {from{opacity:0;transform:translateY(10px) scale(.98)}}
+@keyframes pr-recognized {from{opacity:0;transform:translateY(4px);color:var(--nx-lime)}}

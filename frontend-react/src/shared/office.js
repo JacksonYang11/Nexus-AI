@@ -1,3 +1,5 @@
+import { sharedStore } from "../dataStore.js";
+import { dataset } from "../localData.js";
 import { flushSync } from 'react-dom'
 import { byId, main, reduced } from './ui.js'
 import { readProfiles, rememberMonth, month, DEMO_MONTH } from '../boardState.js'
@@ -66,14 +68,14 @@ export const Office = (() => {
   const scrolls = new Map();
   const projects = {};
   let cached;
-  try { cached = JSON.parse(localStorage.getItem(storage)); } catch {}
-  for (const [code, count] of [["A",11], ["B",259], ["C",22]]) {
+  try { cached = JSON.parse(sharedStore.getItem(storage)); } catch {}
+  for (const {code, name, count} of dataset.clients) {
     projects[code] = {
       role: 0, summary: "资料已备好", status: "待安排",
       started: false, done: false, waiting: false, active: false,
       decisions: {}, events: [], messages: [],
       ...cached?.projects?.[code],
-      code, name: code + " 公司", count, period:DEMO_MONTH,
+      code, name, count, period:DEMO_MONTH,
     };
   }
   const valid = code => Object.hasOwn(projects, code);
@@ -81,15 +83,15 @@ export const Office = (() => {
   // Preserve the existing August store. The September scenario borrows the
   // source sheets but owns a separate task, chat, approvals and history.
   const august = projects.A;
-  const nextPeriod = "2026-09";
+  const nextPeriod = dataset.monthsA[1];
   const nextKey = storage.replace(DEMO_MONTH,nextPeriod);
   let september;
-  try { september = JSON.parse(localStorage.getItem(nextKey)); } catch {}
+  try { september = JSON.parse(sharedStore.getItem(nextKey)); } catch {}
   september = {
     role:0, summary:"沿用 8 月班次和其他工资项试算", status:"待安排",
     started:false, done:false, waiting:false, active:false,
     decisions:{}, events:[], messages:[], ...september,
-    code:"A", name:"A 公司", count:11, period:nextPeriod,
+    code:"A", name:august.name, count:august.count, period:nextPeriod,
   };
   function syncPeriod() {
     const next = month === nextPeriod ? september : august;
@@ -103,8 +105,8 @@ export const Office = (() => {
   window.addEventListener("office:board", syncPeriod);
   function persist() {
     try {
-      localStorage.setItem(storage, JSON.stringify({projects:{...projects,A:august}, active}));
-      if (projects.A === september) localStorage.setItem(nextKey,JSON.stringify(september));
+      sharedStore.setItem(storage, JSON.stringify({projects:{...projects,A:august}, active}));
+      if (projects.A === september) sharedStore.setItem(nextKey,JSON.stringify(september));
     } catch {}
   }
   function save(code, patch) {

@@ -16,7 +16,7 @@ function Path({stage}) {
   const positions = {idle:0,check:0,audit:1,trial:2,review:3,archived:3};
   const index = positions[stage];
   return <div className="fp-path" key={stage} aria-label={ui("算薪交接")}>
-    {[[0,"资料整理"],[3,"算前核对"],[2,"逐人试算"],[null,stage === "archived" ? "已归档" : "送审归档"]].map(([role,title],i) => {
+    {[[0,"资料整理"],[3,"算前核对"],[2,"逐人试算"],[null,stage === "archived" ? "已归档" : "复核归档"]].map(([role,title],i) => {
       const [id,name] = role === null ? [0,"阿岚"] : roles[role];
       return <Fragment key={i}>
         {i > 0 && <div className="sd-path" data-linked={i <= index} data-moving={i === index} aria-hidden="true">
@@ -202,18 +202,18 @@ export default function FirstPayroll({row}) {
         <Results data={data}/>
         {stage === "trial" && editable && <div className="co-actions">
           <button className="co-btn" onClick={() => save("correct")}>{ui("返回小文更正")}</button>
-          <button className="co-btn primary" onClick={() => save("submit")}>{ui("确认并提交审核")}</button>
+          <button className="co-btn primary" onClick={() => save("submit")}>{ui("交给小审复核")}</button>
         </div>}
         {stage === "review" && editable && <div className="co-line">
           <input aria-label={ui("退回原因")} placeholder={ui("退回时请填写原因")} maxLength={240} value={reason} onChange={e => setReason(e.target.value)}/>
           <button className="co-btn" onClick={() => save("return",{reason})}>{ui("退回更正")}</button>
-          <button className="co-btn primary" onClick={() => save("archive")}>{ui("审核通过并归档")}</button>
+          <button className="co-btn primary" onClick={() => save("archive")}>{ui("确认结果并归档")}</button>
         </div>}
         {stage === "archived" && <div className="co-success"><span>{time(data.archivedAt)} {ui("已归档")}</span>
           <button className="co-btn primary" onClick={() => run("正在生成工资表",() => workbook(row,plan,data))}><Icon name="download"/>{ui("导出工资表")}</button>
         </div>}
       </>}
-      {!editable && stage !== "archived" && <p>{ui(stage === "review" ? "已提交，等待审核经理核对。" : "等待业务员确认当月资料并提交核算结果。")}</p>}
+      {!editable && stage !== "archived" && <p>{ui(stage === "review" ? "小审已复核，等待业务员确认归档。" : "等待业务员确认当月资料并提交核算结果。")}</p>}
     </>}
   </section>;
 }

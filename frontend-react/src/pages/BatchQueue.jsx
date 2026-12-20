@@ -32,7 +32,7 @@ function Result({row}) {
 function message(row, gate) {
   const p = row.project;
   if (gate) return [gate.title, gate.message];
-  if (p.done) return [p.archived ? "已归档" : "待经理确认"];
+  if (p.done) return [p.archived ? "已归档" : p.takenBy ? "待交还业务员" : "待确认归档"];
   if (p.awaitingInput) return ["待确认识别结果", p.summary];
   if (p.waiting) return [ProjectFlow.question(row.code).heading, ProjectFlow.question(row.code).message];
   return [row.status, ProjectFlow.stepNote(row.code) || p.summary];
@@ -104,7 +104,7 @@ export default function BatchQueue({board, compact}) {
   const switchNeeded = group.some(row => {
     const p = row.project;
     if (p.archived) return false;
-    const owner = row.batchGate?.owner || (p.done ? "manager" : p.awaitingInput || p.waiting ? p.takenBy || "sales" : "");
+    const owner = row.batchGate?.owner || (p.done || p.awaitingInput || p.waiting ? p.takenBy || "sales" : "");
     return owner && owner !== account.id;
   });
   return <section ref={root} className="bq-panel glass" aria-label={ui("批量算薪进度")}>

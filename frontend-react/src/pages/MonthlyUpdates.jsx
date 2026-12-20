@@ -13,7 +13,7 @@ const delta = n => (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n));
 const fieldText = edit => edit.field === "meal" ? "跨期餐费 G13" : "夜班";
 const diffText = edit => edit.from + " → " + edit.to + (edit.field === "meal" ? " 元" : " 班");
 
-function describeRules(record) {
+export function describeRules(record) {
   const items = record.items?.filter(i => i.kind !== "unchanged") || [];
   const item = items.find(i => /夜餐补助/.test(i.text));
   if (item?.before) {
@@ -32,7 +32,7 @@ function entriesFor(row, manager) {
   };
   for (const e of row.first?.events || []) add(e.at,e.from,e.action,e.result,"payroll");
   for (const c of row.payroll?.changes || []) {
-    const desc = c.edits.length === 1 ? c.id + " " + fieldText(c) + " " + diffText(c) : "更正 " + c.edits.length + " 处资料";
+    const desc = c.field === "rule" ? "规则 V" + c.previousVersion + " → V" + c.version : c.edits.length === 1 ? c.id + " " + fieldText(c) + " " + diffText(c) : "更正 " + c.edits.length + " 处资料";
     add(c.at,c.by + " · " + c.source,desc,"第 " + c.batch + " 批 · " + (c.delta ? delta(c.delta) : "应发不变"),"payroll",{batch:c.batch});
   }
   for (const record of [...row.versions, row.ruleDraft]) {
@@ -45,8 +45,12 @@ function entriesFor(row, manager) {
     const rule = (at,by,action) => add(at,by,prefix + action,detail,"rules",focus);
     if (!manager && record.draftedAt) rule(record.draftedAt,record.author+" · "+record.source,"已存草稿");
     if (record.stage === "edit" && record.at !== record.draftedAt) rule(record.at,record.author || record.source,record.checking ? "整版核对" : "已存草稿");
-    if (record.stage === "returned") rule(record.at,record.reviewer,"已退回");
-    rule(record.submittedAt,record.submittedBy,"提交审核");
+    for (const round of record.returns || []) {
+      add(round.submittedAt,round.submittedBy,prefix+"提交审核",describeRules(round),"rules",focus);
+      add(round.at,round.reviewer,prefix+"已退回",round.reason,"rules",focus);
+    }
+    if (record.stage==="returned" && !record.returns?.length) rule(record.at,record.reviewer,"已退回");
+    rule(record.submittedAt,record.submittedBy,record.returns?.length?"重新提交审核":"提交审核");
     rule(record.approvedAt,record.approvedBy,"已批准");
     if (record.validation) rule(record.validation.at,record.validation.by,record.validation.ok ? "计算校验通过" : "校验未通过");
     if (published) rule(record.at,record.operator,"规则已发布");
@@ -135,7 +139,7 @@ function Revision({change:c, selected}) {
   return <details className="mu-revision" open={selected}>
     <summary>
       <span>{ui("第")} {c.batch-1} → {c.batch} {ui("批")}</span>
-      <span>{ui(c.edits.length===1 ? c.id+" · "+fieldText(c)+"　"+diffText(c) : c.edits.length+" 项更正")}</span>
+      <span>{ui(c.field==="rule" ? "夜餐补助 "+c.from+" → "+c.to+" 元" : c.edits.length===1 ? c.id+" · "+fieldText(c)+"　"+diffText(c) : c.edits.length+" 项更正")}</span>
       <b>{ui(c.delta ? "应发 " + delta(c.delta) : "应发不变")}</b>
     </summary>
     <p>{time(c.at)} · {c.by} · {ui(c.source)}　{ui(c.reason)}</p>
@@ -150,7 +154,7 @@ export function AMaterials({row, rules}) {
   const [correct, setCorrect] = useState(false);
   const [show, setShow] = useState(false);
   const latest = row.versions.at(-1);
-  const editable = account.id === "sales" && !p.takenBy && !a.blocker && !a.archived && !p.archived && !p.active;
+  const editable = account.id === "sales" && !p.takenBy && !p.awaitingSource && !a.blocker && !a.archived && !p.archived && !p.active;
   const selected = Office.getSnapshot().focus?.batch;
   const initial = a.changes.at(-1);
   const previous = selected && selected !== a.batch;

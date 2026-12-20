@@ -1,4 +1,6 @@
+import { sharedStore } from "./dataStore.js";
 import { calculateRule, nightRate, selectRuleVersion } from "./ruleEngine.js";
+import { isInactive } from "./boardState.js";
 import { getAccount } from "./accounts.js";
 
 const key = ({code,month = ""}) => "nexus:first:v1:" + code + ":" + month;
@@ -14,7 +16,7 @@ const stages = {
   check:["资料识别待确认","waiting","小文","sales"],
   audit:["算前核对","running","小审","sales"],
   trial:["试算待复核","waiting","小财","sales"],
-  review:["核算结果待审核","waiting","审核经理","manager"],
+  review:["待确认归档","waiting","业务员","sales"],
   archived:["已归档","done","小审",null],
 };
 
@@ -140,7 +142,7 @@ export function firstTrial(rows,plan) {
 }
 
 export function readFirst(row) {
-  try { return JSON.parse(localStorage.getItem(key(row))); } catch { return null; }
+  try { return JSON.parse(sharedStore.getItem(key(row))); } catch { return null; }
 }
 
 export function firstStatus(row) {
@@ -160,7 +162,7 @@ export function firstStatus(row) {
   } else if (stage === "trial" && data.reason) {
     status = "审核退回";
     issue = data.reason;
-  } else if (stage === "review") issue = rows.length + " 人的试算结果待审核";
+  } else if (stage === "review") issue = rows.length + " 人的试算结果待确认归档";
   return {stage,state,status,owner,assignee,issue,month:row.month,at,events,count:rows?.length ?? active.count,
     people:rows?.map(({id,job}) => ({id,job})) || [],total:stale ? undefined : data?.total,archivedAt:data?.archivedAt,
     reviewSubmittedAt:data?.reviewSubmittedAt,stale:!!stale};
@@ -171,8 +173,8 @@ export function firstNotices(row) {
   const prefix = key({code:row.code});
   const list = [];
   try {
-    for (let i=0;i<localStorage.length;i++) {
-      const name = localStorage.key(i);
+    for (let i=0;i<sharedStore.length;i++) {
+      const name = sharedStore.key(i);
       if (!name?.startsWith(prefix)) continue;
       const status = firstStatus({...row,month:name.slice(prefix.length)});
       if (status?.assignee || status?.archivedAt) list.push(status);
@@ -182,6 +184,7 @@ export function firstNotices(row) {
 }
 
 export function stepFirst(row, expected, action, input = {}) {
+  if (isInactive(row.code)) throw new Error("客户已停用，仅可查阅历史记录。");
   const actor = getAccount();
   const previous = readFirst(row);
   const status = firstStatus(row);
@@ -249,7 +252,11 @@ export function stepFirst(row, expected, action, input = {}) {
     data.reviewSubmittedAt = at;
     data.reason = "";
     log("小财","阿岚","提交逐人明细","应发合计 ¥" + data.total);
-    log(actor.name,"审核经理","申请核算审核",row.month + " · " + data.rows.length + " 人");
+    const sum = firstTrial(data.rows,data.plan).reduce((total,item)=>total + Math.round(item.amount * 100),0);
+    if (sum !== Math.round(data.total * 100)) throw new Error("应发汇总不平，请重新核算。");
+    log("阿岚","小审","复核工资明细",row.month + " · " + data.rows.length + " 人");
+    log("小审","阿岚","复核完成","应发合计 ¥" + data.total);
+    log("阿岚",actor.name,"待确认归档",row.month + " · " + data.rows.length + " 人");
   }
   if (action === "return") {
     if (!reason) throw new Error("请填写退回原因。");
@@ -262,9 +269,10 @@ export function stepFirst(row, expected, action, input = {}) {
   if (action === "archive") {
     data.archivedAt = at;
     data.stage = "archived";
-    log(actor.name,"小审","审核通过并归档",row.month + " · " + data.rows.length + " 人 · ¥" + data.total);
+    data.archivedBy = actor.name;
+    log(actor.name,"阿岚","确认结果并归档",row.month + " · " + data.rows.length + " 人 · ¥" + data.total);
   }
-  try { localStorage.setItem(key(row),JSON.stringify({...data,at,events})); }
+  try { sharedStore.setItem(key(row),JSON.stringify({...data,at,events})); }
   catch { throw new Error("保存失败，请检查浏览器可用空间。"); }
   globalThis.window?.dispatchEvent?.(new Event("office:board"));
 }

@@ -1,3 +1,4 @@
+import { tabStore } from "../dataStore.js";
 // The document widgets own the contents of these stable React mount points.
 // A single controller owns focus, navigation through evidence and pause leases.
 import { bindFormZoom } from "../shared/form-zoom.js";
@@ -12,9 +13,9 @@ import {
 export function deskCache(code, role, patch) {
   const id = "nexus:workroom:v2:" + code + ":" + role + (ProjectFlow.project(code)?.period === "2026-09" ? ":09" : "");
   try {
-    const prior = JSON.parse(sessionStorage.getItem(id)) || {};
+    const prior = JSON.parse(tabStore.getItem(id)) || {};
     if (!patch) return prior;
-    sessionStorage.setItem(id, JSON.stringify({ ...prior, ...patch }));
+    tabStore.setItem(id, JSON.stringify({ ...prior, ...patch }));
   } catch {}
   return {};
 }

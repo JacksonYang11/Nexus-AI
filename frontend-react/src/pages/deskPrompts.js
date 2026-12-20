@@ -1,16 +1,14 @@
+import { dataset } from "../localData.js";
 import { readA } from "../aPayroll.js";
 
 // Keep suggestions as actual messages. Typed and suggested requests enter the
 // same intent, permission and monthly revision checks.
 export const materialsQuestion = "有哪些工作资料？";
 export const openRules = "规则变更与核对";
-export const nightEdit = {label:"A-002 夜班改为 6 班",icon:"calendar",text:"把 A-002 的夜班改成 6 班，原因：补录 2 班夜班"};
-export const mealEdit = {label:"G13 改为 80 元",icon:"compare",text:"把 G13 跨期餐费改成 80 元，原因：补录跨期餐费"};
-export const nightQuery = {label:"A-002 夜餐怎么算？",text:"A-002 的夜餐补助怎么算的？"};
-export const nightRule = {
-  label:"9 月夜餐改为每班 18 元",icon:"list",
-  text:"小规，请把 A 公司的夜餐补助改为每班 18 元。从 2026 年 9 月 1 日起生效，只适用于原来有夜餐补助的员工。",
-};
+export const nightEdit = dataset.prompts.nightEdit;
+export const mealEdit = dataset.prompts.mealEdit;
+export const nightQuery = dataset.prompts.nightQuery;
+export const nightRule = dataset.prompts.nightRule;
 
 export function canSuggestRule(row, sales) {
   return sales && row?.code === "A" && row.versions.at(-1)?.version === 1 && !row.ruleDraft && !readA("2026-09").locked;

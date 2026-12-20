@@ -1,3 +1,5 @@
+import { sharedStore, tabStore } from "./dataStore.js";
+import { dataset } from "./localData.js";
 import { requireConfirmed, ruleContent, ruleItems, validateRulePlan } from "./ruleEngine.js";
 import { getAccount } from "./accounts.js";
 import { deliveryDeadline, normalizeDelivery } from "./insights.js";
@@ -5,7 +7,7 @@ import { deliveryDeadline, normalizeDelivery } from "./insights.js";
 import { readA } from "./aPayroll.js";
 
 // September is an independent A sample. Other clients remain August-only.
-export const DEMO_MONTH = "2026-08";
+export const DEMO_MONTH = dataset.month;
 export const validMonth = month => typeof month === "string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
 
 const monthKey = "nexus:board:month";
@@ -13,11 +15,11 @@ export let month = DEMO_MONTH;
 export function rememberMonth(value) {
   if (!validMonth(value) || month === value) return false;
   month = value;
-  try { sessionStorage.setItem(monthKey, value); } catch {}
+  try { tabStore.setItem(monthKey, value); } catch {}
   globalThis.window?.dispatchEvent?.(new Event("office:month"));
   return true;
 }
-try { rememberMonth(sessionStorage.getItem(monthKey)); } catch {}
+try { rememberMonth(tabStore.getItem(monthKey)); } catch {}
 
 const key = "nexus:client-profiles:v1";
 const sequenceKey = "nexus:client-sequence:v1";
@@ -25,14 +27,11 @@ const normalized = name => name.normalize("NFKC").toUpperCase().replace(/\s/g, "
 
 // M codes exist only in the directory. Never seed them into the user's X
 // records or Office.projects, even when publishing rules for these clients.
-const directoryProfiles = Array.from({ length: 29 }, (_, index) => {
-  const number = String(index + 4).padStart(2, "0");
-  return { code: "M" + number, name: "客户公司 " + number };
-});
+const directoryProfiles = dataset.directory;
 
 function storedProfiles() {
   try {
-    const parsed = JSON.parse(localStorage.getItem(key));
+    const parsed = JSON.parse(sharedStore.getItem(key));
     if (Array.isArray(parsed)) return parsed.filter(item =>
       /^X\d+$/.test(item?.code) && typeof item.name === "string" && item.name.trim()
     );
@@ -59,8 +58,8 @@ export function addProfile(name, projects) {
   const profiles = storedProfiles();
   const item = newProfile(name, projects, profiles, Number(readObject(sequenceKey)) || 0);
   try {
-    localStorage.setItem(sequenceKey, item.code.slice(1));
-    localStorage.setItem(key, JSON.stringify([...profiles, item]));
+    sharedStore.setItem(sequenceKey, item.code.slice(1));
+    sharedStore.setItem(key, JSON.stringify([...profiles, item]));
   } catch {
     throw new Error("无法保存客户，请检查浏览器是否允许本地存储");
   }
@@ -71,11 +70,50 @@ const setupKey = code => "nexus:setup:v1:" + code;
 const draftKey = code => "nexus:rule-draft:v1:" + code;
 
 function readObject(key) {
-  try { return JSON.parse(localStorage.getItem(key)); }
+  try { return JSON.parse(sharedStore.getItem(key)); }
   catch { return null; }
 }
 
+const inactiveKey = code => "nexus:inactive:v1:" + code;
+export function isInactive(code) {
+  return !!readObject(inactiveKey(code));
+}
+function activeClient(code) {
+  if (isInactive(code)) throw new Error("客户已停用，仅可查阅历史记录。");
+}
+export function clientHistory(code) {
+  const records = [];
+  const prefix = "nexus:first:v1:" + code + ":";
+  for (let i=0; i<sharedStore.length; i++) {
+    const name = sharedStore.key(i);
+    if (name?.startsWith(prefix)) records.push({month:name.slice(prefix.length),archived:readObject(name)?.stage === "archived"});
+  }
+  if (["A","B","C"].includes(code)) {
+    const project = readObject("nexus:office:2026-08:dispatch-v2")?.projects?.[code];
+    const september = code === "A" && readObject("nexus:office:2026-09:dispatch-v2");
+    for (const [month,batch] of [[DEMO_MONTH,project],["2026-09",september]]) {
+      if (batch?.started || batch?.awaitingSource || batch?.archived)
+        records.push({month,archived:!!batch.archived});
+    }
+  }
+  return records.sort((a,b)=>b.month.localeCompare(a.month));
+}
+function canRetire(code) {
+  activeClient(code);
+  if (readObject(draftKey(code))?.stage === "review") throw new Error("规则审核中，请等待审核经理处理");
+  const records = clientHistory(code);
+  if (records.some(item=>!item.archived)) throw new Error("仍有在办事项，请先处理");
+  return records;
+}
+export function disableProfile(code) {
+  const actor = getAccount();
+  if (actor.id !== "sales") throw new Error("请由业务员操作");
+  if (!["A","B","C"].includes(code)) checkProfile(code);
+  canRetire(code);
+  sharedStore.setItem(inactiveKey(code),JSON.stringify({at:Date.now(),by:actor.name}));
+}
 function checkProfile(code) {
+  activeClient(code);
   if (!readProfiles().some(item => item.code === code)) throw new Error("请选择独立客户档案");
 }
 
@@ -103,7 +141,7 @@ export function storeSetup(code, details) {
     { at, from:"小文", to:"阿岚", action:previous ? "更新公司资料" : "整理公司资料", result:info.summary || info.service + " · " + count + " 人" },
     { at, from:"阿岚", to:"小规", action:"转交资料，制定薪资规则" },
   ] };
-  try { localStorage.setItem(setupKey(code), JSON.stringify(setup)); }
+  try { sharedStore.setItem(setupKey(code), JSON.stringify(setup)); }
   catch { throw new Error("未能保存公司资料，请检查浏览器存储空间"); }
   return setup;
 }
@@ -120,7 +158,7 @@ export function registerRuleSource(code, document) {
 export function ruleVersions(code, sample) {
   const initial = sample ? [{ version: 1, at: 0, summary: originals.get(code) || "", source: "初始规则", operator: "小规" }] : [];
   try {
-    const saved = JSON.parse(localStorage.getItem(rulesKey(code)));
+    const saved = JSON.parse(sharedStore.getItem(rulesKey(code)));
     if (Array.isArray(saved)) return [...initial, ...saved];
   } catch {}
   return initial;
@@ -131,9 +169,23 @@ function currentDraft(code, version, revision) {
   return draft && draft.version === version && draft.revision === revision ? draft : null;
 }
 
+// A pending notice names one submission. Another tab can return, replace or
+// publish it while the notification dialog is still visible.
+export function isCurrentRuleNotice(code, focus) {
+  const sample = ["A","B","C"].includes(code);
+  if (!sample && !readProfiles().some(item => item.code === code)) return false;
+  const versions = ruleVersions(code, sample);
+  if (focus.version) return versions.some(v => v.version === focus.version);
+  const revision = sample ? undefined : readObject(setupKey(code))?.revision;
+  const draft = currentDraft(code, versions.length, revision);
+  return !!draft && !isInactive(code) && draft.stage === focus.stage &&
+    draft.submittedAt === focus.submittedAt && draft.version === focus.baseVersion;
+}
+
 // Re-read the current revision and submission before every write. A second
 // tab may have edited the inputs or reviewed the same draft in the meantime.
 function ruleContext(code, expected) {
+  activeClient(code);
   const sample = ["A","B","C"].includes(code);
   if (!sample) checkProfile(code);
   const versions = ruleVersions(code, sample);
@@ -146,7 +198,7 @@ function ruleContext(code, expected) {
 }
 
 function writeDraft(code, draft) {
-  try { localStorage.setItem(draftKey(code), JSON.stringify(draft)); }
+  try { sharedStore.setItem(draftKey(code), JSON.stringify(draft)); }
   catch { throw new Error("未能保存规则草稿，请检查浏览器存储空间"); }
   return draft;
 }
@@ -223,15 +275,33 @@ export function reviewRules(code, expected, reason) {
     reason = reason.trim();
     if (!reason) throw new Error("请填写退回原因");
     const response = {at, reviewer:account.name, reason};
-    const {submittedAt,submittedBy,approvedAt,approvedBy,validation,items,summary,source,evidence} = draft;
+    // Preserve the complete submitted edition, including its scope and evidence.
+    // Exclude the nested return history so repeated reviews grow linearly.
+    const {returns:history = [], ...submission} = draft;
     return writeDraft(code, { ...draft, ...response, stage:"returned", checking:false,
       approvedAt:undefined, approvedBy:undefined, validation:undefined,
-      returns:[...(draft.returns || []), {...response, submittedAt, submittedBy,
-        approvedAt,approvedBy,validation,items,summary,source,evidence}] });
+      returns:[...history, {...submission, ...response}] });
   }
   requireConfirmed(draft, versions.at(-1));
   if (draft.approvedAt) throw new Error("本版已批准，请继续校验与发布");
   return writeDraft(code, {...draft, at, approvedAt:at, approvedBy:account.name});
+}
+
+// A single manager decision validates the current full draft and publishes
+// only after the checks pass. Never persist approval of a failed revision.
+export function releaseRules(code, expected) {
+  const {draft, versions, account, sample} = managerReview(code,expected);
+  requireConfirmed(draft,versions.at(-1));
+  const at = tick(draft);
+  const validation = {...validateRulePlan(code,draft,versions.at(-1)),at,by:account.name};
+  if (!validation.ok) {
+    writeDraft(code,{...draft,at,validation,approvedAt:undefined,approvedBy:undefined});
+    throw new Error("公式校验未通过，请退回小规修改。");
+  }
+  const approved = {...draft, validation, at, approvedAt:at, approvedBy:account.name};
+  if (code === "C" && draft.source === batchSource && !validSickRule(approved))
+    throw new Error("请确认本版适用 8 月全员并已校验病假扣款");
+  return saveVersion(code, approved, sample, versions, account);
 }
 
 export function publishRules(code, expected) {
@@ -243,11 +313,15 @@ export function publishRules(code, expected) {
   const result = validateRulePlan(code, draft, prior);
   if (!draft.validation?.ok || !result.ok || JSON.stringify(result.checks) !== JSON.stringify(draft.validation.checks))
     throw new Error("请先完成当前版本的计算校验，校验不通过请退回修改");
+  return saveVersion(code, draft, sample, versions, account);
+}
+
+function saveVersion(code, draft, sample, versions, account) {
   const {stage, checking, ...record} = draft;
   const version = { ...record, version:versions.length + 1, at:tick(draft), operator:account.name };
-  try { localStorage.setItem(rulesKey(code), JSON.stringify([...versions.slice(sample ? 1 : 0), version])); }
+  try { sharedStore.setItem(rulesKey(code), JSON.stringify([...versions.slice(sample ? 1 : 0), version])); }
   catch { throw new Error("未能保存规则，请检查浏览器存储空间"); }
-  try { localStorage.removeItem(draftKey(code)); } catch {}
+  try { sharedStore.removeItem(draftKey(code)); } catch {}
   return version;
 }
 
@@ -266,41 +340,43 @@ export function removeProfile(code) {
   const profiles = storedProfiles();
   const client = profiles.find(item => item.code === code);
   if (!client) throw new Error("客户已删除，请刷新列表");
+  if (canRetire(code).length) throw new Error("已有核算记录，只能停用。");
   try {
     // Preserve a high-water mark for customers created before sequences
     // were introduced. Old URLs and notifications must never be reused.
     const high = Math.max(Number(readObject(sequenceKey)) || 0, Number(code.slice(1)));
-    localStorage.setItem(sequenceKey, String(high));
-    localStorage.setItem(key, JSON.stringify(profiles.filter(item => item.code !== code)));
-    for (const item of [setupKey(code), draftKey(code), rulesKey(code)]) localStorage.removeItem(item);
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const item = localStorage.key(i);
-      if (item?.startsWith(deliveryKey(code, "")) || item?.startsWith("nexus:first:v1:" + code + ":")) localStorage.removeItem(item);
+    sharedStore.setItem(sequenceKey, String(high));
+    sharedStore.setItem(key, JSON.stringify(profiles.filter(item => item.code !== code)));
+    for (const item of [setupKey(code), draftKey(code), rulesKey(code)]) sharedStore.removeItem(item);
+    for (let i = sharedStore.length - 1; i >= 0; i--) {
+      const item = sharedStore.key(i);
+      if (item?.startsWith(deliveryKey(code, "")) || item?.startsWith("nexus:first:v1:" + code + ":")) sharedStore.removeItem(item);
     }
   } catch { throw new Error("无法删除客户，请检查浏览器存储权限"); }
   try {
-    sessionStorage.removeItem("nexus:setup:draft:" + code);
+    tabStore.removeItem("nexus:setup:draft:" + code);
     for (const suffix of ["", ":clients", ":payroll"]) {
       const id = "nexus:workbench:view" + suffix;
-      const view = JSON.parse(sessionStorage.getItem(id));
+      const view = JSON.parse(tabStore.getItem(id));
       if (view?.selected?.includes(code))
-        sessionStorage.setItem(id, JSON.stringify({...view, selected:view.selected.filter(c => c !== code)}));
+        tabStore.setItem(id, JSON.stringify({...view, selected:view.selected.filter(c => c !== code)}));
     }
   } catch {}
   return client;
 }
 
 export function readDelivery(code, month) {
-  try { return normalizeDelivery(JSON.parse(localStorage.getItem(deliveryKey(code, month)))); }
+  try { return normalizeDelivery(JSON.parse(sharedStore.getItem(deliveryKey(code, month)))); }
   catch { return normalizeDelivery(); }
 }
 
 export function saveDelivery(code, month, data) {
+  activeClient(code);
   if (/^X/.test(code)) checkProfile(code);
   if (!validMonth(month)) throw new Error("工资月份无效");
   const delivery = normalizeDelivery(data);
   try {
-    localStorage.setItem(deliveryKey(code, month), JSON.stringify(delivery));
+    sharedStore.setItem(deliveryKey(code, month), JSON.stringify(delivery));
   } catch {
     throw new Error("未能保存交付设置，请检查浏览器存储空间");
   }
@@ -314,13 +390,15 @@ const inPeriod = (p, period) => p && (p.period || DEMO_MONTH) === period &&
   (period === DEMO_MONTH || (p.code === "A" && period === "2026-09"));
 
 function batchState(project) {
+  if (project.awaitingSource) return {state:"waiting", status:"待选择资料", owner:"小文", action:"继续选择", issue:"待选择资料"};
   const { role, status, waiting, done, started, dispatching, intakePaused, workPaused, held } = project;
   if (project.prechecking) return {state:"running", status:"算前核实中", owner:"小审", action:"查看进度"};
   if (project.awaitingInput) return {
     state: "waiting", gate: "input", status: "待确认识别结果", owner: "小审", issue: "确认识别结果",
   };
   if (done && !project.archived) return {
-    state: "waiting", gate: "review", status: "待确认归档", owner: "小审", issue: "确认核算结果并归档",
+    state: "waiting", gate: "review", status: project.takenBy ? "待交还业务员" : "待确认归档",
+    owner: project.takenBy ? "审核经理" : "业务员", issue: project.takenBy ? "交还业务员" : "确认核算结果并归档",
   };
   if (done) return { state: "done", status: "已归档", owner: "阿岚", action: "查看报告" };
   if (!started) return { state: "idle", status: "未开始", canStart: true };
@@ -390,7 +468,7 @@ export function dispatchBatch(month, codes, office) {
   if (!Array.isArray(codes)) return [];
   return [...new Set(codes)].filter(code => {
     const p = office.projects[code];
-    if (!Object.hasOwn(office.projects, code) || !inPeriod(p, month) || p.started) return false;
+    if (isInactive(code) || !Object.hasOwn(office.projects, code) || !inPeriod(p, month) || p.started) return false;
     return office.dispatch(code, "帮我算一下 " + p.name + " 2026 年 " + Number(month.slice(5)) + " 月的工资");
   });
 }
@@ -434,7 +512,7 @@ export function batchGate({project:p, versions, ruleDraft:draft}) {
   if (draft?.stage === "review" && draft.source === batchSource) {
     const phase = !draft.approvedAt ? "approve" : draft.validation?.ok ? "publish" : "validate";
     const [title, action, message] = {
-      approve:["病假规则待审核", "批准规则", "小规已按客户回函修订第 2 条，请审核整版规则。"],
+      approve:["病假规则待审核", "批准并发布", "小规已按客户回函修订第 2 条，请审核整版规则。"],
       validate:["病假规则待校验", "校验公式", "经理已批准修订，请核对两天病假的扣款金额。"],
       publish:["病假规则待发布", "发布规则", "病假扣款试算通过，发布后才能继续 8 月核算。"],
     }[phase];

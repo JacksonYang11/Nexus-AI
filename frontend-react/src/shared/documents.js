@@ -1,3 +1,5 @@
+import { tabStore } from "../dataStore.js";
+import { dataset } from "../localData.js";
 import { activeA } from "../aPayroll.js";
 import { icon } from "./ui.js";
 import { Office } from "./office.js";
@@ -39,14 +41,7 @@ export const Docs =  (() => {
   add("A", 0, "rooms", "月度指标", "散客用房 797 间", aSource("月度指标"),
     "规则第 8 条，21 间及以上发放 100% 绩效。本次暂按全员适用试算。",
     ["行", "A 指标", "B 数值", "C 单位", "D 所属期", "E 范围"], [[2, "散客房间数", A.rooms, "间", "2026-08", "公司"]]);
-  rules("A", "薪资标准与折算", "A单位优化数据 / 公司基础资料 / A单位算薪规则及薪资标准.docx · A单位_配置导入答案.json", [
-    ["第 11 条", "基本工资", "门卫巡守 3,000 元，其余岗位 2,500 元。"],
-    ["第 8、10、13 条", "考核工资", "绩效 650 元，工作质量 600 元，安全 500 元。按本月指标全额计绩效。"],
-    ["第 7 条", "夜餐补助", "夜班数 × 15 元。"],
-    ["第 3 条", "年休考核", "工作质量和安全工资分别除以 21.75，再乘折算天数，扣减后平分给同岗其他人员，综合岗不分摊。"],
-    ["试算依据", "分位处理", "分项到分，按编号顺序分配，余分归同岗末人。班制和任职状态待核。"],
-    ["第 14、16 条", "用餐", "个人餐费看 G 列，季度餐补按月另列。跨期 104 元尚待确认。"]
-  ]);
+  rules("A", "薪资标准与折算", "A单位优化数据 / 公司基础资料 / A单位算薪规则及薪资标准.docx", dataset.rules.A);
   add("A", 2, "salary", "应发工资试算", "预计应发 ¥50,105", "考勤表、员工档案及扣款明细",
     "基本工资＋三项考核＋夜餐－质量扣款－休假考核＋同岗核增。《A单位导入阻断问题答案表》逐人对账 G6:H16 已核对。参考费用表标为 9 月，8 月班次据此推算，所属月份仍待核实。",
     ["考勤行", alias, "岗位", "预计应发", "基本工资", "绩效", "工作质量", "安全", "夜餐", "质量扣款", "休假扣减", "年休核增", "主数据行", "对账行", "G 原表应发"],
@@ -66,13 +61,7 @@ export const Docs =  (() => {
     "按工号匹配，员工编号已脱敏。BD 与假别为天数。底薪已折算，半年绩效仅展示，CG 延付合计 45,500 元。",
     bCols, B.slice(0,252).map(r => r.slice(0,17)), {amount:[3,4,5,6,7,8,9,10,11,16],filters:{
       "有延付": r=>r[16]>0, "不在岗":r=>r[12]>0, "有缺勤":r=>r[13]+r[14]+r[15]>0, "业务主任":r=>r[2]==="业务主任"}});
-  rules("B","工资项目与保障标准","B单位算薪规则.docx · B单位可执行算薪配置.json",[
-    ["原表", "底薪与绩效", "BH 底薪已折算。按 BP 岗位津贴、BQ 年资、BT 当月绩效及 BV 至 BY 累加，BU 半年绩效另列。"],
-    ["试算依据", "缺勤", "按 21.75 折算，病假扣 20%，事假、旷工扣 100%。不按 BD 再次扣减。"],
-    ["试算依据", "延付与保障", "以 CG 延付为输入，需补差时先取消延付。按 AV 参考保障，主任 5,000 元，中途入离职不补差。"],
-    ["规则末段", "驻场月薪", "按城市工资标准核算，暂按满月出勤、本月延付 0 元试算。"],
-    ["参考费用表", "既定扣款", "AQ 沿用参考费用表金额，未重新核算个税与实发。"]
-  ]);
+  rules("B","工资项目与保障标准","B单位算薪规则.docx · B单位可执行算薪配置.json",dataset.rules.B);
   add("B", 2, "salary", "全员薪资对照", "259 人 · 参考应发 ¥2,785,709.77", bSource + " × " + bRef,
     "前 252 人来自原表，后 7 人来自驻场月工资基础，均按工号对应费用表 X。驻场底薪列显示固定月薪，延付暂按 0 元试算。X 为参考应发。",
     ["来源行", alias, "岗位", "X 参考应发", "CG 延付", "Y 参考延付", "费用表行", "AQ 既定扣款", "AV 保障", "AW 补差", "AX 待补扣", "O 缺勤应扣", "缴费基础行", ...bCols.slice(3,16)],
@@ -97,13 +86,7 @@ export const Docs =  (() => {
   add("C",0,"missing","独立补漏表","1 人 · 仅供试算","C单位_202608_模拟缺漏考勤.csv",
     "C-012 没有可确认的原图，3 项暂按 0 天试算。该行和图 6 待归属行没有对应关系。",
     ["行",alias,"法定加班","病假","事假","依据"],[[...C.missing,"单独补录"]],{flag:()=>true});
-  rules("C","考勤工资规则","C单位算薪规则.docx · C单位可执行算薪配置.json",[
-    ["第 1 条","本单位范围","马赛克人员不纳入，图 6 序号 6 独立保留。"],
-    ["第 2 条","法定加班与事假","基本工资除以 21.75，法定加班按 3 倍增加，事假按 1 倍扣减。"],
-    ["试算依据","病假扣款","原文写成事假天数。本轮暂按病假天数 × 日工资 × 20% 扣减，待确认。"],
-    ["试算依据","空白处理","仅明确标为空白的汇总项按 0 试算。缺图、遮挡和无法辨认的内容不补零。"],
-    ["第 3 条","费用分表","后勤和形式外包分别结算、合并开票，工资明细待单位定稿。"]
-  ]);
+  rules("C","考勤工资规则","C单位算薪规则.docx · C单位可执行算薪配置.json",dataset.rules.C);
   add("C",2,"salary","基础工资核对","22 人 · 基本工资暂计 ¥91,320","C单位_202608_模拟基础输入.xlsx × 工资基础数据.xlsx · 工资基础标准",
     "19 人有基础表，另 3 人暂按登记金额试算。H 为 9 月汇总参考列，C-006 借用 H8。C-012 缺少考勤记录，基本工资暂列 0 元。合计为基础标准，尚未确定应发。",
     ["试算行",alias,"C 暂用标准","原图依据","基础行","B 基础标准","参考费用表"],
@@ -120,13 +103,7 @@ export const Docs =  (() => {
     ],{text:true});
 
   // A pending finding and a recorded decision point to the same immutable cells.
-  const findings = {
-    meals: {code:"A",key:"meals",label:"用餐表 G13 · 跨期餐费", resolved:"已单列"},
-    onsite: {code:"B",key:"onsite",label:"驻场月工资基础 F2:G8", resolved:"已按满月试算"},
-    deferred: {code:"B",key:"review",label:"延付差异 · 6 笔",resolved:"已保留差异"},
-    unassigned: {code:"C",key:"attendance",label:"图 6 · 序号 6 · 姓名",resolved:"已保留未归属"},
-    missing: {code:"C",key:"missing",label:"补漏表 C2:E2 · C-012",resolved:"已按补录表试算"},
-  };
+  const findings = dataset.findings;
   function evidence(issue) {
     const meta=findings[issue];
     return meta ? {key:meta.key, focus:issue, label:meta.label} : null;
@@ -152,7 +129,7 @@ export const Docs =  (() => {
       const overrides=run.employees.filter(e=>e.updated).map(e=>e.id+" "+e.originalNights+" → "+e.nights+" 班");
       const columns=period==="2026-09" ? d.columns.map((label,i)=>i>=d.dayAt?"8/"+(i-d.dayAt+1):label) : d.columns;
       return {...d,columns,rows:data.time,summary:"11 人 · "+run.nights+" 个夜班",
-        note:note+" 逐日列为 8 月推算班次，核算以夜班汇总列为准。"+overrides.join("，")};
+        note:note+" 逐日列为 8 月考勤，核算以核实后的夜班汇总列为准。"+overrides.join("，")};
     }
     if(d.key==="meals" || d.key==="review") {
       const rows=d.key==="meals"?data.meals:data.meals.filter(r=>r[1]==="A-011").map(r=>[...r.slice(0,3),...r.slice(6)]);
@@ -233,7 +210,7 @@ export const Docs =  (() => {
   const decimal = new Intl.NumberFormat("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
   const storeKey = d => "docs:positions:v3:"+d.code+":"+d.key+(d.period==="2026-09"?":09":"");
   const save = (d,state) => {
-    try {sessionStorage.setItem(storeKey(d),JSON.stringify(state));} catch {}
+    try {tabStore.setItem(storeKey(d),JSON.stringify(state));} catch {}
   };
 
   function markers(d) {
@@ -343,7 +320,7 @@ export const Docs =  (() => {
     const d=currentDocument(find(code,role,key));
     const marks=markers(d);
     const state={filter:"",page:0,scale:100,basis:null,x:0,y:0,selected:null,issue:null};
-    try {Object.assign(state,JSON.parse(sessionStorage.getItem(storeKey(d))));} catch {}
+    try {Object.assign(state,JSON.parse(tabStore.getItem(storeKey(d))));} catch {}
     if(!Object.hasOwn(d.filters||{},state.filter)) state.filter="";
     const panel=document.createElement("section");
     panel.className="pay-doc"+(d.paper?" pay-paper":"");

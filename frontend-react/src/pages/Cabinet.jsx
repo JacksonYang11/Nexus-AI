@@ -1,3 +1,4 @@
+import { tabStore } from "../dataStore.js";
 import { useText } from "./Appearance.jsx";
 import { useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +13,7 @@ const symbols = {
 };
 
 function savedDocuments() {
-  try { return JSON.parse(sessionStorage.getItem(store)) || {}; }
+  try { return JSON.parse(tabStore.getItem(store)) || {}; }
   catch { return {}; }
 }
 
@@ -301,7 +302,7 @@ export default function Cabinet({ code: initialCode, docKey }) {
   useLayoutEffect(() => {
     if (current) {
       remembered.current[code] = current;
-      try { sessionStorage.setItem(store, JSON.stringify(remembered.current)); } catch {}
+      try { tabStore.setItem(store, JSON.stringify(remembered.current)); } catch {}
     }
     Office.replaceFile(code, current);
   }, [code, current]);

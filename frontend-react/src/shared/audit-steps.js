@@ -35,10 +35,17 @@ export const AuditSteps =  (() => {
       const p=payroll.get(r[1]);
       const delta=diff(p?.gross,r[14]), duplicate=counts.get(r[1])>1;
       const fixture=PayrollRecords.A.salary.find(line=>line[1]===r[1]);
-      const allowed=diff(staff.get(r[1]).amount,fixture[8]);
+      const changes = [
+        diff(staff.get(r[1]).amount,fixture[8]),
+        diff(fixture[10],r[10]),
+        diff(r[11],fixture[11]),
+        p?.holiday || 0
+      ];
+      const allowed=sum(changes,n=>n);
+      const reason=["夜餐补助","年休扣减","年休核增","法定加班"].flatMap((name,i)=>changes[i]?[name+" "+cash(changes[i])]:[]);
       const issue=duplicate||delta!==allowed;
       return entry([r[1],fmt(p?.gross),fmt(r[14]),duplicate?"编号重复":delta==null?"缺值":fmt(delta),"G"+r[13]],
-        source("salary",r[1],14),r[2]+" · 对账 G"+r[13]+"，试算减原表。"+(allowed ? "V"+run.version+" 夜餐补助变动 "+cash(allowed)+"。" : ""),issue,3);
+        source("salary",r[1],14),r[2]+" · 对账 G"+r[13]+"，试算减原表。"+(reason.length ? "V"+run.version+" · "+reason.join("，")+"。" : ""),issue,3);
     });
     const expected=sum(salary,r=>r[14]);
     const unknown=rows.filter(r=>!salary.some(a=>a[1]===r.id));
@@ -47,7 +54,7 @@ export const AuditSteps =  (() => {
     const discrepancy=wrong(detail)||diff(gross,run.total)!==0||diff(total(rows,"gross"),gross)!==0;
     const grossResult=matched+" / "+salary.length+(run.total!==expected ? " 人核对通过" : " 人逐分一致");
     const checks=[check("逐人对账",grossResult,
-      "小财试算 "+cash(gross)+"，对照表 "+cash(expected)+"，合计差额 "+cash(diff(gross,expected))+(gross!==expected?"。按当前夜餐标准与修订班次核实。":"。"),
+      "小财试算 "+cash(gross)+"，对照表 "+cash(expected)+"，合计差额 "+cash(diff(gross,expected))+(gross!==expected?"。按适用规则与核实后的考勤复算。":"。"),
       "salary",1,["编号","试算应发","原表应发","差额","对照格"],detail)];
     const nightCount=t=>staff.get(t[1]).updated?t[3]:t.slice(6).filter(v=>v==="夜").length;
     const rate=rooms>=21 ? 1 : rooms>=11 ? .66 : rooms>=6 ? .33 : rooms>=1 ? .1 : 0;
@@ -67,7 +74,9 @@ export const AuditSteps =  (() => {
       verify("夜餐补助","night",t=>Math.round(nightCount(t)*cents(staff.get(t[1]).rate))/100,position("attendance",time.findIndex(nightCount),3),
         "第 7 条 · 按原表及已登记的更正核对，共 "+time.reduce((n,t)=>n+nightCount(t),0)+" 次，按 V"+run.version+" 对应单价核对。"),
       verify("质量扣款","qualityDeduction",t=>sum(deductions.filter(d=>d[1]===t[1]),d=>d[2]),
-        position("deductions",0,2),deductions.length+" 笔按编号汇总，保留同人多笔扣款。")
+        position("deductions",0,2),deductions.length+" 笔按编号汇总，保留同人多笔扣款。"),
+      verify("法定加班","holiday",t=>Math.round((salary.find(r=>r[1]===t[1])[2]==="门卫巡守员"?3000:2660)*(t[5]||0)/21.75),
+        position("attendance",0,5),"第 12 条 · 按考勤 E 列的加班天数和岗位基数逐人取整。")
     ];
     checks.push(check("核算组成",parts.length-wrong(parts)+" / "+parts.length+" 项逐人相符",
       "按岗位、客房、考勤和扣款原表逐项复算。扣款列按正数展示。","deductions",3,
@@ -113,10 +122,14 @@ export const AuditSteps =  (() => {
     const note="同一员工两笔餐费合计 "+cash(mealAmount)+"。"+(mealOK?"餐费单列，不改变预计应发。":"与小财列示的餐费不符，须检查金额。");
     checks.push(check("核对餐费",cell+" 跨期补扣 "+cash(prior[6]),note,"meals",7,
       ["编号","用餐表","个人缴纳","餐补","归属"],expenses,same.indexOf(prior)));
-    const troubled=discrepancy||wrong(parts)||wrong(allocation)||!mealOK;
+    const unbalanced = rows.filter(p => diff(sum([p.base,p.performance,p.quality,p.safety,p.night,-p.qualityDeduction,-p.absence,p.shared,p.holiday],n=>n),p.gross)!==0);
+    const zeroPay = rows.filter(p=>p.gross===0);
+    const troubled=discrepancy||wrong(parts)||wrong(allocation)||!mealOK||unbalanced.length||zeroPay.length;
     const report=[
       finding(prior[1]+"　"+cell+" 跨期补扣 "+cash(prior[6]),note,3,expenses[same.indexOf(prior)].ref,label),
       finding(grossResult,"对照表合计 "+cash(expected)+"，试算差额 "+cash(diff(gross,expected))+"。",0,null,discrepancy?"有差异":""),
+      finding("分项与应发合计", unbalanced.length?"分项不平 "+unbalanced.map(p=>p.id).join("、") : "已逐人核对工资分项，明细汇总 "+cash(total(rows,"gross"))+"，与本批次相差 "+cash(diff(total(rows,"gross"),run.total))+"。",1,null,unbalanced.length||discrepancy?"待核实":"已核对"),
+      ...(zeroPay.length ? [finding("零工资人员",zeroPay.map(p=>p.id).join("、"),0,source("salary",zeroPay[0].id,3),"请核实")] : []),
       finding("核算组成与年休分摊","组成差异 "+wrong(parts)+" 项，分摊差异 "+wrong(allocation)+" 人。年休扣减 "+cash(deducted)+"。",2,null,wrong(parts)||wrong(allocation)?"有差异":""),
     ];
     return {checks,report,mealAmount,submitted,amount:gross,label:"预计应发",summary:troubled?"试算存在差异，需逐项核实":label+" · "+grossResult,
@@ -263,11 +276,12 @@ export const AuditSteps =  (() => {
           PayrollRecords.A.time.length+" 人 × 600 元",
           PayrollRecords.A.time.length+" 人 × 500 元",
           activeA().nights+" 个夜班 · V"+activeA().version+" · 按员工适用单价合计",
-          PayrollRecords.A.deductions.map(d=>"第 "+d[0]+" 行 "+d[2]+" 元").join(" ＋ ")
+          activeA().data.deductions.map(d=>"第 "+d[0]+" 行 "+d[2]+" 元").join(" ＋ "),
+          "逐人按岗位基数 ÷ 21.75 × 法定加班天数取整"
         ];
         if(index===0&&p){
           label="预计应发";
-          equation=[p.base,p.assessment,p.night].map(fmt).join(" ＋ ")+" − "+fmt(p.qualityDeduction)+" − "+fmt(p.absence)+" ＋ "+fmt(p.shared)+" ＝ "+fmt(p.gross);
+          equation=[p.base,p.assessment,p.night,p.holiday].map(fmt).join(" ＋ ")+" − "+fmt(p.qualityDeduction)+" − "+fmt(p.absence)+" ＋ "+fmt(p.shared)+" ＝ "+fmt(p.gross);
         }
         if(index===1)equation=parts[selected]+" ＝ "+selection.values[2]+" 元";
         if(index===2&&p){

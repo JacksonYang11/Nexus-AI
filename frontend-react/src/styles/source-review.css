@@ -1,0 +1,99 @@
+body:has(.as-review[open]) {overflow:hidden}
+.as-review {
+  --as-soft:color-mix(in srgb,var(--nx-lime) 9%,transparent);
+  --as-edge:color-mix(in srgb,var(--nx-lime) 32%,transparent);
+  --as-pad:clamp(16px,2vw,28px);
+  margin:auto;width:min(620px,96vw);max-width:none;max-height:94dvh;padding:0;
+  color:var(--nx-text);background:radial-gradient(ellipse at 15% 0,var(--as-soft),transparent 65%),color-mix(in srgb,var(--nx-panel) 96%,transparent);
+  border:1px solid var(--nx-line);border-radius:24px;backdrop-filter:blur(38px);
+  font:400 14px/1.6 var(--nx-font,sans-serif);font-variant-numeric:tabular-nums;
+}
+.as-review[open] {animation:as-open .3s cubic-bezier(.22,.7,.25,1)}
+@keyframes as-open {from {transform:translateY(10px) scale(.98);opacity:.2}}
+.as-review::backdrop {background:color-mix(in srgb,var(--nx-bg) 70%,transparent);backdrop-filter:blur(10px)}
+.as-review[data-compare=true][open]{width:min(1110px,96vw);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:min(88dvh,760px)}
+.as-review :is(header,footer,.as-filter,.as-step,.as-method,.as-editor label,.as-choices b) {display:flex;align-items:center;gap:10px}
+.as-review header {padding:var(--as-pad) var(--as-pad) 15px}
+.as-review h2 {font-size:clamp(18px,2vw,23px);font-weight:520;margin:0}
+.as-review :is(small,span,.as-empty,.as-taken){color:var(--nx-muted)}
+.as-review small {font-size:13px}
+.as-review :is(button,select,input:not([type=checkbox])) {
+  margin:0;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;min-height:38px;
+  color:inherit;background:var(--nx-control);border:1px solid transparent;border-radius:12px;font:inherit;cursor:pointer;
+  transition:background .18s,border-color .18s;
+}
+.as-review :is(header button,.as-step button,.as-filter button) {padding:8px}
+.as-review :is(header button,.as-step strong+button,.as-filter span,footer button:first-child){margin-inline-start:auto}
+.as-review footer button:first-child{margin:0 auto 0 0}
+.as-review :is(button:enabled:hover,button[aria-pressed=true]){background:var(--as-soft);border-color:var(--as-edge);color:var(--nx-lime)}
+.as-review :is(button,input,select):focus-visible {outline:2px solid var(--nx-lime);outline-offset:1px}
+.as-review button:disabled{opacity:.42;cursor:default}
+.as-review .as-primary:enabled{background:var(--primary,var(--nx-lime));color:var(--on-primary,var(--nx-bg));font-weight:550}
+.as-review .as-primary:enabled:hover {filter:brightness(1.07)}
+.as-choices {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 var(--as-pad) var(--as-pad)}
+.as-review .as-choices button {
+  background:linear-gradient(126deg,var(--as-soft),transparent),var(--nx-panel);
+  border:1px solid var(--nx-line);border-radius:18px;flex-direction:column;align-items:flex-start;padding:22px;gap:4px;
+}
+.as-review .as-choices button>svg {width:30px;height:30px;margin-bottom:15px;color:var(--nx-lime)}
+.as-choices strong,.as-step strong {font-size:18px;font-weight:520}
+.as-choices b {color:var(--nx-lime);margin-top:23px;font-weight:500}
+.as-review .as-filter {padding:0 var(--as-pad) 16px;border-bottom:1px solid var(--nx-line)}
+.as-filter b,.as-split aside strong,.as-taken strong {color:var(--nx-lime)}
+.as-review .as-split {min-height:0;display:grid;grid-template-columns:235px minmax(0,1fr)}
+.as-split aside,.as-editor {overflow:auto;scrollbar-width:thin;scrollbar-color:var(--nx-control) transparent}
+.as-split aside{padding:10px;border-right:1px solid var(--nx-line)}
+.as-review .as-split aside button {width:100%;background:transparent;justify-content:space-between}
+.as-split aside button span:first-child {margin-right:auto;text-align:left;display:grid;color:var(--nx-text)}
+.as-split aside button small {font-size:12px}
+.as-editor {padding:18px var(--as-pad);display:flex;flex-direction:column;gap:16px}
+.as-editor>*{flex:none}
+.as-evidence {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.as-proof {padding:14px;background:color-mix(in srgb,var(--nx-bg) 62%,transparent);border:1px solid var(--nx-line);border-radius:16px}
+.as-review .as-proof button {width:100%;background:transparent;justify-content:flex-start;padding:0 4px}
+.as-proof button span {margin-left:auto;color:var(--nx-lime)}
+.as-proof table {width:100%;font-size:13px;text-align:center;border-collapse:separate;border-spacing:2px}
+.as-proof :is(td,th) {text-align:center;font-weight:400;padding:4px 0;height:33px}
+.as-proof th {color:var(--nx-muted)}
+.as-proof tbody td {width:15%;border:1px solid transparent;background:var(--nx-line);border-radius:6px}
+.as-proof tbody td[data-here=true] {color:var(--issue-ink,var(--nx-red));background:var(--issue-face,var(--nx-control));font-weight:600}
+.as-editor .as-taken {overflow-wrap:anywhere}
+.as-review .as-method {flex-wrap:wrap;gap:6px}
+.as-method b{font-weight:550}
+.as-editor input:not([type=checkbox]) {cursor:text;background:var(--nx-bg);border-color:var(--nx-line);width:100%}
+.as-editor input::placeholder {color:var(--nx-muted)}
+.as-editor label {font-size:13px;cursor:pointer}
+.as-editor input[type=checkbox] {appearance:auto;accent-color:var(--nx-lime);width:16px;height:16px}
+.as-review footer {padding:15px var(--as-pad);border-top:1px solid var(--nx-line)}
+.as-review .as-history {display:grid;gap:8px;padding:0 var(--as-pad) var(--as-pad)}
+.as-review .as-history button {justify-content:space-between}
+.as-empty {padding:var(--as-pad)}
+@media(max-width:900px) {
+  .as-review .as-split {grid-template-columns:185px minmax(0,1fr)}
+  .as-evidence {grid-template-columns:1fr}
+  .as-review .as-proof {padding:8px}
+  .as-review .as-proof button {min-height:28px;padding:0 3px}
+  .as-review .as-proof :is(td,th) {height:26px;padding:1px 0}
+  .as-review .as-filter,.as-review footer {flex-wrap:wrap;gap:5px}
+  .as-review :is(button,select){padding:7px 9px}
+}
+@media(max-width:640px) {
+  .as-review {font-size:13px}
+  .as-choices {grid-template-columns:1fr}
+  .as-review .as-split {display:block;overflow:auto}
+  .as-split aside {display:flex;overflow:auto;border-right:none}
+  .as-split aside button {min-width:138px}
+  .as-review .as-editor {overflow:visible}
+  .as-review :is(header,.as-filter,footer) {padding:10px}
+  .as-review .as-filter span{margin-left:0}
+  .as-step strong {font-size:15px}
+  .as-review .as-filter {padding-top:0}
+  .as-review .as-filter span {order:2;margin-left:auto}
+  .as-review .as-filter button {background:transparent;padding:0}
+  .as-review .as-editor {gap:10px;padding:10px}
+  .as-review .as-split aside {padding:6px}
+  .as-review footer button {font-size:12px;gap:4px;padding:5px}
+  .as-review footer button:disabled:last-child {display:none}
+  .as-review .as-method button {flex:1;padding:6px 3px;font-size:12px;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce) {.as-review[open]{animation:none}}

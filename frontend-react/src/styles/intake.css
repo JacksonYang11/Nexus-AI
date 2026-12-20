@@ -16,6 +16,11 @@
   --iw-text: var(--nx-text, #f0f1ed);
   --iw-muted: var(--nx-muted, #a2a7a4);
   --iw-accent: var(--nx-lime, #c9d996);
+  --iw-alt: var(--alt, var(--iw-accent));
+  --iw-ring: var(--iw-accent);
+  --iw-shadow: var(--nx-bg, #151717);
+  --iw-primary: var(--primary, var(--iw-accent));
+  --iw-on-primary: var(--on-primary, #191d13);
   --iw-red: var(--nx-red, #ff807a);
   --iw-font: var(--nx-font, "PingFang SC", "Microsoft YaHei", sans-serif);
 }
@@ -25,8 +30,8 @@
   color-scheme: dark;
 }
 #evidence .evidence-tools #uploadIntake {
-  background: var(--iw-accent);
-  color: #191d14;
+  background: var(--iw-primary);
+  color: var(--iw-on-primary);
   border: 1px solid transparent;
   font: 500 13px/1.4 var(--iw-font);
   border-radius: 12px;
@@ -34,7 +39,7 @@
   padding: 8px 13px;
 }
 #evidence .evidence-tools #uploadIntake:hover {
-  background: #d9e5b5;
+  filter: brightness(1.08);
   box-shadow: none;
 }
 #evidence:not([data-intake]) .evidence-tools [data-raw-a="flow"],
@@ -71,13 +76,13 @@ button[data-raw-a] em {
   text-align: left;
   color: var(--nx-text);
   font: 500 14px/1.5 var(--nx-font);
-  border: 1px solid #c9d99622;
+  border: 1px solid color-mix(in srgb,var(--iw-accent) 13%,transparent);
   border-radius: 16px;
-  background: #c9d99608;
+  background: color-mix(in srgb,var(--iw-accent) 3%,transparent);
 }
 #intakeDialog [data-raw-a="picker"]:hover {
-  background: #c9d99611;
-  border-color: #c9d99648;
+  background: color-mix(in srgb,var(--iw-accent) 7%,transparent);
+  border-color: color-mix(in srgb,var(--iw-accent) 28%,transparent);
 }
 #intakeDialog [data-raw-a] .intake-glyph:first-child {
   width: 23px;
@@ -138,10 +143,10 @@ button[data-raw-a] em {
   z-index: 10;
   display: grid;
   place-items: center;
-  background: #191c1de0;
+  background: color-mix(in srgb,var(--iw-surface) 88%,transparent);
   backdrop-filter: blur(14px);
   color: var(--iw-accent);
-  border: 1px solid #c9d99667;
+  border: 1px solid color-mix(in srgb,var(--iw-accent) 40%,transparent);
   border-radius: 20px;
   pointer-events: none;
   font: 500 22px/1.5 var(--iw-font);
@@ -188,7 +193,7 @@ button[data-raw-a] em {
 }
 .intake :is(button, select):hover:enabled,
 #intakeDialog [data-wizard]:hover {
-  background: #343737;
+  background: color-mix(in srgb,var(--iw-control) 85%,var(--iw-accent));
   color: var(--iw-text);
   border-color: #ffffff29;
 }
@@ -199,7 +204,7 @@ button[data-raw-a] em {
 #evidence
   :is(.intake, #intakeDialog)
   :is(button, input, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--iw-accent);
+  outline: 2px solid var(--iw-ring);
   outline-offset: 2px;
 }
 .intake
@@ -328,8 +333,8 @@ button[data-raw-a] em {
 .intake-cue [data-intake="issue"],
 .intake [data-intake="remove"]:hover:enabled {
   color: var(--iw-red);
-  background: #ff807a0d;
-  border-color: #ff807a25;
+  background: color-mix(in srgb,var(--iw-red) 5%,transparent);
+  border-color: color-mix(in srgb,var(--iw-red) 15%,transparent);
   flex: none;
 }
 .intake .intake-scroll {
@@ -337,7 +342,7 @@ button[data-raw-a] em {
   overflow: auto;
   min-height: 134px;
   flex: 1;
-  background: #161819;
+  background: var(--iw-shadow);
   border: 1px solid var(--iw-line);
   border-radius: 14px;
   scrollbar-width: thin;
@@ -349,7 +354,7 @@ button[data-raw-a] em {
   border-spacing: 0;
   width: max-content;
   min-width: 100%;
-  color: #dde0de;
+  color: var(--iw-text);
   font-size: 13px;
   text-align: right;
 }
@@ -370,8 +375,8 @@ button[data-raw-a] em {
   z-index: 2;
 }
 .intake th {
-  background: #252829;
-  color: #d2d5d3;
+  background: var(--iw-control);
+  color: var(--iw-text);
   font-weight: 500;
   text-align: center;
 }
@@ -379,7 +384,7 @@ button[data-raw-a] em {
   padding: 4px 10px;
   font-size: 11px;
   color: var(--iw-muted);
-  background: #202324;
+  background: var(--iw-surface);
 }
 .intake tr > :first-child {
   position: sticky;
@@ -394,21 +399,21 @@ button[data-raw-a] em {
   background: #ffffff04;
 }
 .intake th.focus {
-  background: #34392d;
+  background: var(--active,#34392d);
   color: var(--iw-accent);
 }
 .intake td.focus,
 .intake tbody tr:hover td.focus {
-  outline: 1px solid #c9d996bd;
+  outline: 1px solid color-mix(in srgb,var(--iw-accent) 74%,transparent);
   outline-offset: -1px;
-  color: #dceaae;
-  background: #c9d99615;
+  color: var(--iw-accent);
+  background: color-mix(in srgb,var(--iw-accent) 8%,transparent);
 }
 .intake .problem td,
 .intake .problem:hover td,
 .intake .problem:hover td.focus {
-  background: #ff807a14;
-  color: #ffaaa6;
+  background: color-mix(in srgb,var(--iw-red) 8%,transparent);
+  color: var(--iw-red);
 }
 .intake .problem td.focus {
   outline-color: var(--iw-red);
@@ -479,17 +484,17 @@ button[data-raw-a] em {
 .intake .intake-joined thead tr:first-child th {
   font-size: 12px;
   padding: 9px;
-  color: #d6d9d7;
-  background: #252729;
+  color: var(--iw-text);
+  background: var(--iw-control);
 }
 .intake .intake-joined button {
   padding: 0;
-  color: #d3d8c8;
+  color: var(--iw-text);
   border: none;
   border-radius: 0;
   background: none;
   font-size: inherit;
-  text-decoration: underline dotted #bec5b57a;
+  text-decoration: underline dotted var(--selection-edge,#bec5b57a);
   text-underline-offset: 4px;
 }
 .intake .intake-joined button:hover:enabled {
@@ -593,7 +598,7 @@ button[data-raw-a] em {
   padding: 0;
   border-radius: 11px;
   background: #ffffff05;
-  color: #d8dcdb;
+  color: var(--iw-text);
 }
 #intakeDialog [data-wizard="close"]:hover {
   background: #ffffff0c;
@@ -601,8 +606,8 @@ button[data-raw-a] em {
 #intakeDialog [data-wizard="done"],
 .intake [data-intake="start"],
 .intake [data-playing="false"] [data-intake="play"] {
-  background: var(--iw-accent);
-  color: #191d13;
+  background: var(--iw-primary);
+  color: var(--iw-on-primary);
   font-weight: 500;
   white-space: nowrap;
   border-radius: 12px;
@@ -612,8 +617,9 @@ button[data-raw-a] em {
 #intakeDialog [data-wizard="done"]:hover,
 .intake [data-intake="start"]:enabled:hover,
 .intake [data-playing="false"] [data-intake="play"]:enabled:hover {
-  color: #14190f;
-  background: #dbe6b6;
+  color: var(--iw-on-primary);
+  background: var(--iw-primary);
+  filter: brightness(1.08);
 }
 #intakeDialog #intakePick {
   padding: 0 22px 18px;
@@ -630,7 +636,7 @@ button[data-raw-a] em {
   gap: 8px;
   padding: clamp(18px, 3.2vh, 38px) 15px 28px;
   background:
-    radial-gradient(ellipse at 50% 0%, #bfd0eb0c, transparent 58%), #ffffff03;
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb,var(--iw-accent) 7%,transparent), transparent 58%), #ffffff03;
   border: 1px solid #ffffff12;
   transition:
     background 0.3s,
@@ -652,7 +658,7 @@ button[data-raw-a] em {
   background-color: #ffffff08;
 }
 #intakeDialog.intake-drop #fileDrop {
-  border-color: #c9d99675;
+  border-color: color-mix(in srgb,var(--iw-accent) 46%,transparent);
 }
 #intakeDialog #fileDrop b {
   font-weight: 400;
@@ -803,7 +809,7 @@ button[data-raw-a] em {
   top: 53%;
   left: 50%;
   transform: translateX(-50%);
-  color: #f1f3ed;
+  color: var(--iw-text);
   width: 30px;
   height: 30px;
   stroke-width: 1.2;
@@ -812,7 +818,7 @@ button[data-raw-a] em {
     translate 0.36s,
     color 0.25s;
 }
-#fileDrop:hover .folder-arrow,
+#fileDrop:is(:hover,:focus-visible) .folder-arrow,
 #intakeDialog.intake-drop #fileDrop .folder-arrow {
   translate: 0 -4px;
   color: var(--iw-accent);
@@ -827,7 +833,7 @@ button[data-raw-a] em {
 #intakeDialog .pick-example > svg {
   width: 23px;
   height: 23px;
-  color: #bbc0bc;
+  color: var(--iw-muted);
 }
 #intakeDialog .pick-example div {
   margin-right: auto;
@@ -915,9 +921,9 @@ button[data-raw-a] em {
   flex-wrap: wrap;
   padding: 15px 16px;
   border-radius: 17px;
-  background: radial-gradient(ellipse 240px 130px at 3% 0%, #bdd9921c, transparent),
-    linear-gradient(105deg, #b6dc8b0c, #ffffff04);
-  border: 1px solid #eaffc40f;
+  background: radial-gradient(ellipse 240px 130px at 3% 0%, color-mix(in srgb,var(--iw-accent) 11%,transparent), transparent),
+    linear-gradient(105deg, color-mix(in srgb,var(--iw-accent) 5%,transparent), #ffffff04);
+  border: 1px solid color-mix(in srgb,var(--iw-accent) 6%,transparent);
 }
 .intake-thought {
   flex: 1;
@@ -932,8 +938,8 @@ button[data-raw-a] em {
   height: 13px;
   margin: 0 3px;
   border-radius: 50%;
-  background: radial-gradient(circle at 32% 27%, #f4ffd3 4%, #bdd990 42%, #526e41 86%);
-  box-shadow: 0 0 0 3px #d3ff9517, 0 0 14px #d8ff9652;
+  background: radial-gradient(circle at 32% 27%, color-mix(in srgb,var(--iw-accent) 30%,white) 4%, var(--iw-accent) 42%, color-mix(in srgb,var(--iw-alt) 42%,var(--iw-shadow)) 86%);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--iw-accent) 9%,transparent), 0 0 14px color-mix(in srgb,var(--iw-accent) 32%,transparent);
 }
 .intake-now[data-playing="true"] i {
   animation: intake-breathe 2.3s ease-in-out infinite;
@@ -973,11 +979,11 @@ button[data-raw-a] em {
   padding: 4px;
   border-radius: 6px;
   color: var(--iw-accent);
-  background: #c9d99612;
+  background: color-mix(in srgb,var(--iw-accent) 7%,transparent);
 }
 .intake td.intake-id:not(.problem td) {
   color: var(--iw-accent);
-  background: #c9d99610;
+  background: color-mix(in srgb,var(--iw-accent) 6%,transparent);
 }
 .intake .intake-id::after {
   content: "✓";
@@ -1034,7 +1040,7 @@ button[data-raw-a] em {
 @keyframes intake-breathe {
   50% {
     transform: scale(1.2);
-    box-shadow: 0 0 0 5px #d3ff9512, 0 0 18px #d8ff9687;
+    box-shadow: 0 0 0 5px color-mix(in srgb,var(--iw-accent) 7%,transparent), 0 0 18px color-mix(in srgb,var(--iw-accent) 53%,transparent);
   }
 }
 @keyframes intake-letter {
@@ -1042,23 +1048,23 @@ button[data-raw-a] em {
 }
 @keyframes intake-map {
   from { opacity: 0; transform: translate(6px,-26px) scale(.87); }
-  70% { background: #c9d99636; }
+  70% { background: color-mix(in srgb,var(--iw-accent) 21%,transparent); }
 }
 @keyframes intake-read {
   from { opacity: .25; }
-  30% { opacity: 1; background: #d7ff9a42; box-shadow: inset 0 -1px #d7ff9a99; }
+  30% { opacity: 1; background: color-mix(in srgb,var(--iw-accent) 26%,transparent); box-shadow: inset 0 -1px color-mix(in srgb,var(--iw-accent) 60%,transparent); }
 }
 @keyframes intake-check {
   0% { opacity: .55; }
-  40% { background: #c9d9961a; opacity: 1; }
+  40% { background: color-mix(in srgb,var(--iw-accent) 10%,transparent); opacity: 1; }
 }
 @keyframes intake-fold {
-  0%, 33% { padding-block: 8px; opacity: 1; line-height: 1.55; background: #dceaa820; }
+  0%, 33% { padding-block: 8px; opacity: 1; line-height: 1.55; background: color-mix(in srgb,var(--iw-accent) 13%,transparent); }
   55% { opacity: 0; padding-block: 8px; line-height: 1.55; }
 }
 @keyframes intake-verify {
   from { color: inherit; background: transparent; }
-  50% { background: #c9d99636; }
+  50% { background: color-mix(in srgb,var(--iw-accent) 21%,transparent); }
 }
 .intake [data-intake="play"] {
   display: inline-flex;
@@ -1262,15 +1268,15 @@ button[data-raw-a] em {
   background:var(--iw-control);box-shadow:inset 0 0 0 1px var(--iw-line);
   min-height:36px;padding-inline:11px;border-radius:11px;font-size:12px;
 }
-.intake .intake-chooser:focus-within {outline:2px solid var(--iw-accent);outline-offset:2px}
+.intake .intake-chooser:focus-within {outline:2px solid var(--iw-ring);outline-offset:2px}
 .intake .intake-chooser .intake-file {position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .intake .intake-files button[data-intake="preview"] {
   display:flex;align-items:center;gap:7px;
   flex:1 1 130px;max-width:100%;text-align:left;
-  color:var(--iw-text);background:#c9d99609;border-color:#c9d99620;
+  color:var(--iw-text);background:color-mix(in srgb,var(--iw-accent) 4%,transparent);border-color:color-mix(in srgb,var(--iw-accent) 13%,transparent);
 }
 .intake .intake-files button[data-intake="preview"]:hover:enabled {
-  background:#c9d99615;border-color:#c9d99650;
+  background:color-mix(in srgb,var(--iw-accent) 8%,transparent);border-color:color-mix(in srgb,var(--iw-accent) 31%,transparent);
 }
 .intake .intake-files button[data-intake="preview"] span {
   flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
@@ -1290,4 +1296,47 @@ button[data-raw-a] em {
 @container (max-width:490px) {
   .intake .intake-files button[data-intake="preview"] {flex-basis:55%;padding-inline:8px;gap:5px}
   .intake .intake-files .intake-sheet {max-width:100%;flex:1 1 45%}
+}
+
+/* Keep the translucent sleeve, linework and all three animated sheets on
+   the same palette as the surrounding dialog, including keyboard focus. */
+:root[data-palette=mist] :is(#evidence,#intakeDialog) {--iw-ring:white}
+:root[data-palette] #evidence #intakeDialog {
+  border-color:var(--selection-edge);
+  box-shadow:inset 0 1px #ffffff14,0 32px 100px #0007;
+}
+#intakeDialog #fileDrop:is(:focus-visible,:hover),
+#intakeDialog.intake-drop #fileDrop {
+  border-color:var(--selection-edge,var(--iw-accent));
+  background-color:var(--hover-wash,#ffffff08);
+}
+:root[data-palette] #intakeDialog .pick-example {
+  border-color:var(--rim);
+  background:linear-gradient(120deg,var(--soft),transparent);
+}
+:root[data-palette] #intakeDialog .pick-example > svg {color:var(--iw-alt)}
+#intakeDialog .pick-example [data-wizard=example] {
+  background:var(--iw-primary);
+  color:var(--iw-on-primary);
+  border-color:transparent;
+}
+#intakeDialog .pick-example [data-wizard=example]:is(:hover,:focus-visible) {filter:brightness(1.08)}
+:root[data-palette] #intakeDialog .intake-folder {
+  --cover:color-mix(in srgb,var(--iw-accent) 25%,var(--iw-control));
+  --spine:color-mix(in srgb,var(--iw-alt) 23%,var(--iw-surface));
+}
+:root[data-palette] .intake-folder .form-1 {--sheet-ink:var(--spine)}
+:root[data-palette] .intake-folder .form-2 {--sheet-ink:var(--cover)}
+:root[data-palette] .intake-folder .form-3 {--sheet-ink:color-mix(in srgb,var(--tint) 24%,var(--iw-shadow))}
+:root[data-palette] .intake-folder .folder-rear {background:linear-gradient(150deg,var(--cover),var(--spine) 65%)}
+:root[data-palette] .intake-folder .folder-glass {
+  background:
+    linear-gradient(132deg,var(--rim),transparent 32%,#0002 60%,var(--soft)),
+    linear-gradient(175deg,color-mix(in srgb,var(--cover) 62%,transparent),
+      color-mix(in srgb,var(--iw-shadow) 90%,transparent) 70%,var(--iw-surface));
+  border-color:var(--rim);
+  border-top-color:var(--iw-accent);
+}
+:root[data-palette] .intake-folder .folder-glass::before {
+  background:linear-gradient(var(--cover),var(--spine));
 }

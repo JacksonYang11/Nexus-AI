@@ -1,15 +1,21 @@
+import { dataset } from "../localData.js";
 import { useText } from "./Appearance.jsx";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Docs, Office, ProjectFlow, RawRecognition, Intake, money } from "../runtime.js";
 import { accounts, useAccount } from "../accounts.js";
 import { saveRuleDraft, checkRule, runRuleValidation, publishRules, decideRules, confirmInput, archive, setDelivery } from "../board.js";
-import { planFields, PlanFields, RuleItems, RuleRecord, Sources, Trial } from "./RuleReview.jsx";
+import { planFields, PlanFields, RuleItems, RuleRecord, ReviewBrief, Sources, Trial } from "./RuleReview.jsx";
 import { ruleItems } from "../ruleEngine.js";
+import RuleRelay from "./RuleRelay.jsx";
 import RuleChange, { RuleIntake } from "./RuleChange.jsx";
 import { consumeRuleRequest } from "./rule-request.js";
 import Icon from "../Icon.jsx";
+import ArchiveHistory from "./ArchiveHistory.jsx";
+import PayrollTemplates from "./PayrollTemplates.jsx";
+import { viewASource } from "../shared/a-source.js";
 import FirstPayroll from "./FirstPayroll.jsx";
 import BatchAction from "./BatchAction.jsx";
+import BatchReport from "./BatchReport.jsx";
 import { AMaterials } from "./MonthlyUpdates.jsx";
 import { openContract } from "../open-contract.js";
 import "../styles/company.css";
@@ -27,12 +33,7 @@ function useViewState(field, fallback) {
   return [value, setValue];
 }
 
-const ruleTemplate = [
-  "基本工资　按员工档案中的月薪标准取值。",
-  "出勤折算　月薪标准 × 实际出勤天数 ÷ 应出勤天数。",
-  "补贴　按当月已确认的补贴明细合计。",
-  "异常处理　缺少工资标准或应出勤天数为零时交由经办人核对。",
-].join("\n");
+const ruleTemplate = dataset.ruleTemplate;
 
 function stamp(time) {
   if (!time || !Number.isFinite(new Date(time).getTime())) return "时间未记录";
@@ -76,15 +77,17 @@ function RuleBook(props) {
   const account = useAccount();
   const view = useContext(CompanyView);
   const scope = [row.code, row.setup?.revision, row.versions.length, row.ruleDraft?.at, account.id].join(":");
-  const link = useRef({scope,version:!props.desk && Office.getSnapshot().focus?.version});
+  const link = useRef({scope, ...(!props.desk && Office.getSnapshot().focus)});
   const form = useMemo(() => view.ruleForm?.scope === scope ? view.ruleForm : {scope}, [view, scope]);
   useLayoutEffect(() => { view.ruleForm = form; }, [view, form]);
   return <CompanyView.Provider value={form}>
-    <RuleEditor key={scope} {...props} focus={scope === link.current.scope && link.current.version} manager={account.id === "manager"}/>
+    <RuleEditor key={scope} {...props} focus={scope === link.current.scope && link.current.version}
+      receipt={scope === link.current.scope && link.current.submittedAt}
+      direct={scope === link.current.scope && props.desk && Office.getSnapshot().editRules} manager={account.id === "manager"}/>
   </CompanyView.Provider>;
 }
 
-function RuleEditor({ row, next, desk, manager, focus }) {
+function RuleEditor({ row, next, desk, manager, focus, receipt, direct }) {
   const ui = useText();
   const {versions, code, ruleDraft:local} = row;
   const [selected, select] = useViewState("version", focus || null);
@@ -93,9 +96,10 @@ function RuleEditor({ row, next, desk, manager, focus }) {
   const text = clauses(code, current);
   const published = latest ? clauses(code, latest) : "";
   const generated = row.setup && !row.configured;
-  const direct = desk && !manager && Office.getSnapshot().editRules && !!latest;
   const origin = {revision:row.setup?.revision, version:versions.length, draftAt:local?.at};
   const submitted = local?.stage === "review";
+  const previousReturn = local?.returns?.at(-1);
+  const [staleLink, setStaleLink] = useState(!!(manager && submitted && receipt && receipt !== local.submittedAt));
   const editing = local?.checking && local.items?.length ? "check" : "edit";
   const initialStep = focus && current?.version === focus ? "published" : submitted ? "review" : manager ? (latest ? "published" : "waiting") :
     local ? editing : generated ? "edit" : direct || !latest ? "import" : "published";
@@ -107,6 +111,20 @@ function RuleEditor({ row, next, desk, manager, focus }) {
   const [plan, update] = useViewState("plan", planFields(local || latest, row));
   const [error, setError] = useState("");
   const [reason, setReason] = useState(null);
+  const [publishing, setPublishing] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  useLayoutEffect(() => {
+    if (!publishing) return;
+    const handle = setTimeout(() => {
+      if (publishing < 3) setPublishing(publishing + 1);
+      else {
+        setPublishing(0);
+        act(() => publishRules(code,origin));
+      }
+    }, 460);
+    return () => clearTimeout(handle);
+  }, [publishing]);
   const complete = !!local?.items?.length && local.items.every(v => v.status === "confirmed");
   const unchanged = !generated && latest && lines(draft).join("\n") === lines(published).join("\n");
   const reviewTitle = local?.approvedAt ? (local.validation?.ok ? "已批准 · 待发布" : "已批准 · 待校验") : manager ? "审核新版本" : "规则待审核";
@@ -139,9 +157,17 @@ function RuleEditor({ row, next, desk, manager, focus }) {
     setError("");
     setReason(null);
   }
-  function act(fn) {
-    try { fn(); }
+  async function act(fn) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try { await fn(); }
     catch (err) { setError(err.message); }
+    finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
   function prepare({summary,source,details}) {
     if (code === "A" && step === "import" && details?.evidence?.length) {
@@ -171,7 +197,7 @@ function RuleEditor({ row, next, desk, manager, focus }) {
     move("import");
   }
   const runTrial = () => act(() => runRuleValidation(code,origin));
-  return <section className="co-panel rule-review-panel">
+  return <section className="co-panel rule-review-panel" inert={busy || undefined} aria-busy={busy}>
     <div className="co-line">
       <h2>{ui(titles[step])}</h2>
       {step === "published" ? <div className="co-actions">
@@ -187,12 +213,17 @@ function RuleEditor({ row, next, desk, manager, focus }) {
         {latest && <button className="co-btn" onClick={() => move("published")}>{ui("查看已发布版本")}</button>}
       </div>}
     </div>
+    {!desk && <RuleRelay row={row}/>}
     {phase >= 0 && <ol className="rule-review-steps">{["起草条款","适用与资料","整版核对","审核发布"].map((label,i) =>
       <li key={label} aria-current={phase === i ? "step" : undefined} data-past={i < phase}><span>0{i+1}</span>{ui(label)}</li>)}</ol>}
-    {local?.stage === "returned" && <div className="co-alert" role="status">{local.reviewer} {ui("已退回 ·")} {stamp(local.at)}<p>{local.reason}</p></div>}
+    {previousReturn && !submitted && <div className="rr-opinion" role="status">
+      {previousReturn.reviewer} {ui("已退回 ·")} {stamp(previousReturn.at)}
+      <p>{previousReturn.reason}</p>
+      {manager && <p>{ui("已退回，等待业务员修改。")}</p>}
+    </div>}
     {step === "waiting" && <p className="co-note">{ui("等待业务员提交薪资规则。")}</p>}
     {step === "published" && <>
-      {latest?.submittedAt && <div className="co-success" role="status">
+      {!local && latest?.submittedAt && <div className="co-success" role="status">
         {latest.operator} {ui("已发布")} {versionName(latest.version)} · {stamp(latest.at)}
         <button className="co-link" onClick={next}>{ui(desk && !row.configured ? "查看公司档案" : "进入当期算薪")} <Icon name="arrow"/></button></div>}
       <div className="co-versions">
@@ -225,6 +256,11 @@ function RuleEditor({ row, next, desk, manager, focus }) {
         <label className="rule-review-source">{ui("本版来源")}<input aria-label={ui("规则来源")} value={source} maxLength={500} onChange={e => setSource(e.target.value)}/></label>
         <span className="co-meta">{lines(draft).length} {ui("条 · 每行一条")}</span>
       </div>
+      <label className="rr-comment">{ui("修订说明")}
+        <input value={plan.changeReason || ""} maxLength={500}
+          onChange={e => update({...plan, changeReason:e.target.value})}
+          placeholder={ui(previousReturn ? "请补充对退回意见的答复" : "说明本次调整的原因和依据")}/>
+      </label>
       <Sources data={plan}/>
       <textarea aria-label={ui("薪资条款")} value={draft} maxLength={30000}
         placeholder={ui("输入本公司的工资标准和计算规则")} onChange={e => edit(e.target.value)}/>
@@ -248,6 +284,7 @@ function RuleEditor({ row, next, desk, manager, focus }) {
     </>}
     {step === "check" && <>
       <p>{local.scope} · {local.effectiveDate} {ui("起 ·")} {local.materials.length} {ui("份月度资料 ·")} {ui(local.source)}</p>
+      {local.changeReason && <p>{ui("修订说明")} · {local.changeReason}</p>}
       <Sources data={local}/>
       <RuleItems code={code} data={local} onCheck={(...args) => act(() => checkRule(code,origin,...args))}/>
       <Trial result={local.validation}/>
@@ -255,32 +292,34 @@ function RuleEditor({ row, next, desk, manager, focus }) {
         <button className="co-btn" onClick={() => move("edit")}>{ui("修改草稿")}</button>
         <button className="co-btn" onClick={runTrial}>{ui(local.validation ? "重新校验" : "计算校验")}</button>
         <button className="co-btn primary" disabled={!complete || local.validation?.ok === false}
-          onClick={() => act(() => saveRuleDraft(code,local.summary,local.source,"review",origin))}>{ui("提交审核")}</button>
+          onClick={() => act(() => saveRuleDraft(code,local.summary,local.source,"review",origin))}>{ui(previousReturn ? "重新提交审核" : "提交审核")}</button>
         {!complete && <span className="co-meta">{ui("未改与删除项也需逐条确认")}</span>}
       </div>
     </>}
     {step === "review" && <>
-      <div className="co-meta">{ui(local.submittedBy || "业务员")} {ui("提交 ·")} {stamp(local.submittedAt || local.at)} · {ui(source)}</div>
-      <RuleRecord data={local} review/>
-      {local.items ? <details className="rule-review-fold"><summary>{ui("查看整版原文")}</summary><Clauses text={draft} items={local.items}/></details> :
-        <><Clauses text={draft}/><p className="co-alert">{ui("旧草稿缺少逐条确认记录，请退回重新核对。")}</p></>}
+      <ReviewBrief row={row}/>
       <div className="rule-review-gates">{[[complete,"整版核对"],[local.approvedAt,"经理批准"],[local.validation?.ok,"计算校验"]].map(([pass,label]) =>
         <span key={label} data-pass={!!pass}>{pass ? "✓" : "○"} {ui(label)}</span>)}</div>
-      {manager ? reason === null ? <div className="co-actions">
+      {staleLink ? <div className="co-actions" role="alert">
+        {ui("最新申请已更新，请先核对本次提交。")}
+        <button className="co-btn" onClick={()=>setStaleLink(false)}>{ui("查看最新申请")}</button>
+      </div> : manager ? publishing ? <div className="co-scanning" role="status" aria-live="polite">
+        {ui(["","正在核对适用范围","正在校验计算公式","正在核实试算金额"][publishing])}
+      </div> : reason === null ? <div className="co-actions">
         <button className="co-btn" onClick={() => setReason("")}>{ui("退回修改")}</button>
-        {!local.approvedAt && <button className="co-btn primary" disabled={!complete || local.validation?.ok === false}
-          onClick={() => act(() => decideRules(code,origin))}>{ui("批准本版")}</button>}
-        <button className={"co-btn" + (local.approvedAt && !local.validation?.ok ? " primary" : "")} disabled={!complete} onClick={runTrial}>
-          {ui(local.validation ? "重新校验" : "计算校验")}</button>
-        <button className={"co-btn" + (local.approvedAt && local.validation?.ok ? " primary" : "")} disabled={!complete || !local.approvedAt || !local.validation?.ok}
-          onClick={() => act(() => publishRules(code,origin))}>{ui("发布规则")}</button>
+        <button className="co-btn" onClick={runTrial}>{ui(local.validation ? "重新校验" : "计算校验")}</button>
+        <button className="co-btn primary" disabled={!complete || local.validation?.ok === false}
+          onClick={() => setPublishing(1)}>{ui("批准并发布")}</button>
       </div> : <>
-        <textarea className="rule-review-reason" aria-label={ui("退回原因")} maxLength={500} placeholder={ui("请说明需要修改的条款")} value={reason} onChange={e => setReason(e.target.value)}/>
+        <textarea autoFocus className="rule-review-reason" aria-label={ui("退回原因")} maxLength={500} placeholder={ui("请说明需要修改的条款")} value={reason} onChange={e => setReason(e.target.value)}/>
         <div className="co-actions">
           <button className="co-btn" onClick={() => setReason(null)}>{ui("取消")}</button>
           <button className="co-btn primary" disabled={!reason.trim()} onClick={() => act(() => decideRules(code,origin,reason))}>{ui("确认退回")}</button>
         </div>
       </> : <p className="co-success" role="status">{ui(local.approvedAt ? "已批准，等待审核经理完成发布。" : "已提交，等待审核经理确认。")}</p>}
+      <RuleRecord data={local} review/>
+      {local.items ? <details className="rule-review-fold"><summary>{ui("查看整版原文")}</summary><Clauses text={draft} items={local.items}/></details> :
+        <><Clauses text={draft}/><p className="co-alert">{ui("旧草稿缺少逐条确认记录，请退回重新核对。")}</p></>}
     </>}
     {error && <p ref={warning} role="alert">{ui(error)}</p>}
     <p className="co-note">{ui("规则和审核记录仅保存在此浏览器。发布新版本不会改写历史工资。")}</p>
@@ -371,7 +410,7 @@ function Month({ row, board, onStart, rules }) {
   const ui = useText();
   const { code, project, gate } = row;
   const manager = useAccount().id === "manager";
-  const canDecide = manager === (gate === "review" || !!project?.takenBy);
+  const canDecide = manager === !!project?.takenBy && !(manager && gate === "review");
   const locator = useRef(null);
   const [approvalError, setApprovalError] = useState("");
   if (!project) return <section className="co-panel">
@@ -385,13 +424,13 @@ function Month({ row, board, onStart, rules }) {
     key:project.done ? "salary" : row.batchGate?.kind === "rule" ? "rules" : row.batchGate ? "onsite" : "attendance"
   };
   const flow = () => Office.flow(code);
-  function proceed() {
+  async function proceed() {
     if (!canDecide) return;
     // Only a decision opened from the dashboard returns there automatically.
     // Stay on the evidence if a gate rejects the operation.
     let accepted = false;
-    if (gate === "review") accepted = archive(code);
-    else if (gate === "input") accepted = confirmInput(code);
+    if (gate === "review") accepted = await archive(code);
+    else if (gate === "input") accepted = await confirmInput(code);
     else if (question && project.waiting && ProjectFlow.evidence(code).focus === target.focus) {
       ProjectFlow.answer(code,question.confirm);
       accepted = !!project.decisions[target.focus];
@@ -407,6 +446,7 @@ function Month({ row, board, onStart, rules }) {
     <div className="co-line co-task" data-alert={!!question || !!row.batchGate}>
       <div><h2>{ui(question?.heading || row.issue || (row.canStart ? "核对本月资料" : row.status))}</h2>
         <p>{ui(row.batchGate?.message || question?.message || (gate === "input" ? "小文已整理本月资料，小审已完成初核。请核对下表，确认后由小财试算。" :
+          gate === "review" && project.takenBy ? "小审已复核，请交还业务员确认归档。" :
           gate === "review" ? "小审已复核。请核对工资明细和交接记录，再确认归档。" :
           row.canStart ? row.payroll ? "小文将核对本月资料。如需更正夜班次数，请先上传考勤表并确认更改。" : "小文将按已有资料核对。新上传的文件仅供预览。" :
           project.archived ? "本月结果已归档，可查阅核算明细和交接记录。" : "可查看办理进度和原始凭证。"))}</p>
@@ -414,14 +454,14 @@ function Month({ row, board, onStart, rules }) {
       <div className="co-actions">
         {question && <button className="co-btn" onClick={() => locator.current?.()}>{ui(target.label || "定位问题")}</button>}
         {question && code === "A" && <button className="co-btn" onClick={() => RawRecognition.open({results:true, issueCell:"G13"})}>{ui("原件 G13")}</button>}
-        {manager && !row.batchGate && (gate === "input" || question) &&
+        {manager && !row.batchGate && (gate === "input" || question || (gate === "review" && project.takenBy)) &&
           <button className="co-btn" onClick={()=>ProjectFlow.takeOver(code,!project.takenBy)}>
             {ui(project.takenBy ? "交还业务员" : "接管本次核对")}
           </button>}
         {row.canStart ? <button className="co-btn primary" onClick={() => onStart([code])}>{ui("识别本月资料")} <Icon name="arrow"/></button> : <>
           <button className="co-btn" onClick={flow}>{ui(project.done ? "查看报告" : "查看流转")} <Icon name="arrow"/></button>
           {(project.groupId || row.batchGate || code !== "A") && (gate || question || project.done) ? <BatchAction row={row}/> : <>
-            {(gate || question) && !canDecide && <span className="co-note">{ui("等待")}{ui(manager ? "业务员" : "审核经理")}{ui("确认")}</span>}
+            {(gate || question) && !canDecide && !(gate === "review" && project.takenBy) && <span className="co-note">{ui("等待")}{ui(manager ? "业务员" : "审核经理")}{ui("确认")}</span>}
             {(gate || question) && canDecide && <button className="co-btn primary" disabled={!!row.payroll?.blocker} onClick={proceed}>
               {ui(gate === "input" ? "确认资料并计算" : gate === "review" ? "确认结果并归档" : question.confirm)}</button>}
           </>}
@@ -429,6 +469,9 @@ function Month({ row, board, onStart, rules }) {
       </div>
     </div>
     {approvalError && <p role="alert">{approvalError}</p>}
+    {project.awaitingSource && !manager && <button className="co-btn primary" onClick={ProjectFlow.resumeSource}>{ui("选择算薪资料")}</button>}
+    {project.sourceReview && <button className="co-btn" onClick={()=>viewASource(project.sourceReview)}>{ui("查看资料核对记录")} <Icon name="arrow"/></button>}
+    <ArchiveHistory row={row}/>
     {row.payroll && <AMaterials row={row} rules={rules}/>}
     <Evidence code={code} target={target} canUpload={!project.started || (gate === "input" && !row.batchGate)} onLocate={locator}
       key={((!project.started || gate === "input") ? "upload" : "proof") + (row.payroll?.batch || "")}/>
@@ -629,14 +672,18 @@ function DeliverySettings({ row, month, close }) {
     target.showModal();
     return () => target.close();
   }, []);
-  function save(event) {
+  const [saving, setSaving] = useState(false);
+  async function save(event) {
     event.preventDefault();
+    if (saving) return;
+    setSaving(true);
     const values = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      setDelivery(row.code, month, values);
+      await setDelivery(row.code, month, values);
       close();
     } catch (err) {
       setError(err.message);
+      setSaving(false);
     }
   }
   return <dialog className="wb-modal co-delivery" ref={dialog} aria-label={ui("交付设置")}
@@ -661,7 +708,7 @@ function DeliverySettings({ row, month, close }) {
         {error && <p role="alert">{ui(error)}</p>}
         <footer>
           <button type="button" className="wb-button" onClick={close}>{ui("取消")}</button>
-          <button className="wb-button wb-primary">{ui("保存设置")}</button>
+          <button className="wb-button wb-primary" disabled={saving}>{ui("保存设置")}</button>
         </footer>
       </form>
     </div>
@@ -701,6 +748,31 @@ function CompanyProfile({ row }) {
   </section>;
 }
 
+function InactiveHistory({row, board}) {
+  const ui = useText();
+  const requestedVersion = Office.getSnapshot().focus?.version;
+  const hasPayroll = row.project?.archived || row.first?.archivedAt;
+  return <div className="wb-co">
+    <header className="co-line">
+      <button className="co-btn" onClick={Office.clients}><Icon name="back"/>{ui("客户列表")}</button>
+      <h1>{ui(row.name)}</h1><strong>{ui("已停用")}</strong>
+    </header>
+    <div className="co-actions">{row.history.map(record=>
+      <button key={record.month} className={"co-btn"+(board.month===record.month?" primary":"")}
+        onClick={()=>board.setMonth(record.month)}>{record.month}</button>)}
+    </div>
+    <ArchiveHistory row={row} history readOnly/>
+    {hasPayroll && row.project?.archived && <section className="co-panel"><BatchReport row={row}/></section>}
+    {hasPayroll && row.first?.archivedAt && <FirstPayroll key={row.month} row={row}/>}
+    <section className="co-panel"><h2>{ui("规则版本")}</h2>
+      {[...row.versions].reverse().map(v=><details key={v.version} className="rule-review-fold" open={v.version===requestedVersion}>
+        <summary>V{v.version} · {ui(v.operator || "系统导入")} {v.at ? stamp(v.at) : ""}</summary>
+        <Clauses text={clauses(row.code,v)} items={v.items}/>
+      </details>)}
+    </section>
+  </div>;
+}
+
 function Detail({ row,board,onStart }) {
   const ui = useText();
   const [settings, showSettings] = useState(false);
@@ -711,7 +783,8 @@ function Detail({ row,board,onStart }) {
   const doc = project?.done ? Docs.data(code,"salary") : null;
   const amount = doc ? money(doc.rows.reduce((sum,r) => sum + Number(r[doc.total] || 0),0)) : "—";
   const amountLabel = { A:"预计应发", B:"参考应发", C:"预计基础工资" }[code] || "应发工资";
-  const info = [["员工人数",row.count || "—"],[amountLabel,amount],["规则状态",row.payroll && !row.payroll.blocker && !row.ruleDraft ? "V" + row.payroll.version + " · " + row.rule : row.rule],["当前经办",row.owner || "—"]];
+  const periodRule = row.payroll && !row.payroll.blocker && !row.ruleDraft;
+  const info = [["员工人数",row.count || "—"],[amountLabel,amount],[periodRule ? "当月适用规则" : "规则状态",periodRule ? "V" + row.payroll.version + " · " + row.rule : row.rule],["当前经办",row.owner || "—"]];
   if (profile) info[1] = row.first?.total != null ? ["预计应发",money(row.first.total)] : ["计薪方式", row.setup?.period || "—"];
   return <div className="wb-co">
     <header className="co-line">
@@ -740,14 +813,19 @@ function Detail({ row,board,onStart }) {
     {tab===1 && (profile && !row.setup && !row.versions.length ?
       <CompanyProfile row={row}/> : <RuleBook row={row} next={() => switchTab(0)} desk={profile}/>)}
     {tab===2 && <Personnel row={row}/>}
-    {tab===3 && <Outputs row={row}/>}
+    {tab===3 && <>{row.payroll&&<PayrollTemplates row={row}/>}<Outputs row={row}/></>}
+    {tab===4 && <ArchiveHistory row={row} history/>}
     {tab===4 && <Journal row={row} filter={filter} setFilter={setFilter}/>}
   </div>;
 }
 
 export default function Company(props) {
+  return props.row.inactive ? <InactiveHistory {...props}/> : <ActiveCompany {...props}/>;
+}
+
+function ActiveCompany(props) {
   const { section,focus } = Office.getSnapshot();
-  const scope = [props.board.month,props.row.code,section,focus?.version,focus?.batch].join(":");
+  const scope = [props.board.month,props.row.code,section,focus?.version,focus?.batch,focus?.submittedAt].join(":");
   const view = useMemo(() => {
     const returning = Office.getSnapshot().returningFrom === "home";
     return returning && returnView?.scope === scope ? returnView.view : {};

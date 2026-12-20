@@ -1,3 +1,4 @@
+import { tabStore } from "../dataStore.js";
 import { animateChat } from "./chat-zoom.js";
 import { accounts, getAccount } from "../accounts.js";
 import { deskActors, reduced } from "./ui.js";
@@ -26,12 +27,12 @@ export const Conversation =  (() => {
     hour: "2-digit", minute: "2-digit", hour12: false,
   });
   function save(b) {
-    try { sessionStorage.setItem(key(b), JSON.stringify(b.data)); } catch {}
+    try { tabStore.setItem(key(b), JSON.stringify(b.data)); } catch {}
   }
   function historyFor(b) {
     let data = sessions.get(topic(b));
     if (!data) {
-      try { data = JSON.parse(sessionStorage.getItem(key(b))); } catch {}
+      try { data = JSON.parse(tabStore.getItem(key(b))); } catch {}
       if (!Array.isArray(data?.turns)) data = { turns: [], draft: "", seen: 0 };
       sessions.set(topic(b), data);
     }

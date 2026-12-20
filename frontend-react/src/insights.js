@@ -31,14 +31,14 @@ export function tasksFor(row, account) {
   if (row.first) {
     if (row.first.assignee === account.id) tasks.push({
       row, section:"payroll", owner:row.owner, issue:row.issue || row.status,
-      action:manager ? "审核结果" : "核对资料", detail:row.status, decision:true
+      action:row.first.stage === "review" ? "确认归档" : "核对资料", detail:row.status, decision:true
     });
   } else if (row.batchGate) {
     const {owner, title, message, action} = row.batchGate;
     if (owner === account.id && !manager && row.ruleDraft?.stage !== "returned")
       tasks.push({row,section:"payroll",owner:row.owner,issue:title,action,detail:message,decision:true});
-  } else if (row.issue && (row.gate === "review" || !!row.project?.takenBy) === manager) {
-    const action = row.gate === "review" ? "复核与归档" : row.gate === "input" ? "核对资料" : row.action;
+  } else if (row.issue && !!row.project?.takenBy === manager) {
+    const action = row.gate === "review" ? manager ? "交还业务员" : "复核与归档" : row.gate === "input" ? "核对资料" : row.action;
     tasks.push({ row, section:"payroll", owner:row.owner, issue:row.issue, action,
       detail:row.project?.summary, decision:needsDecision(row) });
   }

@@ -248,6 +248,7 @@ function Choices({ code, answer, evidence, desk }) {
     {p.groupId && <button onClick={() => Office.payroll()}>{ui("查看批量任务")}</button>}
   </>;
   if (p.awaitingInput || (p.done && !p.archived)) return <>
+    {p.done && p.takenBy && !sales && <button onClick={() => ProjectFlow.takeOver(code,false)}>{ui("交还业务员")}</button>}
     {code === "A" && p.done && blocked && <button onClick={openRevision}>{ui("查看本轮明细")}</button>}
     {blocked ? desk && <small>{blocked}</small> : <>
       <button onClick={() => answer(p.awaitingInput ? "确认识别结果" : "确认归档")}>

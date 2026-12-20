@@ -1,5 +1,9 @@
+import { sharedStore } from "./dataStore.js";
+import { dataset } from "./localData.js";
 // Monthly front-end adapter. Only store approved unit-rate references, explicit
 // corrections and revision history. Source uploads stay in the file reader.
+import { calculateA } from "./aCalculation.js";
+import { reportTemplates } from "./aReportSettings.js";
 import { PayrollRecords } from "./shared/records.js";
 import { getAccount } from "./accounts.js";
 import { nightRate, selectRuleVersion } from "./ruleEngine.js";
@@ -8,16 +12,16 @@ const sample = PayrollRecords.A;
 const key = period => "nexus:payroll:A:v1:" + period;
 const cents = n => Math.round(n * 100);
 const money = n => cents(n) / 100;
-const months = ["2026-08", "2026-09"];
-const base = {version:1, rate:15, scope:"本期名册", effectiveDate:"2026-08-01"};
+const months = dataset.monthsA;
+const base = dataset.baseA;
 let editable = () => true;
 export function setAEditGuard(fn) { editable = fn; }
 function load(name, fallback) {
-  try { return JSON.parse(globalThis.localStorage?.getItem(name)) ?? fallback; }
+  try { return JSON.parse(sharedStore.getItem(name)) ?? fallback; }
   catch { return fallback; }
 }
 function save(period, state) {
-  try { localStorage.setItem(key(period), JSON.stringify(state)); }
+  try { sharedStore.setItem(key(period), JSON.stringify(state)); }
   catch { throw new Error("无法保存本轮核算，请检查浏览器存储空间。"); }
 }
 function applicable(period) {
@@ -56,7 +60,9 @@ function project(period, state) {
     const id=t[1], wage=data.salary.find(r=>r[1]===id);
     const originalNights=t[3];
     const edit=current.get(id);
-    const nights=edit?.to ?? originalNights;
+    const days=state.attendance?.[id];
+    if (days) t.splice(6,t.length-6,...days);
+    const nights=edit?.to ?? (days ? days.filter(mark=>mark==="夜").length : originalNights);
     const rate=policy.originalOnly && !originalNights ? base.rate : policy.rate;
     const amount=money(nights*rate);
     const gross=money(wage[3]-wage[8]+amount);
@@ -65,13 +71,22 @@ function project(period, state) {
     wage[8]=amount;
     return {id,nights,rate,amount,gross,originalNights,cell:edit?.cell,updated:!!edit};
   });
-  const total=employees.reduce((sum,e)=>sum+cents(e.gross),0)/100;
+  const {rows,gross:total}=calculateA({employees,data});
+  for(const row of rows) {
+    const person=employees.find(e=>e.id===row.id);
+    person.gross=row.gross;
+    const wage=data.salary.find(r=>r[1]===row.id);
+    wage[3]=row.gross;
+    wage[10]=row.absence;
+    wage[11]=row.shared;
+    data.time.find(t=>t[1]===row.id)[4]=row.leave.length;
+  }
   const nights=employees.reduce((sum,e)=>sum+e.nights,0);
   const allowance=employees.reduce((sum,e)=>sum+cents(e.amount),0)/100;
   const note=(period===months[1]?"9 月试算沿用 8 月的班次及其他工资项。":"")+
     (policy.originalOnly?"新单价只适用于原有补助资格人员，暂按原考勤表中有夜班记录的人员认定。":"本次试算仅根据夜餐补助标准和夜班次数调整应发工资。");
   return {period,blocker:"",...policy,nights,total,allowance,meal:meal[6],batch:changes.length+1,employees,changes,
-    locked:!!state.rule,archived:!!state.archived,note,data};
+    locked:!!state.rule,archived:!!state.archived,note,data,reportTemplates:state.reportTemplates,mealPeriods:state.mealPeriods,revision:state.revision,sourceMode:state.sourceMode};
 }
 export function readA(period=months[0]) {
   return project(period,load(key(period),{}));
@@ -89,18 +104,39 @@ export function lockA(period=months[0]) {
   }
   return project(period,state);
 }
+export function applySource(period, review) {
+  const state=load(key(period),{});
+  if(state.archived || state.rule) throw new Error("本批资料已锁定。");
+  state.attendance=review.attendance;
+  state.sourceMode=review.mode;
+  save(period,state);
+}
+
+export function archivesA(period) {
+  return load(key(period),{}).archives || [];
+}
+
 export function archiveA(period=months[0]) {
+  if(getAccount().id!=="sales") throw new Error("请由业务员确认归档。");
   lockA(period);
   const state=load(key(period),{});
+  if(state.archived) return project(period,state);
   state.archived=true;
+  state.reportTemplates=reportTemplates("A");
+  state.mealPeriods=months.filter(m=>m!==period).flatMap(m=>{
+    const last=archivesA(m).at(-1);
+    return last ? [{period:m,data:{meals:last.run.data.meals}}] : [];
+  });
+  state.archives ||= [];
+  state.archives.push({at:Date.now(),by:getAccount().name,run:project(period,state)});
   save(period,state);
   return project(period,state);
 }
 // The review dialog and final write share validation. A preview does not lock
 // the rule, persist corrections, advance the project or invalidate an approval.
-function prepareChange(period,state,{id,field,value,reason,source,origin,expectedFrom,edits=[{id,field,value,expectedFrom}],expectedBatch,expectedVersion}) {
+function prepareChange(period,state,{id,field,value,reason,source,origin,expectedFrom,edits=[{id,field,value,expectedFrom}],expectedBatch,expectedVersion}, reissue=false) {
   const before=project(period,state);
-  if (!months.includes(period) || before.archived || getAccount().id!=="sales" || !editable(period))
+  if (!months.includes(period) || before.archived || getAccount().id!=="sales" || (!reissue && !editable(period)))
     throw new Error("请由业务员在待核实且未归档的本期任务中更正。");
   if (expectedBatch!=null && expectedBatch!==before.batch) throw new Error("资料已更新，请重新核实更正内容。");
   if (before.blocker) throw new Error(before.blocker);
@@ -171,4 +207,44 @@ export function requestCorrection(period,request,onResolved) {
   };
   window.dispatchEvent(new CustomEvent("a:review",{detail:review}));
   return draft;
+}
+
+// Corrections branch from an immutable archive. History continues to resolve
+// to the signed version until a new review and signature have completed.
+export function reviseArchive(period, request, commit=false) {
+  const state=load(key(period),{});
+  const before=project(period,state);
+  const policy=applicable(period);
+  if(!state.archived || getAccount().id!=="sales" || before.batch!==request.expectedBatch)
+    throw new Error("归档记录已变更，请重新打开。");
+  if(policy.blocker) throw new Error(policy.blocker);
+  if(!request.reason?.trim()) throw new Error("请补充更正原因。");
+  state.archives ||= [];
+  if(!state.archives.length) state.archives.push({at:null,by:"—",run:before});
+  const ruleOnly=request.field==="rule";
+  if(ruleOnly && policy.version===before.version) throw new Error("本期没有新生效的规则。");
+  state.archived=false;
+  delete state.reportTemplates;
+  delete state.mealPeriods;
+  state.rule=policy;
+  const change=ruleOnly ? {field:"rule",id:"A",from:before.rate,to:policy.rate,edits:[],
+    period,at:Date.now(),batch:before.batch+1,version:policy.version,by:getAccount().name,
+    reason:request.reason.trim(),source:"已发布规则",origin:"小规"} :
+    prepareChange(period,state,{...request,source:"归档更正",origin:"业务员"},true);
+  state.changes=[...(state.changes || []),change];
+  const after=project(period,state);
+  Object.assign(change,{beforeTotal:before.total,beforeEmployees:before.employees,
+    beforeMeal:before.meal,total:after.total,delta:money(after.total-before.total),previousVersion:before.version});
+  state.revision={parent:before.batch,by:change.by,at:change.at,reason:change.reason};
+  if(commit) {
+    save(period,state);
+    if(globalThis.window?.dispatchEvent) {
+      window.dispatchEvent(new CustomEvent("a:changed",{detail:{...change,reopened:true}}));
+      window.dispatchEvent(new Event("office:board"));
+    }
+  }
+  return {before,after,change};
+}
+export function nextEdition(period) {
+  return applicable(period);
 }

@@ -2,7 +2,7 @@ body:has(#rawRecognition[open]) {
   overflow: hidden;
 }
 #rawRecognition {
-  --rr-accent: var(--nx-lime, #c9d996);
+  --rr-accent: var(--nx-lime);
   --rr-red: var(--nx-red, #ff807a);
   --rr-line: var(--nx-line, #ffffff15);
   --rr-muted: var(--nx-muted, #a2a7a4);
@@ -195,7 +195,7 @@ body:has(#rawRecognition[open]) {
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  background: #1a1e1f;
+  background: var(--nx-panel);
   border-radius: 14px;
   padding: 0 14px 14px;
   box-shadow:
@@ -205,8 +205,8 @@ body:has(#rawRecognition[open]) {
 }
 .rr-photo .rr-paper {
   background:
-    linear-gradient(124deg, #e2effe11, transparent 70%, #0f151934),
-    radial-gradient(ellipse at 60% 0%, #67747825, transparent 78%), #292f33;
+    linear-gradient(124deg, color-mix(in srgb,var(--nx-lime) 6%,transparent), transparent 70%),
+    radial-gradient(ellipse at 60% 0%, var(--nx-control), transparent 78%), var(--nx-panel);
   box-shadow:
     0 16px 36px #0007,
     0 3px 5px #0007,
@@ -267,12 +267,12 @@ body:has(#rawRecognition[open]) {
   z-index: 1;
 }
 .rr-scroll th {
-  background: #292d2f;
+  background: var(--nx-bg);
   color: #ccd1cf;
   font-size: 12px;
 }
 .rr-photo .rr-scroll th {
-  background: #3c4449;
+  background: var(--nx-control);
   color: #e2e6e5;
 }
 .rr-scroll thead {
@@ -562,7 +562,7 @@ body:has(#rawRecognition[open]) {
 }
 #rawRecognition footer nav button[aria-pressed="true"] {
   color: var(--rr-accent);
-  background: #c9d9960f;
+  background: color-mix(in srgb,var(--nx-lime) 8%,transparent);
 }
 #rawRecognition footer [data-proof] i {
   position: absolute;
@@ -963,4 +963,17 @@ body:has(#rawRecognition[open]) {
   #rawRecognition .rr-brand {
     display: none;
   }
+}
+
+/* Keep the source viewer on the same theme as the review dialog. */
+#rawRecognition {background:var(--nx-panel);border-color:var(--nx-line)}
+#rawRecognition::backdrop {background:color-mix(in srgb,var(--nx-bg) 70%,transparent)}
+#rawRecognition .rr-source {background:radial-gradient(ellipse at 50% 60%,var(--nx-control),transparent),var(--nx-bg)}
+#rawRecognition .rr-side,#rawRecognition .rr-docs {background:var(--nx-panel);color:var(--nx-text)}
+#rawRecognition .rr-alert .rr-mark {background:var(--issue-face);color:var(--issue-ink);outline-color:var(--issue-ring)}
+#rawRecognition [data-rr="result"],#rawRecognition[data-playing="false"] [data-rr="toggle"],#rawRecognition .rr-packet {
+  background:var(--primary,var(--nx-lime));color:var(--on-primary,var(--nx-bg))
+}
+#rawRecognition [data-rr="result"]:hover,#rawRecognition[data-playing="false"] [data-rr="toggle"]:hover {
+  background:var(--nx-lime);color:var(--nx-bg)
 }

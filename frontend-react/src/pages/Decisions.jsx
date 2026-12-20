@@ -1,4 +1,5 @@
 import { useText } from "./Appearance.jsx";
+import { describeRules } from "./MonthlyUpdates.jsx";
 import Icon from "../Icon.jsx";
 import { useAccount } from "../accounts.js";
 import { tasksFor } from "../insights.js";
@@ -9,9 +10,11 @@ import "../styles/decisions.css";
 // are read from the same source rows the specialists have flagged.
 function describe(row) {
   const { code, gate, count } = row;
-  if (row.first) return [row.issue || row.status, count + " 人", row.first.assignee === "manager" ? "审核结果" : "核对资料"];
+  if (row.project?.awaitingSource) return ["待选择资料", count + " 人", "继续选择"];
+  if (row.first) return [row.issue || row.status, count + " 人", row.first.stage === "review" ? "确认归档" : "核对资料"];
   if (row.batchGate) return [row.batchGate.title, row.batchGate.kind==="onsite" ? "7 人" : count+" 人",row.batchGate.kind==="rule" ? "核对规则" : "补交考勤"];
   if (gate === "input") return ["核对月度资料识别结果", count + " 人", "核对资料"];
+  if (gate === "review" && row.project?.takenBy) return ["交还业务员", count + " 人", "复核结果"];
   if (gate === "review") return ["复核本期结果并确认归档", count + " 人", "复核结果"];
   const { focus } = ProjectFlow.evidence(code);
   switch (focus) {
@@ -35,10 +38,57 @@ function describe(row) {
   }
 }
 
+// Rule submissions are company-wide, even when the payroll month changes.
+export function RuleInbox({rows}) {
+  const ui = useText();
+  const account = useAccount();
+  const manager = account.id === "manager";
+  const items = rows.flatMap(row => {
+    const draft = row.ruleDraft;
+    const item = draft ?? row.versions.at(-1);
+    if (!item?.at || (manager ? draft?.stage !== "review" :
+      !(item.submittedBy === account.name || item.returns?.some(r=>r.submittedBy===account.name)))) return [];
+    return [{row,item}];
+  }).sort((a,b)=>Number(b.item.stage==="returned")-Number(a.item.stage==="returned") || b.item.at-a.item.at);
+  if (!manager && !items.length) return null;
+  const title = manager ? "待我审批" : "我的规则申请";
+  return <section className="glass rule-inbox" aria-label={ui(title)}>
+    <div className="ri-head">
+      <h2>{ui(title)} <span>{items.length}</span></h2>
+      {manager && !items.length && <span>{ui("暂无待审核规则")}</span>}
+      {manager && items.length>0 && <button onClick={Office.todos}>{ui("待办中心")} <Icon name="arrow"/></button>}
+    </div>
+    <div className="ri-list">
+      {items.map(({row,item})=>{
+        const returned = item.stage==="returned";
+        const published = !item.stage;
+        const status = published ? "已发布" : returned ? "已退回" : item.stage==="review" ? "待经理审核" : "修订中";
+        const label = !manager ? status : item.returns?.length ? "重新提交" : item.version ? "规则变更" : "首次发布";
+        const version = item.version + (published?0:1);
+        const last = item.returns?.at(-1);
+        const note = returned ? item.reason : item.changeReason || item.scope;
+        const who = returned ? item.reviewer : published ? item.operator : item.submittedBy || item.author;
+        const open = () => {
+          if (!manager && (returned || item.stage==="edit")) Office.setup(row.code,1);
+          else Office.company(row.code,"rules",published ? {version} : {submittedAt:item.submittedAt});
+        };
+        return <button className="ri-item" data-code={row.code} key={row.code + item.at}
+          data-returned={returned} onClick={open}>
+          <span><strong>{ui(row.name)}　V{version}</strong><small>{ui(label)}{last && !returned && item.stage==="review" ? " · "+ui("第")+" "+(item.returns.length+1)+" "+ui("轮") : ""}</small></span>
+          <span><strong>{ui(describeRules(item))}</strong><small title={note}>{note}</small></span>
+          <span><strong>{ui(who)} · {new Date(item.at).toLocaleString(undefined,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})}</strong>
+            <small>{item.effectiveDate} {ui("起")}</small></span>
+          <span className="ri-go">{ui(manager?"审核规则":returned?"修改规则":item.stage==="edit"?"继续修订":"查看规则")}<Icon name="arrow"/></span>
+        </button>;
+      })}
+    </div>
+  </section>;
+}
+
 export default function Decisions({ rows, month }) {
   const ui = useText();
   const account = useAccount();
-  const pending = rows.flatMap(row => tasksFor(row, account)).filter(task => task.decision);
+  const pending = rows.flatMap(row => tasksFor(row, account)).filter(task => task.decision && task.section !== "rules");
   if (!pending.length) return null;
   return <section className="wb-decisions glass" aria-label={ui(month + " 需要我决策")}>
     <div className="wd-head">

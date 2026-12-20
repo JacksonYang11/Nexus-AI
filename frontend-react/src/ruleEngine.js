@@ -96,6 +96,7 @@ export function ruleItems(summary, source, previous) {
 export function ruleContent(summary, source, details) {
   return {
     summary:clean(summary), source:clean(source), scope:clean(details.scope),
+    changeReason:clean(details.changeReason),
     effectiveDate:clean(details.effectiveDate), materials:list(details.materials),
     evidence:list(details.evidence), formula:clean(details.formula),
     expectedAmount:clean(details.expectedAmount) === "" ? null : Number(details.expectedAmount),

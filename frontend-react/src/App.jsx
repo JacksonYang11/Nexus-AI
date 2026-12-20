@@ -15,6 +15,8 @@ import { AppearanceProvider, useText } from './pages/Appearance.jsx'
 import Contract from './pages/Contract.jsx'
 import Icon from './Icon.jsx'
 import './styles/transitions.css'
+import "./styles/desk-states.css"
+import "./styles/office-states.css"
 
 const pages = { board: Workbench, clients: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
 

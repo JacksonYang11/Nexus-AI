@@ -4,7 +4,7 @@ import { getAccount, setAccount, noticesFor } from "../src/accounts.js";
 import { tasksFor } from "../src/insights.js";
 import { calculateRule, ruleItems, selectRuleVersion, validateRulePlan } from "../src/ruleEngine.js";
 import {
-  boardRows, checkRule, publishRules, readProfiles, registerRuleSource,
+  boardRows, checkRule, isCurrentRuleNotice, publishRules, releaseRules, readProfiles, registerRuleSource,
   reviewRules, ruleVersions, runRuleValidation, storeDraft,
 } from "../src/boardState.js";
 
@@ -146,4 +146,85 @@ test("arithmetic is restricted; invalid, conflicting or unknown formulas fail cl
     "夜餐补助　夜班数 × 18 元，另按每班补贴 25 元。","未知字段 × 3",
     "出勤折算　月薪标准 × 5 ÷ 0","补贴　另行确认",
   ]) assert.equal(validateRulePlan("M05",{...plan,summary}).ok,false,summary);
+});
+
+test("经理批准并发布时自动重做整版计算校验，失败不留批准状态",()=>{
+  const text=ruleVersions("A",true)[0].summary.replace(original,changed);
+  save("A",text);
+  confirmAll("A");
+  save("A",text,"review");
+  assert.throws(()=>releaseRules("A",basis("A")),/经理/);
+  setAccount("manager");
+  const version = releaseRules("A",basis("A"));
+  assert.equal(version.version,2);
+  assert.ok(version.validation.ok && version.approvedAt);
+  assert.equal(row("A").ruleDraft,null);
+  assert.throws(()=>releaseRules("A",basis("A")),/暂无/);
+
+  setAccount("sales");
+  const invalid = {...plan,formula:"1+1",expectedAmount:3};
+  save("M05","条款","edit",invalid);
+  confirmAll("M05");
+  save("M05","条款","review",invalid);
+  setAccount("manager");
+  assert.throws(()=>releaseRules("M05",basis("M05")),/校验未通过/);
+  assert.equal(row("M05").versions.length,0);
+  assert.equal(row("M05").ruleDraft.approvedAt,undefined);
+  assert.equal(row("M05").ruleDraft.validation.ok,false);
+});
+
+test("A 公司退回重提会产生独立通知，旧审批链接失效，发布后保留两轮依据",()=>{
+  const sales = getAccount();
+  const text = ruleVersions("A",true)[0].summary.replace(original,changed);
+  const firstPlan = {...plan, changeReason:"按客户要求调高夜餐补助"};
+  const notices = actor => noticesFor(actor,[row("A")],{});
+  save("A",text,"edit",firstPlan);
+  confirmAll("A");
+  save("A",text,"review",firstPlan);
+  assert.deepEqual(notices(sales),[]);
+  const manager = setAccount("manager");
+  const pending = notices(manager)[0];
+  const submitted = basis("A");
+  assert.equal(pending.destination,"rules");
+  assert.match(pending.detail,/V2.*2026-09-01.*按客户要求/);
+  assert.ok(isCurrentRuleNotice("A",pending.focus));
+  reviewRules("A",submitted,"请明确原有人员范围");
+  assert.equal(isCurrentRuleNotice("A",pending.focus),false);
+  assert.deepEqual(notices(manager),[]);
+  const returned = notices(sales)[0];
+  assert.ok(isCurrentRuleNotice("A",returned.focus));
+  assert.match(returned.detail,/请明确原有人员范围/);
+  setAccount("sales");
+  const updated = {...firstPlan,scope:"原享受补助的夜班人员",changeReason:"已按回函补充夜班人员范围"};
+  save("A",text,"edit",updated);
+  assert.equal(isCurrentRuleNotice("A",returned.focus),false);
+  assert.throws(()=>save("A",text,"review",updated),/整版/);
+  confirmAll("A");
+  save("A",text,"review",updated);
+  assert.deepEqual(notices(sales),[]);
+  assert.throws(()=>save("A",text,"edit",firstPlan),/等待/);
+  setAccount("manager");
+  const second = notices(manager)[0];
+  assert.equal(second.title,"薪资规则重新提交");
+  assert.notEqual(second.id,pending.id);
+  assert.ok(isCurrentRuleNotice("A",second.focus));
+  assert.equal(isCurrentRuleNotice("A",pending.focus),false);
+  assert.throws(()=>releaseRules("A",submitted),/已更新/);
+  const version = releaseRules("A",basis("A"));
+  assert.equal(isCurrentRuleNotice("A",second.focus),false);
+  assert.equal(version.changeReason,updated.changeReason);
+  assert.equal(version.returns.length,1);
+  const previous = version.returns[0];
+  assert.equal(previous.submittedAt,pending.focus.submittedAt);
+  assert.equal(previous.changeReason,firstPlan.changeReason);
+  assert.equal(previous.scope,firstPlan.scope);
+  assert.equal(previous.returns,undefined);
+  assert.equal(previous.reason,"请明确原有人员范围");
+  assert.equal(notices(manager)[0].own,true);
+  const released = notices(sales)[0];
+  assert.equal(released.own,false);
+  assert.deepEqual(released.focus,{version:2});
+  assert.ok(isCurrentRuleNotice("A",released.focus));
+  assert.equal(tasksFor(row("A"),manager).length,0);
+  assert.equal(tasksFor(row("A"),sales).length,0);
 });

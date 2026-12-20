@@ -117,7 +117,7 @@ function task(row) {
     return {stage:"question",title:q.heading,owner:p.takenBy || "sales",role:code==="C"?0:3,action:q.confirm,message:q.message};
   }
   if (p.done) return {
-    stage:"result", title:p.archived ? "已归档" : "核算结果待审核", owner:"manager", role:3, action:"确认结果并归档",
+    stage:"result", title:p.archived ? "已归档" : p.takenBy ? "待交还业务员" : "待确认归档", owner:p.takenBy || "sales", role:3, action:p.takenBy ? "交还业务员" : "确认结果并归档",
     message:code==="A" ? "跨期餐费已分列。请核对本期工资、餐费和复核记录。" :
       code==="B" ? "我已将 6 笔延付差异单列。归档保留原表和参考金额，差异仍需跟进。" :
       "我已把缺少考勤和标准的员工单列。本次归档保留试算明细，最终应发还要等单位核实。",
@@ -135,18 +135,18 @@ function Sheet({row, item, editable, close}) {
   const [error,setError] = useState("");
   const canReturn = editable && ["approve","validate","publish"].includes(stage);
   const needNote = returning || stage==="submit";
-  function proceed() {
+  async function proceed() {
     setError("");
     try {
       if (stage === "existing") { close(); Office.company(code,"rules"); return; }
       if (gate) {
         resolveGate(row, note, returning ? note : undefined);
-        if (stage==="submit" || returning) close();
+        close();
         return;
       }
       let ok;
-      if (stage === "input") ok = confirmInput(code);
-      if (stage === "result") ok = archive(code);
+      if (stage === "input") ok = await confirmInput(code);
+      if (stage === "result") ok = p.takenBy ? ProjectFlow.takeOver(code,false) : await archive(code);
       if (stage === "question") {
         const {focus} = ProjectFlow.evidence(code);
         if (p.waiting && ProjectFlow.question(code).confirm === action) {
@@ -204,7 +204,7 @@ export function BatchAction({row, className="", trigger, id}) {
   },[visible]);
   if (!item) return <button className={"ba-trigger "+className} onClick={()=>Office.flow(row.code)}>{ui("查看流转")}</button>;
   const editable = !row.project.archived && account.id===item.owner;
-  const label = item.stage==="result" ? editable ? "审核结果" : "查看结果" :
+  const label = item.stage==="result" ? editable ? item.action : "查看结果" :
     !editable ? "查看待办" : item.stage==="input" ? "核对资料" :
     item.stage==="question" ? "处理差异" : item.stage==="submit" ? "处理规则冲突" : item.action;
   const close = ()=>setOpen(false);

@@ -9,9 +9,10 @@ import { observeHandoffs } from "./flowLayout.js";
 
 function progressLabel(project, intake, rules, work) {
   if (!project.started) return "待安排";
+  if (project.awaitingSource) return "待选择资料";
   const gate = gateForProject(project);
   if (gate) return gate.title;
-  if (ProjectFlow.waitingFor(project)) return project.done ? "待经理复核" : "待业务员确认";
+  if (ProjectFlow.waitingFor(project)) return project.takenBy ? "经理接管中" : "待业务员确认";
   if (project.done) return project.archived ? "已归档" : "待确认归档";
   if (project.awaitingInput) return "待确认识别结果";
   if (project.prechecking) return "算前核实 " + (project.checkIndex + 1) + "/3";
@@ -140,6 +141,8 @@ function Briefing({ code, room, prompts, revealBasis }) {
     <p id="speech" aria-live="polite" data-progress={note ? "" : undefined}>{ui(text)}
       {!note && <LanBasis basis={projectBasis(project)} reveal={revealBasis}/>}
     </p>
+    {project.awaitingSource && <button className="co-btn primary" onClick={ProjectFlow.resumeSource}>{ui("选择算薪资料")}</button>}
+    {project.archived && <button className="co-btn" onClick={()=>Office.company(code,"history")}>{ui("查看归档记录")} <Icon name="arrow"/></button>}
     <WorkReply leading={<LanMic/>} code={code} answer={text => session.current.answer(text)} evidence={evidence}>{prompts.bar}</WorkReply>
   </section>;
 }

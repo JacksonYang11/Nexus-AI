@@ -1,3 +1,4 @@
+import { dataset } from "../localData.js";
 import { useText } from "./Appearance.jsx";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Docs, IntakeData } from "../runtime.js";
@@ -25,7 +26,7 @@ async function extract(file) {
   return {name:file.name, rows, text};
 }
 
-const sample = "从9月1日起，A公司原来有夜餐补助的人，每班改发18元。";
+const sample = dataset.examples.night;
 export default function RuleChange(props) {
   return <ChangeInput {...props} key={props.row.code + ":" + (props.initial?.at || props.initial?.mode || "")}/>;
 }

@@ -26,6 +26,24 @@ export function deskOperations(code, role, evidence) {
     return b;
   }
   const tool = (label, action) => button(bar, label, action);
+  // Keep the active shortcut in sync with the table's own filter, including
+  // when the same document is opened from a handoff or a saved session.
+  function filterTools(groups) {
+    const controls = groups.map(([label, key, filter]) =>
+      tool(label, () => view(key ?? evidence.current(), filter)),
+    );
+    const sync = () => {
+      const chosen = area.querySelector(".pd-filter")?.value || "";
+      const current = area.querySelector(".pd-file")?.value ?? evidence.current();
+      controls.forEach((btn, i) => {
+        const [, key, filter] = groups[i];
+        btn.setAttribute("aria-pressed", (key == null || key === current) && filter === chosen);
+      });
+    };
+    area.addEventListener("change", sync, {capture:true, signal});
+    area.addEventListener("work:sheet", sync, {signal});
+    sync();
+  }
   function close() {
     drawer.hidden = true;
     drawer.replaceChildren();
@@ -287,13 +305,12 @@ export function deskOperations(code, role, evidence) {
   if (role === 0) {
     tool("查看来源", source);
     tool("识别字段", inspect);
-    const [label, key, filter] = {
+    const shortcut = {
       A: ["筛跨期餐费", "meals", "跨期人员"],
       B: ["筛缺勤记录", "attendance", "有缺勤"],
       C: ["筛待归属", "attendance", "待归属"],
     }[code];
-    tool(label, () => view(key, filter));
-    tool("全部记录", () => view(evidence.current(), ""));
+    filterTools([shortcut, ["全部记录", null, ""]]);
   }
   if (role === 1) {
     const d = data("rules");
@@ -367,22 +384,7 @@ export function deskOperations(code, role, evidence) {
         ["零标准", "salary", "零标准"],
       ],
     }[code];
-    const groupsUI = groups.map(([label, key, filter]) =>
-      tool(label, () => view(key, filter)),
-    );
-    const updateGroup = () => {
-      const chosen = area.querySelector(".pd-filter")?.value || "";
-      const key = area.querySelector(".pd-file")?.value;
-      groupsUI.forEach((btn, i) =>
-        btn.setAttribute(
-          "aria-pressed",
-          groups[i][1] === key && groups[i][2] === chosen,
-        ),
-      );
-    };
-    area.addEventListener("change", updateGroup, {capture:true, signal});
-    area.addEventListener("work:sheet", updateGroup, {signal});
-    updateGroup();
+    filterTools(groups);
     const hint = document.createElement("span");
     hint.textContent = "点金额看来源";
     bar.append(hint);

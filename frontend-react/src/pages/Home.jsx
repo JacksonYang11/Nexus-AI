@@ -1,11 +1,15 @@
 import { useText } from "./Appearance.jsx";
 import { homePrompts, LanBasis, LanMic, projectBasis, useLanPrompts } from "./lanPrompts.jsx";
-import { getAccount } from "../accounts.js";
+import { getAccount, useAccount } from "../accounts.js";
+import RuleRelay from "./RuleRelay.jsx";
 import { readA } from "../aPayroll.js";
 import { routeChange } from "./rule-request.js";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon.jsx";
 import "../styles/home-digits.css";
+import { officeTasks, orderTasks, day } from "../officeTasks.js";
+import "../styles/task-rail.css";
+import CompanySearch from "./CompanySearch.jsx";
 import { reviewCompany, useBoard } from "../board.js";
 import { requestBatch, showClients } from "./Workbench.jsx";
 import {
@@ -14,55 +18,9 @@ import {
 } from "../runtime.js";
 
 const stepTitles = ["资料核对", "规则核对", "薪酬核算", "结果复核"];
-const scope = {
-  A: "11 人考勤、12 笔用餐、3 笔扣款",
-  B: "252 名员工，另有 7 名驻场人员",
-  C: "14 份考勤转录、22 人工资标准",
-};
 const approval = p => p.awaitingInput || (p.done && !p.archived);
-const pending = p => p.started && (p.waiting || approval(p));
+const pending = p => p.started && (p.awaitingSource || p.waiting || approval(p));
 const paused = p => p.intakePaused || p.workPaused || p.held;
-
-function overview(projects) {
-  for (const [test, title] of [
-    [pending, "待确认"],
-    [p => p.active && !paused(p), "处理中"],
-    [paused, "已暂停"],
-    [p => p.archived, "已完成"],
-  ]) {
-    const count = projects.filter(test).length;
-    if (count) return count + " 项" + title;
-  }
-  return "";
-}
-
-function state(p) {
-  if (p.archived) return "已归档";
-  if (ProjectFlow.waitingFor(p)) return p.done ? "待经理复核" : "待业务员确认";
-  if (approval(p)) return "待确认";
-  if (paused(p)) return "已暂停";
-  if (p.waiting) return "待确认";
-  if (p.dispatching) return "派单中";
-  if (p.role === 1 && p.rulesReady) return "文档就绪";
-  return "工作中";
-}
-
-function phaseOf(p) {
-  if (!p?.started) return "idle";
-  if (p.archived) return "done";
-  return pending(p) || paused(p) ? "waiting" : "working";
-}
-
-function assignment(projects, role, active) {
-  const jobs = projects.filter(p => p.started && !p.dispatching && p.role === role && !p.archived);
-  const job = jobs.find(p => p.code === active) || jobs.find(p => p.active) || jobs[0];
-  if (!job) return { label: "摸鱼中", phase: "idle", code: active };
-  return {
-    code: job.code,
-    phase: phaseOf(job),
-    label: (jobs.length > 1 ? jobs.length + " 家" : job.name) + " · " + state(job),
-  };
-}
 
 // Two counter-moving layers per portrait. Repeating the same run twice
 // makes each loop seamless without scheduling any React or canvas updates.
@@ -136,6 +94,18 @@ function hover(index, onHighlight, reset) {
   };
 }
 
+function openRules(row) {
+  if (getAccount().id!=="manager") return Office.setup(row.code,1);
+  const focus = row.ruleDraft?.stage==="review" ? {submittedAt:row.ruleDraft.submittedAt} : undefined;
+  return Office.company(row.code,"rules",focus);
+}
+
+function ruleAction(row, manager) {
+  if(row.ruleDraft?.stage==="review") return manager?"审核规则":"查看提交版本";
+  if(manager) return "查看规则";
+  return row.ruleDraft?.stage==="returned" ? "修改规则" : "小规 · 规则";
+}
+
 function Station({ index, task, connected, highlight, reset, client }) {
   const ui = useText();
   const [, name, title, tone] = roles[index];
@@ -144,10 +114,16 @@ function Station({ index, task, connected, highlight, reset, client }) {
   const label = setup ? (index === 0 ? "资料已登记" : setupStage(client)) : task.label;
   return (
     <button className={"station glass" + (connected ? " connected" : "")}
-      data-state={phase} data-actor={index} style={{ "--tone": tone }}
+      data-state={phase} data-rule={task.task?.edition ? task.task.row.ruleDraft?.stage : undefined} data-actor={index} style={{ "--tone": tone }}
       aria-label={ui(name + "，" + title + "，" + (setup ? client.name + "，" : "") + "进入工位")}
-      {...hover(index, () => highlight(task.code), reset)}
-      onClick={() => setup ? Office.setup(client.code, index) : Office.desk(task.code, index)}>
+      {...hover(index, () => highlight(task.id), reset)}
+      onClick={() => {
+        if(setup) return index===1 ? openRules(client) : Office.setup(client.code,index);
+        const item=task.task;
+        if(item && !item.project) return item.edition ? openRules(item.row) : Office.company(item.code,"payroll");
+        if(item) Office.changePeriod(item.period);
+        Office.desk(task.code,index);
+      }}>
       <span className="assignment">{ui(label)}</span>
       <Portrait index={index} working={phase === "working"} />
       <span className="staff-name">{ui(name)}</span>
@@ -204,53 +180,56 @@ function projectSource(p, docs) {
   return { ...file, summary: neutral[p.code]?.[file.key] || file.summary };
 }
 
-function ProjectCard({ project: p, current, connected, highlight, reset }) {
-  const ui = useText();
-  const docs = Docs.list(p.code);
-  const file = p.started ? projectSource(p, docs) : docs[0];
-  const title = p.started ? file.title : docs.length + " 份资料";
-  const summary = p.started ? file.summary : docs.slice(0, 3).map(d => d.title).join("、");
-  const stage = p.awaitingInput || p.prechecking ? "算前核实" : p.archived ? "归档" : p.done ? "复核完成" : stepTitles[p.role];
-  // 算前由小审检查输入，仅资料环节已完成，尚未开始后续核算。
-  const progress = p.dispatching ? -1 : p.awaitingInput || p.prechecking ? 1 : p.role;
-  const className = ["project glass", !p.started && "idle-project", current && "current", connected && "connected"];
-  return (
-    <article className={className.filter(Boolean).join(" ")} data-code={p.code} data-state={phaseOf(p)}
-      style={p.started ? { "--tone": roles[p.role][3] } : undefined}
-      onFocus={() => highlight(p.code)} onBlur={reset}
-      onPointerEnter={e => { if (e.pointerType !== "touch") highlight(p.code); }}
-      onPointerLeave={reset}>
-      <button className="project-link" aria-label={ui((p.started ? "进入" : "预览") + p.name + "项目")}
-        onClick={() => Office.flow(p.code)}>
-        <span className="project-id"><strong>{ui(p.name)}</strong><small>{p.count} {ui("人")}</small>
-          {p.started
-            ? <span className="stage-owner">{ui(p.dispatching || p.archived ? "阿岚" : roles[p.role][1])}<i />{ui(p.dispatching ? "安排核算" : stage)}</span>
-            : <span className="idle-state">{ui("待安排")}</span>}
-          <Icon name="arrow" />
-        </span>
-        <span className="project-line">
-          {p.started ? <><span className="stage-status">{ui(state(p))}</span><span>{ui(p.summary)}</span></> : ui(scope[p.code])}
-        </span>
-        {p.started && <span className="project-meter" aria-label={ui("当前进度 " + stage)}>
-          {roles.map(([, name], i) => <i key={name} className={p.done || i < progress ? "past" : !p.awaitingInput && i === progress ? "now" : ""} />)}
-        </span>}
-      </button>
-      <button className="source" data-key={file.key} title={ui(p.started ? summary : "查看" + p.name + "资料")}
-        onClick={() => Office.files(p.code, file.key)}>
-        <Icon name={p.started ? "list" : "folder"} /><span>{ui(title)}</span><small>{ui(summary)}</small>
-      </button>
-    </article>
-  );
+function ProjectCard({task,current,highlight,reset}) {
+  const ui=useText();
+  const manager=useAccount().id==="manager";
+  const {row,project:p,type,steps,index,role,stage,detail,status,period,edition}=task;
+  const done=status==="done";
+  const reference=edition ? "V"+edition : period;
+  const relay=edition && (row.ruleDraft?.stage==="review" || row.ruleDraft?.stage==="returned" || done);
+  const action=edition ? ruleAction(row,manager) : p?.awaitingSource ? "选择算薪资料" : status==="waiting" ? "去处理" : null;
+  const file=p && p===Office.projects[p.code] && projectSource(p,Docs.list(p.code));
+  function visit() {
+    if(edition) return done ? Office.company(row.code,"rules",{version:edition}) : openRules(row);
+    Office.changePeriod(period);
+    if(done) return Office.company(row.code,"history");
+    if(p) return Office.flow(p.code);
+    Office.company(row.code,"payroll");
+  }
+  return <article data-task={task.id} data-code={row.code} data-state={status} data-rule={edition ? row.ruleDraft?.stage : undefined}
+    className={"glass project"+(current?" current":"")}
+    onFocus={()=>highlight(task.id)} onBlur={reset}
+    onPointerEnter={e=>{if(e.pointerType!=="touch")highlight(task.id)}} onPointerLeave={reset}>
+    <button className="project-link" onClick={visit} aria-label={ui("进入"+row.name+"项目")+" "+reference+" "+ui(type)}>
+      <span className="project-id"><strong>{ui(row.name)}</strong><small>{reference}</small>
+        <span className="stage-owner">{ui(type)}</span><Icon name="arrow"/></span>
+      <span className="project-line">
+        <span className="stage-status">{ui(relay ? stage : {done:"已完成",paused:"已暂停",working:"处理中",waiting:"待确认"}[status])}</span>
+        {relay ? done && detail && <span>{ui(detail)}</span> : <span>{ui(stage)} · {ui(p?.dispatching||done?"阿岚":roles[role][1])}</span>}
+      </span>
+      {relay && <RuleRelay row={row}/>}
+      {!done&&<span className="project-meter" aria-label={ui(stage)}>{steps.map((label,i)=>
+        <i key={label} title={ui(label)} className={i<index?"past":i===index?"now":""}/>)}</span>}
+    </button>
+    {!done&&<button className="source" title={ui(detail)} onClick={()=>{
+      if(p?.awaitingSource && getAccount().id==="sales") {Office.changePeriod(period);ProjectFlow.resumeSource();}
+      else if(p && status==="waiting") {Office.changePeriod(period);Office.company(row.code,"payroll");}
+      else if(file) Office.files(row.code,file.key);
+      else visit();
+    }}><Icon name={file?"folder":"list"}/><span>{ui(action||file?.title||"查看进度")}</span><small>{ui(detail)}</small></button>}
+  </article>;
 }
 
 function AssignmentWire({ project }) {
   const wire = useRef(null);
   const [link, setLink] = useState(null);
   const { code, role } = project;
-  const waiting = phaseOf(project) === "waiting";
+  const waiting = project.status === "waiting";
+  const submitting = project.edition && project.row.ruleDraft?.stage==="review";
   useLayoutEffect(() => {
     const home = wire.current.parentElement;
     const card = home.querySelector(".project.current");
+    if(!card) return;
     const stations = home.querySelectorAll(".station");
     const secretary = home.querySelector(".secretary");
     function measure() {
@@ -272,11 +251,18 @@ function AssignmentWire({ project }) {
     measure();
     const observer = new ResizeObserver(measure);
     for (const node of [home, card, secretary, stations[role]]) observer.observe(node);
-    return () => observer.disconnect();
-  }, [code, role]);
-  return <svg ref={wire} id="assignmentWire" aria-hidden="true" style={{ color: waiting ? "var(--nx-red)" : "var(--nx-lime)" }}>
+    let frame;
+    const start=performance.now();
+    function follow(now) {
+      measure();
+      if(now-start<550) frame=requestAnimationFrame(follow);
+    }
+    frame=requestAnimationFrame(follow);
+    return () => {observer.disconnect();cancelAnimationFrame(frame)};
+  }, [code,role,project.id,project.status]);
+  return <svg ref={wire} id="assignmentWire" aria-hidden="true" style={{ color: waiting && !submitting ? "var(--nx-red)" : "var(--nx-lime)" }}>
     {link && <>
-      <path d={link.d} /><path className="charge" d={link.d} pathLength="100" />
+      <path d={link.d} /><path className="charge" d={link.d} pathLength="100" style={submitting ? {animationDirection:"reverse"} : undefined}/>
       <circle cx={link.x} cy={link.y} r="3" /><circle cx={link.tx} cy={link.ty} r="3" />
     </>}
   </svg>;
@@ -309,6 +295,8 @@ function correctionResponse(text, period) {
 // Text input and the voice transcript share one explicit dispatch boundary.
 function respond(q, active, previous, client, rows) {
   const context = Office.intent(q);
+  const requested = rows.find(row => q === "查看" + row.name + "的规则审核记录");
+  if (requested) return openRules(requested);
   const all = !context.codes.length && /名下|三家|全部公司|所有公司|批量/.test(q);
   const group = all ? ["A","B","C"] : context.codes;
   if (!context.denied && !context.dateMismatch && !client && (group.length > 1 || /批量/.test(q))) {
@@ -448,7 +436,7 @@ const portraitField = (
   </svg>
 );
 
-function Secretary({ project, client, rows }) {
+function Secretary({ project, client, rows, spotlight }) {
   const ui = useText();
   const panel = useRef(null);
   const form = useRef(null);
@@ -457,9 +445,17 @@ function Secretary({ project, client, rows }) {
   const choices = useRef(null);
   const [response, setAnswer] = useState(null);
   const { code, name } = client || project;
-  const answer = response?.code === code ? response : null;
   const row = rows.find(row => row.code === code);
-  const prompts = useLanPrompts(homePrompts(project, client, row));
+  const account = useAccount();
+  const answer = response?.code === code && response.month === row?.month && response.account===account.id ? response : null;
+  const manager = account.id==="manager";
+  const rule = spotlight?.edition && (!client || spotlight.row.code===client.code) ? spotlight : null;
+  const suggestions = homePrompts(project,client,row);
+  if (rule) suggestions.unshift({
+    label:rule.row.name+" · "+(rule.status==="done" ? "查看规则" : ruleAction(rule.row,manager)),
+    text:"查看"+rule.row.name+"的规则审核记录",icon:"list",
+  });
+  const prompts = useLanPrompts(suggestions);
   useLayoutEffect(() => {
     const unbind = Conversation.bind({
       panel: panel.current, input: input.current, form: form.current,
@@ -473,7 +469,7 @@ function Secretary({ project, client, rows }) {
     }
     function reviewed({detail}) {
       const {result,period} = detail;
-      setAnswer(prev => ({...correctionResponse(result,period),code,turn:(prev?.turn || 0)+1}));
+      setAnswer(prev => ({...correctionResponse(result,period),code,month:period,account:account.id,turn:(prev?.turn || 0)+1}));
     }
     window.addEventListener("a:reviewed", reviewed);
     window.addEventListener("office:progress", progress);
@@ -483,7 +479,7 @@ function Secretary({ project, client, rows }) {
       window.removeEventListener("a:reviewed", reviewed);
       window.removeEventListener("office:progress", progress);
     };
-  }, [code, name, project]);
+  }, [code, name, project, account.id]);
 
   function submit(e) {
     e.preventDefault();
@@ -492,25 +488,36 @@ function Secretary({ project, client, rows }) {
     if (!q) return;
     const result = respond(q, project.code, answer, client, rows);
     // A repeated prompt still constitutes a separate turn for the speech reader.
-    if (result) setAnswer({ ...result, code, turn: (answer?.turn || 0) + 1 });
+    if (result) setAnswer({ ...result, code, month:row?.month, account:account.id, turn: (answer?.turn || 0) + 1 });
   }
-  const [title, detail] = client ? [client.name, "小文已登记 " + client.count + " 人 · " + setupStage(client)] : briefFor(project);
-  const step = !client && !answer && ProjectFlow.stepNote(code);
-  const basis = answer ? answer.basis : !client && detail && !step && homeBasis(project);
+  // Only the read-only brief follows the rail. A live chat keeps its original recipient.
+  const shown = spotlight?.project || project;
+  const local = shown === Office.projects[shown.code];
+  const ruleBrief = rule && (rule.status==="done" ? rule.detail : rule.row.ruleDraft?.validation?.ok===false
+    ? manager ? "公式校验未通过，请退回小规修改。" : "计算校验未通过"
+    : rule.row.ruleDraft?.stage==="review"
+    ? manager ? "小规已核对整版规则，请您审核。" : "我已把小规核对的版本交给审核经理。"
+    : rule.row.ruleDraft?.stage==="returned" ? "退回原因 · "+rule.detail : rule.detail);
+  const [title, detail] = rule ? [rule.row.name+" · V"+rule.edition+" · "+rule.stage,ruleBrief] :
+    !client && !spotlight && !row?.project ? [row?.month+" · "+ui("暂无算薪任务")] : client ? [client.name, "小文已登记 " + client.count + " 人 · " + setupStage(client)]
+    : spotlight && (!spotlight.project || !local) ? [spotlight.row.name + " · " + spotlight.stage, spotlight.detail]
+    : briefFor(shown);
+  const step = !rule && !client && !answer && local && (spotlight?.project || row?.project) && ProjectFlow.stepNote(shown.code);
+  const basis = answer ? answer.basis : !client && (!spotlight || spotlight.project) && local && detail && !step && homeBasis(shown);
   return (
     <section ref={panel} className="glass secretary" aria-label={ui("与总秘书阿岚对话")}>
       {portraitField}
       <Portrait index={4} />
       <Wordmark />
       <h1 aria-label={ui("阿岚，总秘书，进入对话")}>{ui("阿岚")}</h1>
-      <div id="officeBrief" ref={reply} aria-live="polite" data-progress={step ? "" : undefined}>
+      <div id="officeBrief" ref={reply} aria-live="polite" data-rule={rule?.edition} data-progress={step ? "" : undefined}>
         {answer ? <span key={answer.turn}>{ui(answer.text)}<LanBasis basis={basis} reveal={openBasis}/></span> : <>
           {client ? <strong className="setup-name" title={ui(title)}>{ui(title)}</strong> : ui(title)}
           {detail && <p>{ui(detail)}<LanBasis basis={basis} reveal={openBasis}/></p>}
         </>}
       </div>
       <div id="officeChoices" ref={choices} hidden>
-        {!client && !answer && approval(project) && !ProjectFlow.waitingFor(project) && <button onClick={() => reviewCompany(code)}>
+        {!rule && !client && !answer && approval(project) && !ProjectFlow.waitingFor(project) && <button onClick={() => reviewCompany(code)}>
           {ui(row?.batchGate?.action || (project.awaitingInput ? "核对识别结果" : "复核与归档"))}
         </button>}
         {answer?.options?.map(([label, action]) => <button key={label} onClick={action}>{ui(label)}</button>)}
@@ -522,7 +529,7 @@ function Secretary({ project, client, rows }) {
           <Icon name="folder" />
         </button>
         <input id="request" ref={input} aria-label={ui("询问总秘书")} aria-haspopup="dialog"
-          placeholder={ui(client ? "查看公司资料或制定规则" : project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资")}
+          placeholder={ui(client ? "查看公司资料或制定规则" : rule || project.started ? "回复阿岚或交代其他任务" : "帮我算一下 A 公司的工资")}
           autoComplete="off" maxLength={180} />
         <LanMic/>
         <button aria-label={ui("发送给阿岚")} type="submit"><Icon name="send" /></button>
@@ -547,7 +554,7 @@ function SetupPicker({ clients, client, select }) {
     {client ? <>
       <span>{setupStage(client)}</span>
       <button onClick={() => Office.setup(client.code, 0)}>{ui("小文 · 资料")}</button>
-      <button onClick={() => Office.setup(client.code, 1)}>{ui("小规 · 规则")}</button>
+      <button onClick={() => openRules(client)}>{ui("小规 · 规则")}</button>
     </> : <>
       <span>{ui(pending.length ? pending.length + " 家待处理" : "规则已发布")}</span>
       <button onClick={() => select((pending[0] || clients[0]).code)}>{ui(pending.length ? "继续建档" : "查看档案")}</button>
@@ -557,7 +564,12 @@ function SetupPicker({ clients, client, select }) {
 
 export default function Home({ code, sourceCode }) {
   const ui = useText();
-  const [highlighted, highlight] = useState(code);
+  const [highlighted, highlight] = useState(null);
+  const [focus, pin] = useState(null);
+  const [pausedRotation,pause] = useState(false);
+  const [,refresh]=useState(0);
+  const rail=useRef(null);
+  const positions=useRef(new Map());
   const { rows } = useBoard();
   const clients = rows.filter(row => row.setup);
   const [profile, setProfile] = useState(() => history.state?.setupClient ?? sourceCode);
@@ -568,31 +580,79 @@ export default function Home({ code, sourceCode }) {
     setProfile(next);
   }
 
-  const projects = Object.values(Office.projects);
-  const selected = Office.projects[highlighted];
-  const connected = !(client && selected.role < 2) && selected.started && !selected.dispatching && !selected.archived && !paused(selected);
-  const preview = { highlight, reset: () => highlight(code) };
+  const projects=[Office.projectAt("2026-08"),Office.projectAt("2026-09"),Office.projects.B,Office.projects.C];
+  const tasks=officeTasks(rows,projects);
+  const display=orderTasks(tasks,focus);
+  const open=display.filter(item=>item.status!=="done");
+  const finished=display.filter(item=>item.status==="done");
+  const running=tasks.filter(item=>item.status==="working");
+  const waiting=tasks.filter(item=>item.status==="waiting");
+  const current=open.find(t=>t.id===highlighted)||open[0];
+  const connected=current && !current.project?.dispatching && current.status!=="paused";
+  const queue=running.length?running:tasks.filter(t=>t.status==="waiting");
+  const cycle=queue.map(t=>t.id).join(",");
+  const order=display.map(t=>t.id).join(",");
+  const newest=waiting[0]?.id;
+  const deadline=Math.min(...finished.map(task=>task.at+day));
+  useLayoutEffect(()=>{
+    if(!Number.isFinite(deadline)) return;
+    const id=setTimeout(()=>refresh(n=>n+1),Math.max(0,deadline-Date.now()));
+    return ()=>clearTimeout(id);
+  },[deadline]);
+  useLayoutEffect(()=>{ if(newest) pin(newest); },[newest]);
+  function rotate(items) {
+    const next=items[(items.findIndex(t=>t.id===open[0]?.id)+1)%items.length];
+    if(next) pin(next.id);
+  }
+  useLayoutEffect(()=>{
+    if(pausedRotation||highlighted||reduced.matches||open.length<2||!queue.length) return;
+    const id=setInterval(()=>{
+      if(!document.hidden && !document.querySelector("dialog[open],.office-search:focus-within,#consult:focus-within")) rotate(queue);
+    },6200);
+    return ()=>clearInterval(id);
+  },[cycle,focus,pausedRotation,highlighted,open.length,open[0]?.id]);
+  useLayoutEffect(()=>{
+    const next=new Map();
+    for(const el of rail.current?.querySelectorAll("[data-task]")||[]) {
+      const key=el.dataset.task,prior=positions.current.get(key);
+      next.set(key,el.offsetTop);
+      if(!reduced.matches && prior!==el.offsetTop) el.animate([
+        {transform:"translateY("+(prior==null?14:prior-el.offsetTop)+"px)",opacity:prior==null?0:.8},
+        {transform:"translateY(0)",opacity:1}],{duration:460,easing:"cubic-bezier(.21,.75,.21,1)"});
+    }
+    positions.current=next;
+  },[order]);
+  const reset=()=>highlight(null);
+  function assignment(i) {
+    const work=open.filter(t=>t.role===i);
+    const item=work.find(t=>t===current)||work[0];
+    const phase=item?.status==="working"?"working":item?"waiting":"idle";
+    return {phase,id:item?.id,code:item?.project?.code||code,task:item,
+      label:item ? item.row.name+" · "+item.stage:"摸鱼中"};
+  }
+  const cards=items=>items.map(task=><ProjectCard key={task.id} task={task} current={current===task} highlight={highlight} reset={reset}/>);
   return (
-    <div id="officeHome">
+    <div id="officeHome" data-quiet={!display.length && !clients.length}>
       <div className="office-team">
-        <Secretary project={Office.projects[code]} client={client} rows={rows} />
+        <Secretary project={Office.projects[code]} client={client} rows={rows} spotlight={current || finished.find(item=>item.edition)} />
         <section className="office-staff" aria-label={ui("专员工位")}>
           {roles.map(([, name], i) =>
-            <Station key={name} index={i} client={client} task={assignment(projects, i, highlighted)}
-              connected={connected && selected.role === i} {...preview} />)}
+            <Station key={name} index={i} client={client} task={assignment(i)}
+              connected={!!connected && current.role === i} highlight={highlight} reset={reset}/>)}
         </section>
       </div>
-      <section className="office-projects" aria-label={ui("本月项目")} data-project={code}>
-        <div className="projects-title"><h2>{ui("项目进度")}</h2><span>{ui(Office.projects.A.period==="2026-09" ? "A · 9 月试算　B/C · 8 月" : "2026 年 8 月")}</span>
-          <small>{overview(projects)}</small>
-          {clients.length > 0 && <SetupPicker clients={clients} client={client} select={select} />}
+      <section ref={rail} className="office-projects task-rail" aria-label={ui("本月项目")}
+        onPointerEnter={()=>pause(true)} onPointerLeave={()=>pause(false)}>
+        <div className="projects-title"><h2>{ui("项目进度")}</h2><span>{open.length}</span>
+          {waiting.length>0&&<button className="task-pending" onClick={()=>rotate(waiting)}>{ui("待确认")} {waiting.length}</button>}
+          {open.length>1&&<button className="task-next" aria-label={ui("下一项")} onClick={()=>rotate(tasks.filter(t=>t.status!=="done"))}><Icon name="back"/></button>}
         </div>
-        {projects.map(p => <ProjectCard key={p.code} project={p} current={p === selected}
-          connected={connected && p === selected} {...preview} />)}
+        <CompanySearch rows={rows}/>
+        {clients.length>0&&<SetupPicker clients={clients} client={client} select={select}/>}
+        {cards(open)}
+        {!!finished.length&&<div className="recent-finished"><h3>{ui("最近完成")} · {finished.length}</h3>{cards(finished)}</div>}
       </section>
-      {connected
-        ? <AssignmentWire project={selected} />
-        : <svg id="assignmentWire" aria-hidden="true" />}
+      {connected ? <AssignmentWire project={current} /> : <svg id="assignmentWire" aria-hidden="true" />}
     </div>
   );
 }

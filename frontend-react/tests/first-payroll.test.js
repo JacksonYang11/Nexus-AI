@@ -52,14 +52,15 @@ test("建档员工优先，上传按表头映射，月份、工号和出勤错�
   assert.throws(()=>firstTrial(rows,plan));
 });
 
-test("经理退回、更正重算、归档防改；跨月可查通知且数据独立",()=>{
+test("业务员退回、更正重算、归档防改；跨月可查通知且数据独立",()=>{
   start();
   assert.throws(()=>send("audit",{rows:readFirst(row).rows}));
   confirm();send("trial");
   assert.equal(readFirst(row).results[0].amount,4640);
   send("submit");
-  assert.throws(()=>send("archive"));
   setAccount("manager");
+  assert.throws(()=>send("archive"));
+  setAccount("sales");
   assert.throws(()=>send("return",{reason:" "}));
   send("return",{reason:"请核对第一人夜班次数"});
   setAccount("sales");
@@ -70,9 +71,9 @@ test("经理退回、更正重算、归档防改；跨月可查通知且数据�
   confirm();send("trial");send("submit");
   const september = {...row,month:"2026-09"};
   assert.equal(firstStatus(september).stage,"idle");
-  assert.equal(firstNotices(september)[0].assignee,"manager");
+  assert.equal(firstNotices(september)[0].assignee,"sales");
   assert.equal(firstNotices({...row,code:"X2"}).length,0);
-  setAccount("manager");send("archive");
+  setAccount("sales");send("archive");
   assert.equal(firstStatus(row).state,"done");
   assert.equal(readFirst(row).results[0].amount,4605);
   assert.ok(readFirst(row).events.some(e=>e.result.includes("夜班数 4 → 3")));

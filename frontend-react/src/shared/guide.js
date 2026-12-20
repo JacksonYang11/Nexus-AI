@@ -18,11 +18,43 @@ export function createGuide(close) {
     const win = frame.contentWindow
     const link = doc.getElementById('prototype')
     if (!link) return
+    // The embedded guide has its own document and cannot inherit the app theme.
+    const theme = getComputedStyle(document.documentElement)
+    for (const key of ['bg','text','muted','line','panel','control','lime','red']) {
+      const token = '--nx-' + key
+      doc.documentElement.style.setProperty(token, theme.getPropertyValue(token))
+    }
+    for (const token of ['--primary','--on-primary','--active','--rim']) {
+      doc.documentElement.style.setProperty(token, theme.getPropertyValue(token))
+    }
     const style = doc.createElement('style')
     style.textContent = `
+      :root {
+        --soft:var(--nx-lime);
+        --guide-edge:var(--rim,color-mix(in srgb,var(--lime) 42%,transparent));
+        --guide-active:var(--active,color-mix(in srgb,var(--lime) 16%,var(--paper)));
+      }
+      body {background:var(--nx-bg);color:var(--ink)}
+      ${document.documentElement.dataset.palette ? '#drawing svg {filter:grayscale(1)}' : ''}
+      .face,.options button,#employee,.calendar span {background:var(--nx-control);color:var(--ink)}
+      .conversation {background:radial-gradient(ellipse at 22% 74%,var(--guide-active),transparent 66%),var(--nx-bg)}
+      .ask {color:var(--ink);background:var(--paper);border-color:var(--line)}
+      #summary,#category,.chat-label,#detail p {color:var(--sub)}
+      #methods a:is(:hover,:focus-visible,[aria-current]),
+      :is(.options,.queue-row) button:is(:hover,:focus-visible,[aria-pressed=true]),
+      #close:is(:hover,:focus-visible),.calendar .night {
+        color:var(--lime);background:var(--guide-active);border-color:var(--guide-edge);
+        box-shadow:inset 0 0 0 1px var(--guide-edge)
+      }
+      #steps .past .node,#steps a:is(:hover,:focus-visible) .node {border-color:var(--guide-edge);color:var(--lime)}
+      #steps .past::before {background:var(--guide-edge)!important}
+      #steps a[aria-current] .node {box-shadow:0 0 0 5px var(--guide-active)}
       header .brand {display:none}
       #guideStart { border-radius:12px; padding:8px 15px; background:var(--lime); color:#171e12; font-size:14px; font-weight:550; white-space:nowrap }
-      #guideStart:hover { background:#dae9af }
+      #guideStart,#pager .primary,#pager .primary:hover,#steps a[aria-current] .node {
+        background:var(--primary,var(--lime));color:var(--on-primary,#171e12)
+      }
+      :is(#guideStart,#pager .primary):is(:hover,:focus-visible,:active) {box-shadow:inset 0 0 0 2px #fffa}
       #guideStart::after { content:"↗"; margin-left:9px }
       @media(min-width:901px){header .frame{height:56px} #team{margin-left:auto;margin-right:20px}}
       @media(max-width:365px){#team .faces {display:none} #guideStart {padding:8px 11px}}

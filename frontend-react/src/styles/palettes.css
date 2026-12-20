@@ -31,19 +31,31 @@
 [data-palette] #root > .ambient:after {background:radial-gradient(ellipse 30% 36% at 77% 30%,var(--light-c),transparent 93%)}
 [data-palette] #root .sn-nav {background:color-mix(in srgb,var(--nx-bg) 74%,transparent)}
 [data-palette] #root .sn-nav[data-open=true] {background:color-mix(in srgb,var(--nx-bg) 93%,transparent)}
-[data-palette] .sn-nav .sn-row[aria-current] {background:var(--soft)}
+:root[data-palette] .sn-nav .sn-row[aria-current] {background:var(--hover-wash);box-shadow:var(--nx-edge)}
 [data-palette] .wb-directory {--nx-glass:var(--surface)}
-[data-palette] .wb-metrics button,[data-palette] .wb-dashboard .ac-panel {background:var(--surface);box-shadow:var(--nx-edge)}
+:root[data-palette] .wb-metrics button,:root[data-palette] .wb-dashboard .ac-panel.glass {background:var(--surface);box-shadow:var(--nx-edge)}
 [data-palette] .wb-metrics button[data-metric] {--tint:var(--nx-lime)}
 [data-palette] .wb-metrics :is([data-metric=running],[data-metric=archived]) {--tint:var(--alt)}
-[data-palette] .wb-metrics button[aria-pressed=true] {
-  background:radial-gradient(ellipse at 0 0,var(--rim),transparent 90%),var(--sheet);
-  box-shadow:inset 0 0 0 1px var(--rim)
+/* The pale selection wash is independent of the status and warning colors. */
+:root[data-palette] {--hover-wash:var(--soft);--selection-edge:var(--rim)}
+:root[data-palette=mist] {--hover-wash:#fff2;--selection-edge:#ffffff73}
+:root[data-palette] .wb-metrics button:is(:hover,:focus-visible) {
+  background:linear-gradient(120deg,var(--hover-wash),transparent),var(--sheet);
+  box-shadow:inset 0 0 0 1px var(--selection-edge)
 }
-[data-palette=cobalt] .wb-metrics button[aria-pressed=true] {
-  background:linear-gradient(122deg,#154dffeb,#102e9fc9);--tint:#dceaff;
+:root[data-palette=mist] :is(.wb-metrics button,.wb-client):is([aria-pressed=true],[data-selected=true]) {
+  background:radial-gradient(ellipse at 10% 0,#ffffff38,transparent 90%),#484856ed;
+  box-shadow:inset 0 0 0 1px var(--selection-edge),inset 0 1px #fff4;
 }
-[data-palette] .wb-metrics button:hover {box-shadow:inset 0 0 0 1px var(--rim)}
+:root[data-palette=mist] .wb-metrics button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  --tint:#fff;color:white
+}
+:root[data-palette=mist] .wb-metrics button:is(:hover,:focus-visible,[aria-pressed=true]) :is(.wb-metric-label,strong,small,svg),
+:root[data-palette=mist] .wb-legend button:is([data-highlight=true],[aria-pressed=true]),
+:root[data-palette=mist] .wb-client :is(.wb-company,.wb-action):is(:hover,:focus-visible) {color:white}
+:root[data-palette=cobalt] .wb-metrics button[aria-pressed=true] {
+  background:linear-gradient(122deg,#154dffeb,#102e9fc9);--tint:#dceaff;box-shadow:inset 0 0 0 1px var(--rim)
+}
 [data-palette] .wb-metrics :is(.wb-metric-label,strong,.dot-number) {color:var(--nx-text)}
 [data-palette] .wb-metrics strong small {color:var(--nx-muted)}
 [data-palette] .wb-monthly {
@@ -52,7 +64,29 @@
 }
 [data-palette] .wb-track button[data-stage=idle] {color:var(--stage-color)}
 [data-palette] .wb-client[data-selected=true] {background:var(--active);box-shadow:inset 0 0 0 1px var(--rim)}
-[data-palette] .wb-client .wb-action:hover,[data-palette] .wb-client:hover {background-color:var(--active)}
+[data-palette] .wb-client:hover {background-color:var(--active)}
+:root[data-palette=mist] .wb-client:is(:hover,:focus-within):not([data-selected=true]) {
+  background:linear-gradient(116deg,var(--hover-wash),transparent),var(--sheet);
+  box-shadow:inset 0 0 0 1px #ffffff38
+}
+:root[data-palette=mist] .wb-check {accent-color:white}
+:root[data-palette] .wb-client[data-phase=waiting]:not([data-alert=true]) {--state:var(--nx-lime)}
+:root[data-palette] .wb-directory :is(.wb-action,.wb-new):is(:hover,:focus-visible) {
+  background:var(--hover-wash);border-color:var(--selection-edge)
+}
+:root[data-palette] .mu-feed {background:var(--surface)}
+:root[data-palette] .mu-label span {box-shadow:0 0 12px var(--rim)}
+:root[data-palette] .wb-chip {background:var(--soft)}
+:root[data-palette] .wb-dashboard .ac-avatar {
+  background:radial-gradient(at 65% 20%,var(--nx-control),var(--nx-bg))
+}
+:root[data-palette] .wb-dashboard .ac-count strong {color:var(--nx-text)}
+:root[data-palette] .ac-team button:is(:hover,:focus-visible) {
+  background:var(--hover-wash);box-shadow:inset 0 0 0 1px var(--selection-edge);
+  color:var(--nx-text)
+}
+:root[data-palette] .ac-team button:is(:hover,:focus-visible) :is(.ac-metric,.ac-count,strong) {color:var(--nx-text)}
+:root[data-palette] .ac-log button:is(:hover,:focus-visible) {background:var(--hover-wash)}
 [data-palette] .wb-client[data-code=B] {--accent:var(--alt)}
 [data-palette] .wb-client[data-code=C] {--accent:#d2c6f5}
 [data-palette] .wb-config,[data-palette] .wb-due:not([data-late=true]) {color:var(--alt)}
@@ -149,3 +183,136 @@
   background:var(--active);box-shadow:inset 0 0 0 1px var(--rim)
 }
 [data-palette] #lanConversation .lan-turn.mine p,[data-palette] #dialogue .outgoing p {color:var(--nx-text)}
+
+/* Dialogs also mount outside #root. Use the same surface and action colors there. */
+:root[data-palette] :is(#historyPanel,#rawRecognition,#sourceModal,#intakeDialog,.file-preview,.sd-form-dialog,.ah-dialog,.am-dialog,.ba-dialog,.wb-modal,.cr-dialog,.pr-window) {
+  background:radial-gradient(ellipse at 0 0,var(--soft),transparent 65%),var(--nx-panel);
+  color:var(--nx-text);border-color:var(--nx-line)
+}
+:root[data-palette] dialog::backdrop {background:color-mix(in srgb,var(--nx-bg) 68%,transparent)}
+:root[data-palette] :is(#deskChat.chat-zoom,#lanConversation,#badges) {
+  background:radial-gradient(ellipse 64% 85% at 16% 58%,var(--rim),transparent),var(--wall);
+  color:var(--nx-text)
+}
+:root[data-palette] #deskChat.chat-zoom .work-profile,
+:root[data-palette] #lanConversation .lan-portrait {background:radial-gradient(ellipse at center,var(--soft),transparent 70%),var(--sheet)}
+:root[data-palette] #lanConversation :is(.lan-play,.lan-actions button,.lan-cancel,.lan-capture,.lan-mic.recording) {color:var(--nx-lime)}
+:root[data-palette] #lanConversation .lan-wave i {background:var(--nx-lime)}
+:root[data-palette] #historyPanel .history-tabs,
+:root[data-palette] .file-preview :is(.fp-tools label,.fp-scroll) {background:var(--nx-bg);scrollbar-color:var(--nx-control) var(--nx-bg)}
+:root[data-palette] .file-preview {--fp-fill:var(--soft);--fp-line:var(--nx-line)}
+:root[data-palette] .file-preview :is(small,footer,.fp-tools) {color:var(--nx-muted)}
+:root[data-palette] .file-preview :is(.fp-letters,[role=rowheader]) {background:var(--nx-control);color:var(--nx-muted)}
+:root[data-palette] .file-preview .fp-head {background:var(--active);color:var(--nx-lime)}
+:root[data-palette] .file-preview :is(.fp-logo,[aria-selected=true],footer select,button:enabled:hover),
+:root[data-palette] #officeHome .setup-picker button:is(:last-child,:hover) {background:var(--soft)}
+:root[data-palette] dialog :is(.co-btn.primary,.wb-button.wb-primary,.cr-controls button+button),
+:root[data-palette] #evidence .evidence-tools #uploadIntake {background:var(--primary);color:var(--on-primary)}
+:root[data-palette] #officeHome .task-rail .project[data-state=waiting] {--tone:var(--nx-red)}
+:root[data-palette] #signals .passing-form {filter:drop-shadow(0 0 5px var(--rim))}
+:root[data-palette] #badges #pass {background:linear-gradient(140deg,var(--nx-control),var(--nx-panel) 74%)}
+:root[data-palette] #badges #pass::before {background:radial-gradient(ellipse at 48% 40%,var(--rim),transparent 62%)}
+:root[data-palette] #badges .pass-info {background:var(--sheet)}
+:root[data-palette] #badges #arcLights .active {stroke:var(--rim);filter:drop-shadow(0 0 8px var(--rim))}
+
+
+/* Chat content moves between the office, a desk and a full-screen dialog. */
+:root {--chat-highlight:color-mix(in srgb,var(--nx-lime) 44%,white)}
+:root[data-palette=mist] {--chat-highlight:#fff}
+:root :is(#dialogue b,.sd-log b,#lanConversation .lan-author,.ba-speaker b,#briefing .task-line>b) {
+  color:var(--chat-highlight);font-weight:550
+}
+:root :is(#dialogue b,#lanConversation .lan-author) {font-size:13px}
+:root button.chat-basis {
+  color:var(--chat-highlight);font-weight:550;text-decoration-color:currentColor;
+  text-decoration-thickness:1px;text-underline-offset:.22em
+}
+:root button.chat-basis:is(:hover,:focus-visible) {color:white;text-decoration-thickness:2px}
+:root[data-palette] :is(#consult,#workInput,.lan-write,.sd-composer):focus-within {
+  box-shadow:inset 0 0 0 1px var(--selection-edge)
+}
+:root[data-palette] #lanConversation :is(.lan-auto[aria-pressed=true],.lan-mic.recording),
+:root[data-palette] :is(.lan-toggle[aria-pressed=true],.sd-question) {background:var(--soft)}
+:root[data-palette] .lan-mode i {box-shadow:0 0 10px var(--rim)}
+:root[data-palette] #delivery[data-rules=ready] #handoffNote {
+  background:var(--active);box-shadow:inset 0 0 0 1px var(--rim)
+}
+:root[data-palette] #delivery #handoffNote:hover {background:var(--nx-control)}
+:root[data-palette] :is(.am-option:is(:disabled,:hover),.co-filters button:is(:hover,[aria-pressed=true]),
+  .fp-table tr[data-current=true],.fp-table tr[data-current]:hover,.ba-dialog tbody tr:hover,
+  .cab-preview-items button:is(:hover,:focus-visible)) {background:var(--hover-wash)}
+:root[data-palette] .fp-node[aria-current] {background:var(--soft);box-shadow:inset 0 0 0 1px var(--rim)}
+:root[data-palette] .fp-node[aria-current] img {box-shadow:0 0 0 1px var(--rim),0 0 16px var(--soft)}
+:root[data-palette] .cab-company-menu {background:var(--nx-panel)}
+:root[data-palette] .cab-company-menu label {background:var(--nx-bg)}
+:root[data-palette] .cab-body aside [data-raw-a] {background:var(--soft);border-color:var(--nx-line)}
+:root[data-palette] .cab-body aside [data-raw-a]:hover {background:var(--hover-wash);border-color:var(--selection-edge)}
+:root[data-palette] #cabCompanyToggle:is(:hover,[aria-expanded=true]),
+:root[data-palette] .cab-company-menu label:focus-within {border-color:var(--selection-edge)}
+
+/* Workbench and its dialogs keep filled controls legible when the pointer moves. */
+:root :is(.wb-mid,.wb-modal,.ah-dialog,.pr-window,.mu-dialog,.am-dialog,.ba-dialog,.period-picker,.lc-sheet,.cr-dialog)
+  :is(.wb-button.wb-primary,.co-btn.primary,.co-tabs button[aria-pressed=true],
+      .ba-trigger[data-ready=true],.ba-primary,.am-actions .am-primary,.lc-primary,
+      .lc-kinds button[aria-pressed=true],.cr-controls button+button,
+      .period-picker button[aria-pressed=true],.period-picker button[type=submit]) {
+  background:var(--primary,var(--nx-lime));color:var(--on-primary,#171d12);
+  transition-property:box-shadow,transform;
+  &:enabled:hover:not(:focus-visible) {
+    filter:none;outline:1px solid var(--selection-edge,var(--nx-lime));outline-offset:2px
+  }
+}
+:root :is(.wb-mid,.wb-tools,.wb-modal,.ah-dialog,.pr-window,.mu-dialog,.am-dialog,
+          .ba-dialog,.period-picker,.lc-sheet,.cr-dialog,.sn-nav) {
+  & :is(button,summary,input,select,textarea):focus-visible {
+    outline:2px solid var(--nx-text);outline-offset:2px
+  }
+  & button:disabled:not(.am-option) {
+    --primary:var(--nx-control);--on-primary:var(--nx-muted);
+    color:var(--nx-muted);opacity:.9;filter:none;cursor:not-allowed
+  }
+  & :is(.wb-button,.co-btn,.ba-primary,.am-primary,.lc-primary,.cr-controls button):disabled {
+    background:var(--nx-control);box-shadow:inset 0 0 0 1px var(--nx-line)
+  }
+}
+:root[data-palette] .wb-decisions .wd-action {background:var(--soft)}
+:root[data-palette] .wb-decisions .wb-decision:is(:hover,:focus-visible) .wd-action {
+  color:var(--on-primary);background:var(--primary)
+}
+:root[data-palette] .wb-footer {background:var(--nx-panel)}
+:root[data-palette] :is(.wb-query,.wb-modal) input::placeholder {color:var(--nx-muted)}
+:root[data-palette] .wb-mid .co-stats,
+:root[data-palette] .bq-panel.glass {
+  background:radial-gradient(ellipse at 0 10%,var(--soft),transparent 68%),var(--surface)
+}
+:root[data-palette] .bq-wires path:first-child {stroke:var(--rim)}
+:root[data-palette] .bq-jobs {border-color:var(--rim)}
+:root[data-palette] .bq-lane {background:var(--surface);box-shadow:var(--nx-edge)}
+:root[data-palette] .bq-lane[data-state=working] {background-color:var(--active)}
+:root[data-palette] :is(.wb-mid .co-compare div+div,.ba-pair>div:last-child,.mu-preview,.cr-total) {
+  background:var(--soft)
+}
+:root[data-palette] .mu-revision {background:var(--soft);box-shadow:var(--nx-edge)}
+:root[data-palette] :is(.mu-dialog,.lc-dialog) {background:var(--nx-panel)}
+:root[data-palette] :is(.lc-kinds,.lc-pages,.lc-grid input,.lc-grid select,
+  .wb-mid .rc-change :is(input,select),.wb-mid .co-filters,
+  .wb-mid .wb-co textarea,.wb-mid .co-line input,.mu-dialog input,.mu-dialog select) {
+  background:color-mix(in srgb,var(--nx-bg) 80%,transparent);color:var(--nx-text)
+}
+:root[data-palette] .wb-mid :is(.co-line input,.rc-change input,.rc-change select,textarea):focus {border-color:var(--selection-edge)}
+:root[data-palette] .ba-dialog textarea:focus {box-shadow:inset 0 0 0 1px var(--selection-edge)}
+:root[data-palette] .wb-mid .rc-change .rc-result {background:var(--soft)}
+:root[data-palette] .wb-mid .rc-change .co-actions button[aria-pressed=true] {
+  background:var(--hover-wash);box-shadow:inset 0 0 0 1px var(--selection-edge);color:var(--nx-text)
+}
+:root[data-palette] .wb-mid .co-versions nav button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  border-color:var(--selection-edge);background:var(--hover-wash);color:var(--nx-text)
+}
+:root[data-palette] .am-dialog[data-pane=login]::backdrop {background:color-mix(in srgb,var(--nx-bg) 92%,transparent)}
+:root[data-palette] .sn-nav,:root[data-palette] .am-item:not([data-unread=true]) {color:var(--nx-muted)}
+:root[data-palette] :is(.am-bell b,.sn-badge) {color:var(--nx-bg)}
+:root[data-palette] .am-setting input:not(:checked) {background:var(--nx-control)}
+:root[data-palette] .am-setting input:checked:before {background:var(--nx-bg)}
+:root[data-palette] :is(.am-bell,.am-close,.am-item,.am-language button,.sn-nav .sn-row,.sn-trigger):is(:hover,:focus-visible) {
+  background:var(--hover-wash);color:var(--nx-text)
+}

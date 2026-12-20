@@ -1,3 +1,4 @@
+import { calculateA, baseByRole } from "../aCalculation.js";
 import { openContract } from "../open-contract.js";
 import { activeA } from "../aPayroll.js";
 import { readerZoom } from "./form-zoom.js";
@@ -19,136 +20,11 @@ export const PayrollSteps =  (() => {
   const yuan = (n) => (n == null ? "暂缺" : "¥" + num(n));
   const choice = (code) => Office?.projects?.[code]?.decisions || {};
   const chapters = {
-    A: [1, 2, 3, 1, 4, 4, 7],
+    A: [1, 2, 3, 1, 4, 4, 6, 7],
     B: [1, 4, 2, 3, 5],
     C: [1, 2, 3, 4],
   };
-  const baseByRole = {
-    门卫巡守员: 3000,
-    宾馆服务员: 2500,
-    "宾馆服务员（综合）": 2500,
-    综合维修工: 2500,
-  };
-  const nightDates = (days) =>
-    days.flatMap((mark, i) => (mark === "夜" ? [i + 1] : []));
-  const leaveDates = (days) =>
-    days.flatMap((mark, i) => {
-      const dow = new Date(Date.UTC(2026, 7, i + 1)).getUTCDay();
-      return mark === "年" && dow > 0 && dow < 6 ? [i + 1] : [];
-    });
-  function companyA() {
-    const projection=activeA(), a=projection.data;
-    // Position and source coordinates come from the masked staff mapping.
-    // The original G-column reference is carried solely for independent review.
-    const roster = new Map(
-      a.salary.map((row) => [
-        row[1],
-        {
-          role: row[2],
-          masterRow: row[12],
-          referenceRow: row[13],
-          reference: row[14],
-        },
-      ]),
-    );
-    const roomRate =
-      a.rooms >= 21
-        ? 100
-        : a.rooms >= 11
-          ? 66
-          : a.rooms >= 6
-            ? 33
-            : a.rooms >= 1
-              ? 10
-              : 0;
-    const rows = a.time.map((t) => {
-      const [attendanceRow, id, shift] = t;
-      const mapped = roster.get(id);
-      const item=projection.employees.find(person=>person.id===id);
-      const dates = nightDates(t.slice(6)),
-        leave = leaveDates(t.slice(6));
-      const charges = a.deductions.filter((row) => row[1] === id);
-      const food = a.meals.filter((row) => row[1] === id);
-      const qualityLeave = Math.round((60000 * leave.length) / 21.75);
-      const safetyLeave = Math.round((50000 * leave.length) / 21.75);
-      return {
-        ...mapped,
-        id,
-        shift,
-        attendanceRow,
-        dates,
-        leave,
-        charges,
-        food,
-        base: baseByRole[mapped.role],
-        performance: (650 * roomRate) / 100,
-        quality: 600,
-        safety: 500,
-        nights:item.nights, rate:item.rate, corrected:item.updated,
-        night: item.amount,
-        qualityDeduction: total(charges, 2),
-        qualityLeave: qualityLeave / 100,
-        safetyLeave: safetyLeave / 100,
-        absence: (qualityLeave + safetyLeave) / 100,
-        shared: 0,
-        received: [],
-        allocated: [],
-        meal: total(
-          food.filter((r) => r[2] === "当期"),
-          6,
-        ),
-        mealPrior: total(
-          food.filter((r) => r[2] !== "当期"),
-          6,
-        ),
-      };
-    });
-    for (const giver of rows) {
-      if (!giver.absence || giver.role.includes("综合）")) continue;
-      const peers = rows
-        .filter((row) => row !== giver && row.role === giver.role)
-        .sort((a, b) => a.id.localeCompare(b.id));
-      if (!peers.length) continue;
-      const pool = cents(giver.absence),
-        regular = Math.round(pool / peers.length);
-      peers.forEach((peer, i) => {
-        const part = i === peers.length - 1 ? pool - regular * i : regular;
-        peer.shared = (cents(peer.shared) + part) / 100;
-        peer.received.push({ id: giver.id, amount: part / 100 });
-        giver.allocated.push({ id: peer.id, amount: part / 100 });
-      });
-    }
-    for (const r of rows) {
-      r.assessment =
-        (cents(r.performance) + cents(r.quality) + cents(r.safety)) / 100;
-      const fields = [
-        r.base,
-        r.assessment,
-        r.night,
-        -r.qualityDeduction,
-        -r.absence,
-        r.shared,
-      ];
-      r.gross = fields.reduce((sum, v) => sum + cents(v), 0) / 100;
-    }
-    const totals = Object.fromEntries(
-      [
-        "base",
-        "performance",
-        "quality",
-        "safety",
-        "assessment",
-        "night",
-        "qualityDeduction",
-        "absence",
-        "shared",
-        "gross",
-        "meal",
-        "mealPrior",
-      ].map((field) => [field, total(rows, field)]),
-    );
-    return { code: "A", rows, projection, roomRate, rooms: a.rooms, ...totals };
-  }
+  const companyA = () => calculateA(activeA());
   function companyB(data) {
     const rows = data.map((r) => {
       const onsite = r[2] === "驻场";
@@ -312,6 +188,12 @@ export const PayrollSteps =  (() => {
           "salary",
         ),
         make(
+          "法定加班",
+          "按岗位匹配计薪基数，逐人核对法定加班天数。",
+          "法定加班共 " + total(rows,"holidayDays") + " 天，合计 " + yuan(p.holiday) + "。",
+          "attendance",
+        ),
+        make(
           "应发工资",
           "合并工资分项，个人餐费单列。",
           rows.length +
@@ -407,7 +289,7 @@ export const PayrollSteps =  (() => {
       ),
     ];
   }
-  const resumeAt = (code) => ({ A: 6, B: 2, C: 0 })[code];
+  const resumeAt = (code) => ({ A: 7, B: 2, C: 0 })[code];
 
   const plus = (list) => list.map(num).join(" ＋ ");
   const ref = (label, key, id, column, sourceRow) => ({
@@ -468,7 +350,7 @@ export const PayrollSteps =  (() => {
         ],
       );
     } else if (index === 2) {
-      data.law = "第 1、2、7 条 · 逐日班次来自参考结果推算";
+      data.law = "第 1、2、7 条 · 按考勤核对夜班日期";
       data.formula = "夜班次数 × 每班 "+num(r.rate)+" 元";
       data.expression = r.nights + " × " + num(r.rate);
       data.amount = r.night;
@@ -481,7 +363,7 @@ export const PayrollSteps =  (() => {
           r.dates.length && !r.corrected ? r.dates[0] + 5 : 3,
         ),
       ];
-      const days = PayrollRecords.A.time
+      const days = p.projection.data.time
         .find((t) => t[1] === r.id)
         .slice(6);
       data.table =
@@ -509,7 +391,7 @@ export const PayrollSteps =  (() => {
       if (!data.refs.length) data.refs.push(wage("扣款汇总", 9));
       data.table = table(
         ["原行", "编号", "事由", "扣款额"],
-        PayrollRecords.A.deductions.map((c) => [
+        p.projection.data.deductions.map((c) => [
           "D" + c[0],
           c[1],
           c[3],
@@ -582,9 +464,20 @@ export const PayrollSteps =  (() => {
           ]),
         );
       }
+    } else if (index === 6) {
+      data.law = "第 12 条 · 法定加班费按元取整";
+      data.formula = "计薪基数 ÷ 21.75 × 法定加班天数";
+      data.expression = num(r.holidayBase) + " ÷ 21.75 × " + num(r.holidayDays);
+      data.amount = r.holiday;
+      data.note = r.role === "门卫巡守员" ? "门卫巡守员按岗位底薪计发。" : "该岗位按最低工资标准计发。";
+      data.refs = [time("考勤 E" + r.attendanceRow, 5)];
+      data.table = table(
+        ["编号", "岗位", "基数", "加班天数", "法定加班费"],
+        p.rows.map(w => [w.id, w.role, num(w.holidayBase), w.holidayDays, num(w.holiday)]),
+      );
     } else {
       data.law = "第 9、14、16 条 · 个人餐费另列";
-      data.formula = "底薪 ＋ 考核 ＋ 夜餐 − 质量扣款 − 年休扣减 ＋ 同岗核增";
+      data.formula = "底薪 ＋ 考核 ＋ 夜餐 − 质量扣款 − 年休扣减 ＋ 同岗核增 ＋ 法定加班";
       data.expression =
         plus([r.base, r.assessment, r.night]) +
         " − " +
@@ -592,7 +485,7 @@ export const PayrollSteps =  (() => {
         " − " +
         num(r.absence) +
         " ＋ " +
-        num(r.shared);
+        plus([r.shared, r.holiday]);
       data.amount = r.gross;
       data.note =
         "当期个人餐费 " +
@@ -616,6 +509,7 @@ export const PayrollSteps =  (() => {
           "质量扣款",
           "年休扣减",
           "核增",
+          "加班",
           "应发",
         ],
         p.rows.map((w) => [
@@ -627,6 +521,7 @@ export const PayrollSteps =  (() => {
             w.qualityDeduction,
             w.absence,
             w.shared,
+            w.holiday,
             w.gross,
           ].map(num),
         ]),
@@ -887,7 +782,7 @@ export const PayrollSteps =  (() => {
           : project.rows;
       const preferred =
         code === "A"
-          ? index === 6 && choice("A").meals
+          ? index === 7 && choice("A").meals
             ? "A-011"
             : "A-002"
           : code === "B"
@@ -971,6 +866,19 @@ export const PayrollSteps =  (() => {
           row.dataset.employee = id;
         }
       });
+      // Each amount in the final ledger opens the matching calculation step.
+      if (code === "A" && index === list.length - 1) {
+        shell.querySelectorAll(".pay-schedule tr[data-employee]").forEach(row => {
+          Array.from(row.cells).slice(1, -1).forEach((cell, step) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.dataset.payStep = step;
+            button.setAttribute("aria-label", row.dataset.employee + " · " + list[step].title);
+            button.textContent = cell.textContent;
+            cell.replaceChildren(button);
+          });
+        });
+      }
       if (localPlay && !linked) {
         if (index < max)
           clock = setTimeout(() => {
@@ -1041,7 +949,11 @@ export const PayrollSteps =  (() => {
       }
       if ("payContract" in d) return openContract(code, selectedEmployee.id, selectedEmployee.role);
       if ("payExpand" in d) return expanded() ? collapse() : expand();
-      if ("payStep" in d) return go(+d.payStep);
+      if ("payStep" in d) {
+        const employee = b.closest("[data-employee]")?.dataset.employee;
+        if (employee) info.id = employee;
+        return go(+d.payStep);
+      }
       if ("payPrev" in d) return go(index - 1);
       if ("payNext" in d) return go(index + 1);
       if ("payToggle" in d) {

@@ -1,0 +1,118 @@
+/* The discussion pane moves into a dialog when expanded. Keep the interactive
+   colors on the pane and its controls so the two sizes stay in sync. */
+:is(#officeHome,#openBoard,#openFiles,#badges,#desk,#deskChat,#delivery,#historyPanel,
+    #lanConversation,.sd-desk,.prompt-bar,.cabinet,.cab-company-menu,#cabViewer) {
+  --office-edge:var(--selection-edge,color-mix(in srgb,var(--nx-lime) 42%,transparent));
+  --office-hover:color-mix(in srgb,var(--nx-control) 88%,var(--chat-highlight));
+  --office-active:var(--active,color-mix(in srgb,var(--nx-panel) 83%,var(--nx-lime)));
+  --office-ring:inset 0 0 0 1px var(--office-edge);
+}
+
+/* Header, company search and task cards. */
+:root :is(#openFiles,#openBoard):is(:hover,:focus-visible,[aria-pressed=true]),
+#officeHome :is(.projects-title,.office-results,.setup-picker,#officeChoices) button:enabled:is(:hover,:focus-visible,:active),
+#badges :is(#exitAlbum,.album-controls button,.album-tabs button:not([aria-pressed=true])):enabled:is(:hover,:focus-visible,:active),
+:root .work-page :is(.work-bar,.task-line,.work-choices) button:enabled:is(:hover,:focus-visible,:active),
+#historyPanel :is(.history-link,.history-tabs button:not([aria-pressed=true])):enabled:is(:hover,:focus-visible,:active),
+.sd-desk .sd-client button:enabled:is(:hover,:focus-visible,:active),
+:root :is(.cab-top,.cab-doc-title,.cab-index,.cab-preview-items) button:enabled:is(:hover,:focus-visible,:active),
+.cabinet #cabCompanyToggle:is(:hover,:focus-visible,[aria-expanded=true]),
+#cabCompanyList [role=option]:is(:hover,[data-active]) {
+  color:var(--nx-text); background:var(--office-hover);
+  box-shadow:var(--office-ring); border-color:var(--office-edge);
+}
+#officeHome .setup-picker {background:var(--soft,#b5d49810)}
+:root[data-palette] #portraitLight stop {stop-color:var(--nx-lime)}
+:root[data-palette] #portraitLight stop:nth-child(-n+2) {stop-color:var(--alt)}
+:root[data-palette] #officeHome .station::before {
+  background:radial-gradient(var(--rim) .65px,transparent .95px) center/9px 9px
+}
+#officeHome .station:is(:hover,:focus-visible),#officeHome .project:has(button:is(:hover,:focus-visible)) {
+  color:var(--nx-text); box-shadow:var(--office-ring);
+}
+#officeHome .station[data-state=idle]:is(:hover,:focus-visible) .assignment,
+#officeHome .office-results button:is(:hover,:focus-visible) small,
+#officeHome .project-link:is(:hover,:focus-visible) :is(strong,.project-line) {color:var(--nx-text)}
+#officeHome .project-link:is(:hover,:focus-visible) svg,#officeHome .project.current .project-id svg {
+  background:var(--primary,var(--nx-lime));color:var(--on-primary,#192010)
+}
+#officeHome .project button:focus-visible {outline-offset:-3px}
+#officeHome .project .source:is(:hover,:focus-visible) :is(span,small,svg),
+#desk .desk-ask:is(:hover,:focus-visible) {color:var(--chat-highlight)}
+
+/* Employee cards and handoff. Keep the status color for waiting tasks. */
+:root[data-palette] #badges .album-shell {background:radial-gradient(ellipse at center,var(--soft),transparent)}
+:root #badges[data-guide] .album-shell {background:var(--nx-bg)}
+#badges :is(.album-tabs button,#badgeBio,#badgeID,.album-controls small) {color:var(--nx-muted)}
+#badges #badgeTools button::before {background:currentColor}
+#delivery #signals .passing-form path:last-child {stroke:var(--nx-bg)}
+#delivery #signals .passing-form {filter:drop-shadow(0 0 5px var(--office-edge))}
+#delivery[data-state=waiting] #myNode {box-shadow:var(--office-ring)}
+#delivery #stations .relay-station:is(:hover,:focus-visible) .relay-station-body,
+#delivery #secretaryNode:is(:hover,:focus-visible),
+#desk .work-profile[role=button]:is(:hover,:focus-visible) {box-shadow:var(--office-ring);outline-color:var(--nx-lime)}
+#delivery #stations .relay-station:is(:hover,:focus-visible) :is(b,small),
+#delivery #stations .relay-station,
+#delivery #handoffNote {color:var(--nx-text)}
+:root #delivery #handoffNote:is(:hover,:focus-visible,:active) {
+  color:var(--nx-text);background:var(--office-hover);box-shadow:var(--office-ring)
+}
+#historyPanel .history-body article::before {box-shadow:0 0 10px var(--office-edge)}
+:root .sd-desk .sd-path button:enabled:is(:hover,:focus-visible,:active),
+:root :is(#desk,#deskChat) #workPeers button:enabled:is(:hover,:focus-visible,:active),
+:root .cabinet .cab-index button[aria-pressed=true] {
+  background:var(--office-active);color:var(--nx-text);box-shadow:var(--office-ring)
+}
+:root :is(#desk,#deskChat) #workPeers button[aria-pressed=true]:enabled,
+:root .sd-desk .sd-path button[aria-current]:enabled {
+  color:var(--nx-lime);background:var(--office-active);
+  box-shadow:inset 0 0 0 1px var(--nx-lime)
+}
+#workPeers button:is(:hover,:focus-visible,[aria-pressed=true]) small,
+:root .sd-desk .sd-path button:is(:hover,:focus-visible,[aria-current]) small,
+.cabinet .cab-index button:is(:hover,:focus-visible,[aria-pressed=true]) :is(svg,small),
+#cabCompanyList [role=option]:is(:hover,[data-active]) small {color:var(--nx-text)}
+#cabCompanyList [role=option][aria-selected=true] {color:var(--nx-lime);background:var(--office-active)}
+#cabProject:enabled:is(:hover,:focus-visible) {color:var(--nx-lime);border-color:var(--office-edge)}
+#cabProject:disabled,.sd-desk .sd-path[data-moving=false] button:disabled:not([aria-current]) {
+  color:var(--nx-muted);opacity:1;cursor:not-allowed
+}
+:root[data-palette] .sd-path button[aria-current] .sd-face {box-shadow:0 0 0 1px var(--nx-lime),0 0 14px var(--rim)}
+:root[data-palette] .sd-path[data-moving=true] .sd-trace {box-shadow:0 0 9px var(--rim)}
+@media(prefers-reduced-motion:no-preference) {
+  :root[data-palette] .sd-path[data-moving=true] .sd-trace i::before {animation-name:office-pass}
+  :root[data-palette] .sd-path[data-moving=true] button:last-child .sd-face {animation-name:office-receive}
+  @keyframes office-pass {from {transform:scaleX(0)} to {transform:scaleX(1);background:var(--nx-lime)}}
+  @keyframes office-receive {to {box-shadow:0 0 0 1px var(--nx-lime),0 0 23px var(--rim)}}
+}
+
+/* Chat, including voice mode and the suggested replies. */
+:root #lanConversation :is(.lan-auto[aria-pressed=true],.lan-mic.recording),
+#lanConversation[data-continuous=true] .lan-mic,
+:root #lanConversation :is(.lan-fold,.lan-mic,.lan-auto,.lan-play,.lan-cancel,.lan-actions button):enabled:is(:hover,:focus-visible,:active),
+#deskChat #foldDeskChat:is(:hover,:focus-visible),
+#officeHome #consult :is(#browse,.lan-toggle):enabled:is(:hover,:focus-visible,:active),
+#delivery #briefing #workInput .lan-toggle:enabled:is(:hover,:focus-visible,:active),
+:root .prompt-bar button:enabled:is(:hover,:focus-visible,:active) {
+  background:var(--office-active);color:var(--nx-text);box-shadow:var(--office-ring)
+}
+:root .prompt-bar button:enabled:active {background:var(--office-hover);box-shadow:inset 0 0 0 1px var(--nx-lime)}
+:root .prompt-bar button:enabled:is(:hover,:focus-visible) svg {color:currentColor}
+:root #lanConversation :is(button,.lan-log):focus-visible,
+:root :is(.secretary h1,#briefing .task-line>b,#secretaryNode,.work-profile)[role=button]:focus-visible {
+  outline:2px solid var(--nx-lime);outline-offset:3px;box-shadow:var(--office-ring)
+}
+#lanConversation .prompt-bar button:focus-visible {outline-offset:-2px}
+
+/* Pair each primary gradient with its own ink. Desk send has no type attribute. */
+:root :is(#officeHome #consult [type=submit],#workInput button:not(.lan-toggle),.sd-composer button,
+  #lanConversation .lan-send,#badges #badgeTools button:last-child,#badges .album-tabs button[aria-pressed=true],
+  #historyPanel .history-tabs button[aria-pressed=true],.work-page .work-choices > button:first-child):enabled {
+  background:var(--primary,var(--nx-lime));color:var(--on-primary,#171e12);
+  box-shadow:inset 0 1px #ffffff25;
+  &:is(:hover,:focus-visible) {box-shadow:inset 0 0 0 2px #fffa}
+  &:active {box-shadow:inset 0 0 0 2px #fff,inset 0 2px 5px #0002}
+}
+:root :is(#officeHome #consult,#workInput,.sd-composer,#lanConversation,.work-page .work-choices) button:disabled {
+  background:var(--nx-control);color:var(--nx-muted);box-shadow:none;opacity:1;cursor:not-allowed
+}

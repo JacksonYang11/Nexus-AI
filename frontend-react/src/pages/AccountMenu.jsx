@@ -1,8 +1,11 @@
+import { payrollApi } from "../payrollApi.js";
+import { sharedStore } from "../dataStore.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { verifyDemoCode, hasDemoCode, changeDemoCode, accounts, noticesFor, setAccount, useAccount, useSignedOut } from "../accounts.js";
 import { readA } from "../aPayroll.js";
 import { useBoard } from "../board.js";
+import { isCurrentRuleNotice } from "../boardState.js";
 import { Office } from "../runtime.js";
 import { Appearance, usePreferences, useText } from "./Appearance.jsx";
 import Icon from "../Icon.jsx";
@@ -13,9 +16,13 @@ const timestamp = new Intl.DateTimeFormat("zh-CN", {
 });
 const readKey = id => "nexus:notice-read:v1:" + id;
 function readIds(id) {
-  try { return new Set(JSON.parse(localStorage.getItem(readKey(id))) || []); }
+  try { return new Set(JSON.parse(sharedStore.getItem(readKey(id))) || []); }
   catch { return new Set(); }
 }
+
+// A manager can consult their own release history without receiving a new
+// unread notification for a decision they just made.
+const unreadNotice = (item, read) => !item.own && !read.has(item.id);
 
 function Identity({ account }) {
   const ui = useText();
@@ -89,6 +96,30 @@ function CodeForm({account, complete}) {
 function Settings({account, prefs, change}) {
   const ui = useText();
   const [password, showPassword] = useState(false);
+  const [confirming,confirm] = useState(false);
+  const [busy,saving] = useState(false);
+  const [error,fail] = useState(false);
+  async function reset() {
+    if (busy) return;
+    saving(true);
+    try {
+      await payrollApi.resetTestData();
+      window.dispatchEvent(new Event("nexus:reset"));
+    } catch {
+      fail(true);
+      saving(false);
+    }
+  }
+  if (confirming) return <div className="am-reset">
+    <h3>{ui("重置测试数据？")}</h3>
+    <p>{ui("将清除本浏览器两个账号新增的公司、规则、模板、算薪记录、对话和通知。所有打开的工作台将回到初始数据，未保存的修改会丢失。")}</p>
+    <p>{ui("保留登录账号、口令、主题、语言和通知偏好。此操作无法撤销。")}</p>
+    {error && <p role="alert">{ui("重置失败，请检查浏览器存储权限。")}</p>}
+    <div className="am-actions">
+      <button disabled={busy} onClick={()=>confirm(false)}>{ui("取消")}</button>
+      <button disabled={busy} onClick={reset}>{ui(busy ? "正在重置" : "确认重置")}</button>
+    </div>
+  </div>;
   if (password) return <>
     <button className="am-return" onClick={() => showPassword(false)}><Icon name="back"/>{ui("账号资料")}</button>
     <CodeForm account={account}/>
@@ -106,6 +137,9 @@ function Settings({account, prefs, change}) {
     <label className="am-setting">{ui("显示铃铛未读数")}
       <input type="checkbox" role="switch" checked={prefs.badge} onChange={e => change({badge:e.target.checked})}/>
     </label>
+    <button type="button" className="am-setting am-reset-action" onClick={()=>confirm(true)}>
+      {ui("重置测试数据")}<Icon name="arrow"/>
+    </button>
   </>;
 }
 
@@ -113,14 +147,17 @@ export default function AccountMenu({accountHost}) {
   const ui = useText();
   const account = useAccount();
   const signedOut = useSignedOut();
-  const { rows, setMonth } = useBoard();
+  const { rows:activeRows, inactive, setMonth } = useBoard();
+  const rows = [...activeRows, ...inactive];
+  const [scope,setScope] = useState("all");
   const periods = ["2026-08","2026-09"].map(period => ({project:Office.projectAt(period),batch:readA(period).batch}));
   const [menu, setMenu] = useState(null);
   const popup = useRef(null);
   const [seen, setSeen] = useState(() => Object.fromEntries(accounts.map(a => [a.id,readIds(a.id)])));
   const read = seen[account.id];
   const notices = noticesFor(account, rows, Office.projects, periods);
-  const count = notices.filter(item => !read.has(item.id)).length;
+  const visibleNotices = notices.filter(item => scope === "all" || item.completed === (scope === "completed"));
+  const count = notices.filter(item => unreadNotice(item,read)).length;
   const [challenge, setChallenge] = useState(null);
   const {config,prefs,change,failed} = usePreferences();
   const pane = challenge ? "verify" : signedOut ? "login" : menu;
@@ -128,6 +165,10 @@ export default function AccountMenu({accountHost}) {
 
   useLayoutEffect(() => {
     function sync(event) {
+      if (event.key === null) {
+        setSeen(Object.fromEntries(accounts.map(a => [a.id,readIds(a.id)])));
+        return;
+      }
       const target = accounts.find(a => readKey(a.id) === event.key);
       if (target) setSeen(prev => ({...prev,[target.id]:readIds(target.id)}));
     }
@@ -152,18 +193,23 @@ export default function AccountMenu({accountHost}) {
   }
   function login(id) {
     const next = setAccount(id);
-    const unread = noticesFor(next,rows,Office.projects,periods).some(item => !seen[id].has(item.id));
+    setScope("all");
+    const unread = noticesFor(next,rows,Office.projects,periods).some(item => unreadNotice(item,seen[id]));
     setChallenge(null);
     setMenu(unread && config[id].autoOpen ? "notices" : null);
     document.querySelector(".sn-modal[open]")?.requestClose?.();
   }
   function mark(items) {
-    const next = new Set(read);
+    const next = new Set([...readIds(account.id), ...read]);
     for (const item of items) next.add(item.id);
     setSeen(prev => ({ ...prev, [account.id]: next }));
-    try { localStorage.setItem(readKey(account.id), JSON.stringify([...next])); } catch {}
+    try { sharedStore.setItem(readKey(account.id), JSON.stringify([...next])); } catch {}
   }
   function visit(item) {
+    if (item.destination === "rules" && item.focus && !isCurrentRuleNotice(item.code,item.focus)) {
+      window.dispatchEvent(new Event("office:board"));
+      return;
+    }
     mark([item]);
     dismiss();
     if (item.period) setMonth(item.period);
@@ -180,7 +226,7 @@ export default function AccountMenu({accountHost}) {
 
   return <div className="am-tools">
     <button className="am-bell" type="button" aria-label={ui("审核通知，" + count + " 条未读")}
-      aria-haspopup="dialog" aria-expanded={pane === "notices"} onClick={() => setMenu("notices")}>
+      aria-haspopup="dialog" aria-expanded={pane === "notices"} onClick={() => {setScope("all");setMenu("notices");}}>
       <Bell/>{prefs.badge && count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>
     {accountHost ? createPortal(trigger,accountHost) : trigger}
@@ -200,10 +246,15 @@ export default function AccountMenu({accountHost}) {
           {failed && <p role="alert">{ui("浏览器未允许保存偏好，本次设置仅在页面内生效。")}</p>}
         </> : pane === "notices" ? <>
           <p className="am-context">{ui(account.name)} · {ui(account.role)}　{count} {ui("条未读")}</p>
+          <nav className="am-language" aria-label={ui("审核通知")}>
+            {[["all","全部"],["pending","待处理"],["completed","已完成"]].map(([value,label])=>
+              <button key={value} type="button" aria-pressed={scope===value} onClick={()=>setScope(value)}>{ui(label)}</button>
+            )}
+          </nav>
           <div className="am-notices">
-            {!notices.length && <p className="am-empty"><Bell/>{ui("暂无审核通知")}</p>}
-            {notices.map(item => <button key={item.id} type="button" className="am-item"
-              data-unread={!read.has(item.id)} onClick={() => visit(item)}>
+            {!visibleNotices.length && <p className="am-empty"><Bell/>{ui("暂无审核通知")}</p>}
+            {visibleNotices.map(item => <button key={item.id} type="button" className="am-item"
+              data-unread={unreadNotice(item,read)} onClick={() => visit(item)}>
               <span>{ui(item.company)}</span>{item.at && <time>{timestamp.format(item.at)}</time>}
               <strong>{ui(item.title)}</strong><Icon name="arrow"/>
               {item.detail && <small>{ui(item.detail)}</small>}

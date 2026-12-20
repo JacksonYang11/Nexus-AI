@@ -1,10 +1,11 @@
 import { RawAData } from "./raw-a-data.js";
 
-/* Local playback of redacted transcriptions. No files or live payroll state are altered. */
+/* Playback and reference browser for redacted source transcriptions. */
 export const RawRecognition =  (() => {
   let current;
+  const language = (zh,en) => document.documentElement.lang==="en" ? en : zh;
   const escape = (value) =>
-    String(value ?? "").replace(
+    String(value ?? "").replace("仅为模拟补扣","为跨期补扣").replace("模拟补扣","跨期补扣").replace("模拟跨期补扣","跨期补扣").replace("跨期补扣模拟；","跨期补扣，").replace(
       /[&<>"']/g,
       (c) =>
         ({
@@ -78,8 +79,8 @@ export const RawRecognition =  (() => {
     dialog.setAttribute("aria-labelledby", "rrTitle");
     dialog.innerHTML = `<header>
       <span class="rr-brand">${icon("scan")}</span>
-      <div><h2 id="rrTitle">原始资料识别</h2><small>A 公司 · ${escape(data.period)}　预录识别结果 · 不写入工资表</small></div>
-      <span class="rr-meta"></span>${button("close", "关闭", "close")}
+      <div><h2 id="rrTitle">${language("原始资料识别","Reading records")}</h2><small>${language("A 公司","A Company")} · ${escape(data.period)}　${language("影像转录 · 6 张凭证","6 transcribed records")}</small></div>
+      <span class="rr-meta"></span>${button("close", language("关闭","Close"), "close")}
     </header>
     <section class="rr-stage">
       <section class="rr-source"></section>
@@ -166,7 +167,7 @@ export const RawRecognition =  (() => {
         proofAddress.get("0:" + column)?.replace(/\d+$/, "") || letter(column);
       source.innerHTML = `<div class="rr-caption">
         ${icon(image ? "image" : "sheet")}<span title="${escape(fileLabel(entry))}">${escape(fileLabel(entry))}</span>
-        <small>${image ? "按脱敏资料还原" : "脱敏转录表"}</small>
+        <small>${image ? language("按脱敏资料还原","Redacted record") : language("脱敏转录表","Redacted worksheet")}</small>
       </div>
       <div class="rr-board" data-rows="${lines.length}">
         <div class="rr-paper${slip ? " rr-slip" : chat ? " rr-chat" : ""}">
@@ -257,26 +258,31 @@ export const RawRecognition =  (() => {
       });
     }
 
-    const duration = 3200;
+    const extracting = !!options.onScanned;
+    const duration = extracting ? 640 : 3200;
+    function completeScan() {
+      close();
+      options.onScanned?.();
+    }
     const currentField = () => scanFields[fieldIndex];
     const labelStatus = (field) =>
       field.status === "match"
-        ? "一致"
+        ? language("一致","Match")
         : field.status === "diff"
-          ? "有差异"
-          : "待核";
+          ? language("有差异","Mismatch")
+          : language("待核","Check");
     const tag = (field) =>
       `<small class="rr-tag ${field.status === "match" ? "" : "rr-warn"}">${icon(field.status === "match" ? "check" : "warning")}${labelStatus(field)}</small>`;
     function sourceFields() {
       const proof = proofs[page];
       fieldIndex = Math.max(0, Math.min(fieldIndex, scanFields.length - 1));
-      side.innerHTML = `<div class="rr-sidehead"><small>${icon("sheet")} 对照原表</small><h3>${escape(tableFor(proof.target))}</h3></div>
+      side.innerHTML = `<div class="rr-sidehead"><small>${icon("sheet")} ${extracting ? language("提取字段","Extracted fields") : language("对照原表","Worksheet")}</small><h3>${escape(tableFor(proof.target))}</h3></div>
       <div class="rr-list">${scanFields
         .map(
           (field, i) => `<button data-field="${i}" class="rr-field">
         <span class="rr-field-label">${escape(field.label)} <small>${escape(field.cell)}</small></span>
         <strong>${amounts(proof, field.columnIndex, field.value)}</strong>
-        <span class="rr-match">${tag(field)}<span>${field.expected !== "" && field.expected != null ? "原表 " + amounts(proof, field.columnIndex, field.expected) : escape(field.note || "")}</span></span>
+        <span class="rr-match">${extracting ? escape(field.position) : tag(field)}<span>${extracting ? "" : field.expected !== "" && field.expected != null ? "原表 " + amounts(proof, field.columnIndex, field.expected) : escape(field.note || "")}</span></span>
       </button>`,
         )
         .join("")}</div>
@@ -284,9 +290,9 @@ export const RawRecognition =  (() => {
       $(".rr-list").onscroll = () => align(false);
     }
     function controls() {
-      bar.innerHTML = `<div class="rr-navigation">${button("toggle", playing ? "暂停" : "继续", playing ? "pause" : "play", true)}${button("replay", "重新识别", "replay")}</div>
+      bar.innerHTML = `<div class="rr-navigation">${button("toggle", playing ? language("暂停","Pause") : language("继续","Resume"), playing ? "pause" : "play", true)}${button("replay", language("重新识别","Rescan"), "replay")}</div>
       <nav aria-label="切换原始资料">${proofs.map((proof, n) => `<button data-proof="${n}" title="${escape(proof.name)}" aria-label="${escape(proof.name)}" aria-pressed="${n === page}"><small>${num(n + 1)}</small><span>${escape(proof.type || proof.name)}</span><i></i></button>`).join("")}</nav>
-      ${button("result", inspecting ? "返回结果" : "查看结果", inspecting ? "back" : "next", true)}`;
+      ${button("result", extracting ? language("核对差异","Check differences") : inspecting ? language("返回结果","Back to results") : language("查看结果","View results"), inspecting ? "back" : "next", true)}`;
       const active = $("nav [aria-pressed=true]");
       if (active) center($("nav"), active);
     }
@@ -302,7 +308,7 @@ export const RawRecognition =  (() => {
       }
       fieldIndex = i;
       playing = run;
-      $("#rrTitle").textContent = review ? "核对凭证" : "原始资料识别";
+      $("#rrTitle").textContent = review ? language("核对凭证","Check source") : language("原始资料识别","Reading records");
       documentView(proofs[page], true);
       sourceFields();
       controls();
@@ -327,9 +333,9 @@ export const RawRecognition =  (() => {
       const cell = source.querySelector(
         `td[data-row="${field.rowIndex}"][data-col="${field.columnIndex}"]`,
       );
-      selectCell(cell, field.position || field.label, field.status !== "match");
+      selectCell(cell, field.position || field.label, !extracting && field.status !== "match");
       $(".rr-summary").innerHTML =
-        `<span>${escape(field.note || field.position)}</span>${button("table", "查看原表", "arrow", true)}`;
+        `<span>${escape(extracting ? proofs[page].name : field.note || field.position)}</span>${extracting ? "" : button("table", language("查看原表","Open sheet"), "arrow", true)}`;
       draw();
       if (playing) raf = requestAnimationFrame(tick);
     }
@@ -365,13 +371,14 @@ export const RawRecognition =  (() => {
       }
       if (fieldIndex + 1 < scanFields.length) advance(fieldIndex + 1);
       else if (page + 1 < proofs.length) scan(page + 1);
+      else if (extracting) completeScan();
       else result("issues");
     }
     function toggle() {
       playing = !playing;
       dialog.dataset.playing = String(playing);
       const control = $("[data-rr=toggle]");
-      const label = playing ? "暂停" : "继续";
+      const label = playing ? language("暂停","Pause") : language("继续","Resume");
       control.title = label;
       control.setAttribute("aria-label", label);
       control.innerHTML =
@@ -410,15 +417,15 @@ export const RawRecognition =  (() => {
       const differences = all.filter((row) => row.field.status === "diff");
       const entries = checks ? issues : onlyDiff ? differences : all;
       const sheet = find(tab);
-      $("#rrTitle").textContent = "汇总核对";
+      $("#rrTitle").textContent = language("汇总核对","Review records");
       meta.innerHTML = `<span>${proofs.length} 份图像 · ${sheets.length} 张原表</span>　${base.length} 份基础资料`;
-      bar.innerHTML = `${button("replay", "重新识别", "replay", true)}
+      bar.innerHTML = `${button("replay", language("重新识别","Rescan"), "replay", true)}
       <nav aria-label="核对分类">
-      <button data-tab="issues" aria-pressed="${checks}">待核 ${issues.length}</button>
+      <button data-tab="issues" aria-pressed="${checks}">${language("待核","Pending")} ${issues.length}</button>
       ${sheets.map((entry) => `<button data-tab="${entry.key}" aria-pressed="${tab === entry.key}">${escape(entry.name)}</button>`).join("")}
       </nav>
       <select aria-label="查看原表或基础资料" class="rr-docs">
-        <option value="">全部资料</option>
+        <option value="">${language("全部资料","All records")}</option>
         ${[
           ["当期原表", sheets],
           ["基础资料", base],
@@ -432,9 +439,9 @@ export const RawRecognition =  (() => {
       </select>`;
       const active = $("nav [aria-pressed=true]");
       if (active) center($("nav"), active);
-      side.innerHTML = `<div class="rr-sidehead"><small>${icon(checks ? "warning" : "sheet")}${checks ? "待核对" : "提取字段"}</small>
-        <h3>${checks ? issues.length + " 项需复核" : escape(sheet?.name)}</h3>
-      ${tab === "attendance" ? `<button data-rr="filter">${onlyDiff ? "全部 " + all.length + " 格" : "差异 " + differences.length + " 格"}</button>` : ""}</div>
+      side.innerHTML = `<div class="rr-sidehead"><small>${icon(checks ? "warning" : "sheet")}${checks ? language("待核对","Review") : language("提取字段","Extracted fields")}</small>
+        <h3>${checks ? issues.length + language(" 项需复核"," items to check") : escape(sheet?.name)}</h3>
+      ${tab === "attendance" ? `<button data-rr="filter">${onlyDiff ? language("全部 "+all.length+" 格", "All "+all.length) : language("差异 "+differences.length+" 格",differences.length+" differences")}</button>` : ""}</div>
         <div class="rr-list">${
           entries
             .map((item, i) =>
@@ -470,8 +477,8 @@ export const RawRecognition =  (() => {
         const fieldNo = checks ? Math.max(field || 0, 0) : item?.i;
         selectedExtra = fieldNo === -1 ? item.field : null;
         $(".rr-summary").innerHTML =
-          `<span>${checks && target?.key === "attendance" ? '<button data-rr="diff">逐格核对</button>' : escape((!checks && item?.field?.note) || proof?.name || target?.source || "")}</span>
-           ${n < 0 ? "" : `<button data-origin="${n}" data-row="${fieldNo}">查看凭证 ${icon("arrow")}</button>`}`;
+          `<span>${checks && target?.key === "attendance" ? '<button data-rr="diff">'+language("逐格核对","Check cells")+'</button>' : escape((!checks && item?.field?.note) || proof?.name || target?.source || "")}</span>
+           ${n < 0 ? "" : `<button data-origin="${n}" data-row="${fieldNo}">${language("查看凭证","Open record")} ${icon("arrow")}</button>`}`;
       }
       point(idx);
       side
@@ -503,6 +510,7 @@ export const RawRecognition =  (() => {
         case "replay":
           return scan(0);
         case "result":
+          if (extracting) return completeScan();
           return inspecting ? result(tab, resultIndex, onlyDiff) : result();
         case "diff":
           return result("attendance", 0, true);
@@ -527,7 +535,11 @@ export const RawRecognition =  (() => {
       else result(e.target.value);
     };
     const chosen = proofs.findIndex((item) => item.key === options.key);
-    if (options.issueCell)
+    if (options.tableCell) {
+      const idx = mapped("attendance").findIndex(row=>row.field.cell === options.tableCell);
+      result("attendance",Math.max(0,idx));
+    }
+    else if (options.issueCell)
       result(
         "issues",
         Math.max(
@@ -542,6 +554,11 @@ export const RawRecognition =  (() => {
       result(
         options.key && chosen < 0 && find(options.key) ? options.key : "issues",
       );
+    else if (options.focusCell) {
+      const row = mapped("attendance").find(row => row.field.cell === options.focusCell);
+      if (row) scan(row.index, Math.max(0,row.i), false, true, row.i < 0 ? row.field : null);
+      else result("attendance");
+    }
     else scan(Math.max(0, chosen));
     return true;
   }

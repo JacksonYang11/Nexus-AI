@@ -53,7 +53,7 @@ export function report(row) {
   const summary = [
     ["公司", name], ["工资所属月",month], ["批次",batch], ["规则版本","V"+version],
     ["核算人数",row.count], [label,amount], ["来源",sheet.source],
-    ["归档状态",p.archived ? "已归档" : "待审核"], ["确认人",signature?.from ?? "—"], ["归档时间",stamp(p.archivedAt)],
+    ["归档状态",p.archived ? "已归档" : "待确认归档"], ["确认人",signature?.from ?? "—"], ["归档时间",stamp(p.archivedAt)],
   ];
   const checks = review(row);
   const sheets = [
@@ -96,7 +96,7 @@ export default function BatchReport({row}) {
   const [error, setError] = useState("");
   const {trial, sheets, label, amount, batch, version, checks, signature} = report(row);
   const {name, month, project:p} = row;
-  const filename = [name,month,"第"+batch+"批",p.archived?"归档":"待审核",label].join("_");
+  const filename = [name,month,"第"+batch+"批",p.archived?"归档":"待确认归档",label].join("_");
   return <>
     <section className="ba-amount">
       <div>{ui(label)}<strong>{money(amount)}</strong></div>

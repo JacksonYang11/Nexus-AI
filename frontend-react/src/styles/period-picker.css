@@ -1,0 +1,29 @@
+.period-trigger, .wb-month .period-trigger {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap;
+  width:auto; padding:0 5px; height:34px; color:var(--nx-text); border-radius:10px;
+  font-variant-numeric:tabular-nums; font-size:14px;
+}
+.period-trigger svg {width:17px;height:17px}
+.period-trigger:hover,.period-trigger[aria-expanded=true] {background:var(--nx-control);color:var(--nx-lime)}
+.period-trigger:focus-visible,.period-picker :focus-visible {outline:1px solid var(--nx-lime);outline-offset:2px}
+dialog.period-picker {
+  position:fixed;inset:auto;margin:0;width:min(316px,100vw - 24px);max-height:calc(100dvh - 24px);
+  padding:16px;border-radius:20px;border:1px solid var(--nx-line);box-shadow:0 18px 66px #0006,var(--nx-edge);
+  background:var(--nx-panel);color:var(--nx-text);font:14px/1.45 var(--nx-font);font-variant-numeric:tabular-nums;
+}
+:root dialog.period-picker::backdrop {background:#0002;backdrop-filter:none}
+.period-picker .pp-heading,.period-picker form {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.period-picker button {height:36px;display:grid;place-items:center;border-radius:11px;padding:0 10px;white-space:nowrap}
+.period-picker button:enabled:hover {background:var(--nx-control);color:var(--nx-lime)}
+.period-picker button:disabled {opacity:.35}
+.pp-heading svg {width:16px;height:16px}
+.pp-heading button:last-child svg {transform:rotate(180deg)}
+.period-picker .pp-year {display:flex;gap:8px;font-size:16px;font-weight:500}
+.pp-year::after {content:"";width:6px;height:6px;border-right:1px solid;border-bottom:1px solid;transform:translateY(-2px) rotate(45deg)}
+.pp-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 16px}
+.period-picker button[aria-pressed=true],.period-picker button[aria-pressed=true]:hover,
+.period-picker button[type=submit] {background:var(--primary,var(--nx-lime));color:var(--on-primary,#171d12)}
+.period-picker form {border-top:1px solid var(--nx-line);padding-top:14px}
+.period-picker input {min-width:0;width:100%;height:36px;border-radius:10px;padding:0 12px;background:var(--nx-control);color:var(--nx-text);font:inherit}
+.period-picker [role=alert] {margin:9px 0 0;color:var(--nx-red);font-size:13px}
+@media(max-width:480px){.wb-month .period-trigger{padding:0 2px;font-size:12px}.wb-month .period-trigger svg{display:none}}
