@@ -1,0 +1,47 @@
+.staff-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:48px 23px;margin:52px 10px 32px 0}
+.race-board .staff-cards .company-open {gap:8px;min-height:220px;padding:23px 23px 17px;font-size:13px;color:var(--rb-muted)}
+.race-board .staff-cards .company-open[aria-expanded=true] {border-color:var(--tower);box-shadow:0 10px 40px #19172828,inset 0 1px 24px var(--active)}
+.race-board .staff-cards .company-open>b {font-weight:540;font-size:23px;max-width:60%;color:var(--rb-ink);overflow-wrap:anywhere}
+.race-board .staff-cards .company-mark {width:min(46%,172px);top:-39px;right:-5px}
+.staff-load,.staff-watch {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.staff-load {margin:20px 0 4px}
+.staff-load strong {display:block;color:var(--rb-ink);font-size:30px;line-height:1.4;font-weight:320}
+.staff-watch {border-top:1px solid var(--rb-line);padding-top:13px}
+@media(prefers-reduced-motion:no-preference){
+ .staff-board .staff-detail {animation:staff-reveal .26s ease-out}
+ @keyframes staff-reveal {from{opacity:0;transform:translateY(-8px)}}
+}
+.staff-detail {background:var(--rb-glass);border:1px solid var(--rb-line);border-radius:22px;padding:clamp(14px,2vw,26px)}
+.race-board .staff-detail .rb-toolbar {justify-content:flex-start;gap:18px;margin-bottom:18px}
+.staff-detail h3 {font-size:19px;margin:0}
+.race-board .staff-detail .staff-period {margin-left:auto;font-size:14px}
+.staff-scroll {overflow:auto;scrollbar-width:thin}
+.staff-detail table {width:100%;text-align:left;border-collapse:collapse;min-width:690px;font-size:14px;line-height:1.6}
+.staff-detail th,.staff-detail td {padding:15px 12px;border-top:1px solid var(--rb-line);min-width:95px;max-width:330px;overflow-wrap:anywhere}
+.staff-detail th {font-weight:450;color:var(--rb-muted);background:#ffffff04}
+.staff-detail tbody tr:hover {background:#ffffff05}
+.staff-detail td p {margin:.35em 0 0;color:var(--rb-muted)}
+.staff-detail summary,.race-board .staff-detail button.staff-review {color:var(--nx-lime);cursor:pointer}
+.race-board .staff-detail button.staff-review {padding:5px 9px;white-space:nowrap}
+@media(max-width:720px){
+ .staff-cards {display:flex;overflow-x:auto;scroll-snap-type:x proximity;margin:0;padding:44px 10px 23px 2px}
+ .staff-cards .company-card {flex:0 0 min(92%,320px);scroll-snap-align:center}
+ .race-board .staff-cards .company-open {padding:18px 14px;min-height:196px}
+}
+.staff-scroll td small {display:none}
+.staff-board .staff-cards {scrollbar-width:thin;scrollbar-color:var(--rim) transparent}
+@media(max-width:920px){
+ .staff-scroll table {display:block;min-width:0}
+ .staff-scroll thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ .staff-scroll tbody {display:block}
+ .staff-scroll tr {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;border-top:1px solid var(--rb-line);padding:15px 0;font-size:13px}
+ .staff-detail .staff-scroll td {min-width:0;border:0;max-width:none;padding:0;color:var(--rb-muted)}
+ .staff-detail .staff-scroll td:first-child {font-size:16px;color:var(--rb-ink)}
+ .staff-scroll td small {display:inline;margin-right:10px;font-size:inherit}
+ .staff-scroll td:last-child,.staff-scroll[data-reviews=true] td:nth-child(2),.staff-scroll[data-reviews=true] td:nth-child(3),.staff-scroll[data-reviews=false] td:nth-child(4) {grid-column:1/-1}
+ .staff-scroll[data-reviews=false] td:nth-child(3),.staff-scroll[data-reviews=true] td:nth-child(4) {grid-row:1;grid-column:2;text-align:right;color:var(--nx-lime)}
+ .staff-scroll[data-reviews=false] td:nth-child(4):not(:has(details)){display:none}
+ .staff-scroll[data-reviews=true] td:last-child:not(:has(span)){display:none}
+ .race-board .staff-detail .rb-toolbar {gap:9px}
+ .race-board .staff-detail .staff-period {padding:7px 9px}
+}

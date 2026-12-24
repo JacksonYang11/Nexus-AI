@@ -1,0 +1,167 @@
+.nc-log .nc-setup-log .nc-timeline {
+  margin:9px 0 13px 6px;padding-left:20px;border:0;font-size:14px;line-height:1.7
+}
+.nc-log .nc-setup-log .nc-timeline li {padding:0 0 13px;overflow-wrap:anywhere}
+.nc-log .nc-setup-log .nc-timeline li:last-child {padding-bottom:0}
+.nc-log .nc-setup-log .nc-timeline li:before {left:-23px;top:8px}
+.nc-log .nc-setup-log li:not(:last-child):after {
+  content:"";position:absolute;left:-20px;top:11px;
+  height:100%;width:1px;background:linear-gradient(var(--rim),var(--nx-lime));transform-origin:top
+}
+.nc-log .nc-setup-log li b {margin-right:10px;font-weight:550}
+.nc-log .nc-setup-log li[data-running=true] {color:var(--nx-text)}
+.nc-log .nc-setup-log li[data-running=true]:before {background:var(--nx-lime)}
+.rx-chat .nc-stage[data-setup=true] .nc-team button {transition:box-shadow .55s,background .55s}
+.rx-chat .nc-stage[data-setup=true] .nc-worker[aria-pressed=true] {
+ background:color-mix(in srgb,var(--nx-lime) 14%,var(--nx-panel))
+}
+@media(prefers-reduced-motion:no-preference){
+ .nc-stage[data-setup=true] .nc-agent[data-entered=true] {
+   transform-origin:50% 32%;animation:nc-incoming .98s cubic-bezier(.22,.65,.22,1) both
+ }
+ .nc-stage[data-setup=true] .nc-agent[data-leaving=true] {
+   transform-origin:50% 32%;animation:nc-outgoing .72s cubic-bezier(.5,0,.7,.4) both
+ }
+ .nc-log .nc-setup-log .nc-timeline li {animation:nc-post .58s ease-out}
+ .nc-log .nc-setup-log li:not(:last-child):after {animation:nc-thread .48s ease-out}
+ .nc-log .nc-setup-log li[data-running=true]:before {animation:nc-signal 1.7s ease-in-out infinite}
+ .nc-log .nc-setup-log::details-content {
+   interpolate-size:allow-keywords;overflow:clip;block-size:0;opacity:0;
+   transition:block-size .42s ease,opacity .32s,content-visibility .42s allow-discrete
+ }
+ .nc-log .nc-setup-log[open]::details-content {block-size:auto;opacity:1}
+ .nc-stage[data-calling=true] .nc-lead {animation:nc-take-seat .65s both}
+ .nc-stage[data-calling=true] .nc-worker {animation:nc-take-seat .96s 1.18s both}
+ .nc-stage[data-calling=true] .nc-worker:last-child {animation-delay:2.5s}
+ .nc-stage[data-calling=true] .nc-lines g path {
+   stroke-dasharray:220;animation:nc-dispatch 1.76s .42s ease-in-out both
+ }
+ .nc-stage[data-calling=true] .nc-lines g:nth-child(2) path {animation-delay:1.72s}
+ .nc-stage[data-calling=true] .nc-lines g:nth-child(3) path {animation:nc-arrive .7s 3s both}
+ .nc-upload[open],.rx-chat .nc-files>div {animation:nc-take-seat .4s ease-out both}
+ @media(min-width:761px){
+   .nc-stage[data-calling=true] .nc-team {animation:nc-make-room .85s cubic-bezier(.2,.7,.2,1) both}
+ }
+}
+@keyframes nc-outgoing {
+  0% {transform:none;opacity:1}
+  60% {opacity:.78}
+  100% {transform:translateY(-6%) scale(.46);opacity:0}
+}
+@keyframes nc-incoming {
+  0% {transform:translateY(-6%) scale(.46);opacity:0}
+  55% {opacity:1}
+  100% {transform:none;opacity:1}
+}
+@keyframes nc-thread {from{transform:scaleY(0)}}
+@keyframes nc-signal {50%{box-shadow:0 0 0 7px var(--soft),0 0 14px var(--nx-lime)}}
+@keyframes nc-make-room {from{margin-bottom:-160px}to{margin-bottom:0}}
+@keyframes nc-take-seat {from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nc-dispatch {
+ 0% {stroke-dashoffset:220;stroke:var(--nx-lime)}
+ 69% {stroke-dashoffset:0;stroke:var(--nx-lime);filter:drop-shadow(0 0 4px var(--nx-lime))}
+ 100% {stroke-dashoffset:0;stroke:#ffffff43}
+}
+
+dialog.nc-upload {
+ --iw-text:var(--nx-text);--iw-accent:var(--nx-lime);--iw-alt:var(--alt);
+ --iw-control:var(--nx-control);--iw-surface:var(--nx-panel);--iw-shadow:var(--nx-bg);
+ width:min(660px,94vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+ padding:clamp(16px,3vw,25px);border-radius:27px;border:1px solid var(--rim);
+ background:linear-gradient(125deg,color-mix(in srgb,var(--nx-lime) 10%,transparent),transparent 54%),var(--nx-panel);
+ box-shadow:0 28px 100px #0006,inset 0 1px #fff2;color:var(--nx-text);font:15px/1.6 var(--nx-font)
+}
+.nc-upload::backdrop {background:#09091091;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.nc-upload header,.nc-upload footer {display:flex;align-items:center;gap:12px}
+.nc-upload header {justify-content:space-between;margin-bottom:21px}
+.nc-upload header>div {min-width:0;overflow-wrap:anywhere}
+.nc-upload h2 {margin:0;font-size:23px;font-weight:550}
+.nc-upload small,.nc-upload footer {color:var(--nx-muted);font-size:13px}
+.nc-upload header button {background:var(--soft);border:1px solid var(--rim);padding:8px}
+.nc-upload #fileDrop,.nc-upload .nc-sample {width:100%;border-radius:18px;border:1px solid var(--rim);background:var(--soft)}
+.nc-upload #fileDrop {flex-direction:column;justify-content:center;gap:7px;padding:28px 10px 23px;
+ background:radial-gradient(ellipse at 50% 40%,var(--active),transparent 72%),var(--soft);
+ transition:background-color .35s,border-color .35s}
+.nc-upload #fileDrop:is(:hover,:focus-visible),.nc-upload.intake-drop #fileDrop {border-color:var(--nx-lime);background-color:var(--active)}
+.nc-upload #fileDrop b {font-size:16px;font-weight:500;max-width:100%;overflow-wrap:anywhere}
+.nc-upload #fileDrop em {font-style:normal;color:var(--nx-lime)}
+.nc-upload #fileDrop .intake-folder {width:clamp(112px,22vh,184px);pointer-events:none}
+.nc-upload #fileDrop[data-picked=true] {flex-direction:row;gap:18px;padding:14px}
+.nc-upload #fileDrop[data-picked=true] .intake-folder {width:clamp(72px,13vh,110px)}
+.nc-pending {padding:0;margin:12px 0 0;max-height:min(32dvh,264px);overflow:auto;overscroll-behavior:contain}
+.nc-pending li,.nc-pick-actions {display:flex;align-items:center;gap:10px}
+.nc-pending li {padding:7px 4px;border-bottom:1px solid var(--rim);font-size:14px}
+.nc-pending li>svg {flex:none;color:var(--alt)}
+.nc-pending li span {flex:1;min-width:0;overflow-wrap:anywhere}
+.nc-pending li button {padding:8px;color:var(--nx-muted)}
+.nc-pending li small,.nc-pick-actions small {font-variant-numeric:tabular-nums;white-space:nowrap}
+.nc-pick-actions {justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.nc-pick-actions small {margin-right:auto}
+.nc-pick-actions strong {font-weight:500;color:var(--nx-text)}
+.nc-pick-actions button {min-width:76px;justify-content:center;padding:9px 13px}
+.nc-page .nc-pick-actions button.nc-primary {margin-left:0}
+@media(max-width:480px){
+ .nc-pick-actions small {width:100%}
+ .nc-upload #fileDrop[data-picked=true] {gap:9px;padding:10px}
+ .nc-upload #fileDrop[data-picked=true] b {font-size:14px}
+}
+.nc-upload .nc-sample {margin-top:13px;padding:16px;font-weight:500}
+.nc-upload .nc-sample svg {color:var(--alt)}
+.nc-upload .nc-sample svg:last-child {margin-left:auto;color:var(--nx-lime)}
+.nc-upload footer {justify-content:center;gap:7px;margin-top:16px;font-size:12px}
+.nc-upload footer svg {width:15px;height:15px}
+@media(prefers-reduced-motion:no-preference){
+ .nc-upload[open] .intake-folder {animation:nc-take-seat .6s .1s both}
+ .nc-upload #fileDrop[data-picked=true] .intake-form {transform:translate(0,8%) rotate(0);transition-timing-function:ease-in-out}
+ .nc-upload #fileDrop[data-picked=true] .folder-arrow {animation:nc-file-in .65s both}
+}
+@keyframes nc-file-in {to{translate:0 -20px;opacity:0}}
+@media(prefers-reduced-motion:reduce){.nc-upload #fileDrop * {transition:none}}
+
+/* Alternative to a policy file, inside the existing upload dialog. */
+.nc-template {display:grid;gap:18px}
+.nc-template .nt-kinds,.nc-template .nt-jobs>div,.nc-template .nt-values,.nc-template .nt-actions {
+ display:flex;gap:12px;align-items:end
+}
+.nc-template .nt-kinds button {flex:1;justify-content:center;align-self:stretch;padding:13px 6px;border:1px solid var(--rim)}
+.nc-template .nt-kinds button[aria-pressed=true] {border-color:var(--nx-lime);background:var(--active);color:var(--nx-lime)}
+.nc-template label {display:grid;flex:1;gap:6px;min-width:0;color:var(--nx-muted);font-size:13px}
+.nc-template input {
+ width:100%;min-width:0;color:var(--nx-text);border-radius:12px;background:var(--soft);
+ border:1px solid var(--rim);font-size:16px;padding:11px 12px;line-height:1.35
+}
+.nc-template input:focus {outline:none;border-color:var(--nx-lime)}
+.nc-template .nt-jobs {display:grid;gap:10px;padding-bottom:11px;border-bottom:1px solid var(--rim)}
+.nc-template .nt-jobs button {justify-self:start;color:var(--nx-lime);padding:6px}
+.nc-template .nt-jobs>div button {min-height:45px}
+.nc-template p {font-size:13px;line-height:1.7;color:var(--nx-muted)}
+.nc-template .nt-actions {align-items:center}
+.nc-template .nt-actions button {padding:10px 13px}
+@media (max-width:540px){
+ .nc-template .nt-kinds,.nc-template .nt-values {flex-wrap:wrap;gap:8px}
+ .nc-template .nt-values label {flex-basis:44%}
+ .nc-template .nt-kinds button {font-size:13px}
+ .nc-template .nt-kinds svg {display:none}
+ .nc-template .nt-jobs>div {gap:6px}
+ .nc-template .nt-jobs label {font-size:12px}
+}
+
+.nc-converting {
+ position:relative;display:flex;align-items:center;gap:15px;overflow:hidden;
+ padding:12px 16px;margin-top:9px;border-radius:15px;background:var(--soft);border:1px solid var(--rim)
+}
+.nc-converting::before {
+ content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+ background:linear-gradient(110deg,transparent 20%,var(--active) 50%,transparent 80%);
+ animation:nc-convert-light 2.5s ease-in-out infinite
+}
+.nc-converting>span {position:relative;display:grid;place-items:center;flex:none;color:var(--alt)}
+.nc-converting>span svg {width:34px;height:38px}
+.nc-converting i {
+ position:absolute;inset:10% -3px auto;height:2px;background:var(--nx-lime);
+ box-shadow:0 0 8px var(--nx-lime);animation:nc-convert-scan 1.32s ease-in-out alternate infinite
+}
+.nc-converting>div {min-width:0;max-height:72px;overflow:auto;font-size:13px;color:var(--nx-text)}
+.nc-upload #fileDrop small {text-align:center;line-height:1.8}
+@keyframes nc-convert-light {from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes nc-convert-scan {to{transform:translateY(29px)}}

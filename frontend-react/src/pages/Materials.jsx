@@ -157,14 +157,12 @@ function MaterialLibrary({board,code,account}) {
         <CompanyPicker code={company} rows={rows} onChoose={next=>setView({...defaults,company:next})}/>
       </div>
       <label className="wb-query">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <Icon name="search"/>
         <input type="search" value={view.query} onChange={e=>change({query:e.target.value})}
           aria-label={ui("搜索公司或资料")} placeholder={ui("搜索公司或资料")}/>
       </label>
       <label className="wb-select" data-on={!!status}>
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round">
-          <path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/>
-        </svg>
+        <Icon name="filter"/>
         {ui(status || "全部状态")}
         <select aria-label={ui("筛选资料状态")} value={status} onChange={e=>change({status:e.target.value})}>
           <option value="">{ui("全部状态")}</option>

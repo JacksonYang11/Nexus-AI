@@ -133,15 +133,11 @@ export function CompanyPicker({ code, onChoose, rows }) {
         }
       }}>
       <Icon name="folder" /><span>{ui(name)}</span>
-      <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="m6 9 6 6 6-6" />
-      </svg>
+      <Icon name="chevron"/>
     </button>
     <div ref={menu} className="cab-company-menu" popover="manual" hidden={!open} onKeyDown={navigate}>
       <label>
-        <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" aria-hidden="true">
-          <circle cx="10.5" cy="10.5" r="6.8" /><path d="m16 16 5 5" />
-        </svg>
+        <Icon name="search"/>
         <input id="cabCompanySearch" ref={input} role="combobox" aria-controls="cabCompanyList"
           aria-expanded={open} aria-autocomplete="list" aria-label={ui("搜索公司名称或代码")}
           aria-activedescendant={matches[active] ? "cab-option-" + active : undefined}
@@ -154,8 +150,7 @@ export function CompanyPicker({ code, onChoose, rows }) {
             aria-selected={id === code} title={ui(name)} data-active={active === i ? "" : undefined}
             onMouseDown={e => e.preventDefault()} onClick={() => choose(id)}>
             <span>{ui(name)}</span>{showCode && <small>{id}</small>}
-            <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>
+            <Icon name="done"/>
           </div>)}
       </div>
       <p id="cabCompanyEmpty" hidden={!!matches.length} role="status">{ui("没有匹配的公司")}</p>

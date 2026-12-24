@@ -309,6 +309,7 @@ export const EmployeeDesk=(()=>{
   const params={time:reduced.matches?0:a.t,from:a.from,to:a.to,progress:a.progress,wave,typing:reduced.matches?0:a.press,leftPress:presses.slice(0,4),rightPress:presses.slice(4),nap:a.nap,voiceLevel:reduced.matches?0:a.level};
   const w=a.el.clientWidth,h=a.el.clientHeight,pr=Math.min(2,devicePixelRatio||1);
   const {cv,draw}=pool[a.id];
+  if(cv.parentElement!==a.el)return;
   if(w&&h&&draw){
    if(cv.width!==Math.round(w*pr)||cv.height!==Math.round(h*pr)){cv.width=Math.round(w*pr);cv.height=Math.round(h*pr);}
    const sc=Math.min(w/396,h/411)*(a.near?.98:1);
@@ -349,6 +350,7 @@ export const EmployeeDesk=(()=>{
    });
    cv.addEventListener('webglcontextrestored',()=>{pool[id].draw=painter(cv,id)});
   }
+  pool[id].cv.parentElement?.classList.remove('desk-ready');
   el.append(pool[id].cv);
   const a={id,el,img,near,person,hover:false,chat:false,speaking:false,until:0,level:0,t:0,waveAge:0,
    from:person.state,to:person.state,progress:1,began:-1000,press:0,strike:-1,

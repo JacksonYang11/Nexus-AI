@@ -10,6 +10,8 @@ import SetupDesk from './pages/SetupDesk.jsx'
 import Desk from './pages/Desk.jsx'
 import Flow from './pages/Flow.jsx'
 import Album from './Album.jsx'
+import { show } from './shared/office.js'
+import { getAccount } from './accounts.js'
 import CorrectionReview from './pages/CorrectionReview.jsx'
 import { AppearanceProvider, useText } from './pages/Appearance.jsx'
 import Contract from './pages/Contract.jsx'
@@ -17,6 +19,24 @@ import Icon from './Icon.jsx'
 import './styles/transitions.css'
 import "./styles/desk-states.css"
 import "./styles/office-states.css"
+
+const albumRoutes = {
+  get page(){return Office.page},
+  enter(index){if(index !== Office.role) show(index)},
+  sales: () => getAccount().id === 'sales',
+  start(key) {
+    if (key === 'setup') return this.sales() ? Office.setup() : Office.clients()
+    if (key === 'change') return this.sales() ? Office.setup('A',1,'edit') : Office.company('A','rules')
+    Office.changePeriod('2026-08')
+    if (key === 'monthly') Office.company('A','payroll')
+    else Office.payroll()
+  },
+  visit(page, code, detail) {
+    if (page === 'company') Office.company(code, detail)
+    else if (page === 'files') Office.files(code, detail)
+    else if (['clients','todos','board','payroll'].includes(page)) Office[page]()
+  },
+}
 
 const pages = { board: Workbench, clients: Workbench, materials: Workbench, payroll: Workbench, todos: Workbench, company: Workbench, home: Home, files: Cabinet, desk: Desk, setup: SetupDesk, flow: Flow }
 
@@ -85,7 +105,7 @@ export default function App() {
       <main tabIndex={-1} ref={container}>
         {ready && <Page key={screen.serial} {...screen} />}
       </main>
-      <Album album={album} />
+      <Album album={album} routes={albumRoutes} />
     </AppearanceProvider>
   )
 }

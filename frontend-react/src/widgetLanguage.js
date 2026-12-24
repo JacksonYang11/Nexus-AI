@@ -2,21 +2,21 @@ import { english } from "./english.js";
 
 // These controllers populate their hosts after React has mounted them. Translate
 // only their rendered labels, never the underlying sheet, form values or messages.
-const hosts = "#sourceTable,#evidence,#evidenceDetail,#sourceModal,#cabContents,#cabViewer,[data-raw-a],#badges,#lanConversation,#intakeDialog,#intakeOriginal,.intake,#toggleIntake,#uploadIntake";
-const skip = "script,style,textarea,option:not([value]),[contenteditable=true],[translate=no],.lan-turn.mine,.pay-doc tbody td:not(.pd-issue)";
+const defaultHosts = "#sourceTable,#evidence,#evidenceDetail,#sourceModal,#cabContents,#cabViewer,[data-raw-a],#badges,#lanConversation,#intakeDialog,#intakeOriginal,.intake,#toggleIntake,#uploadIntake";
+const defaultSkip = "script,style,textarea,option:not([value]),[contenteditable=true],[translate=no],.lan-turn.mine,.pay-doc tbody td:not(.pd-issue)";
 const attributes = ["aria-label","placeholder","title","alt"];
-export function localizeWidgets() {
+export function localizeWidgets({hosts=defaultHosts, skip=defaultSkip, text=english}={}) {
   const originals = new WeakMap();
   function translate(node,attr,restore) {
     const value = attr ? node.getAttribute(attr) : node.data;
-    if (!value) return;
+    if (value == null || (!value && !restore)) return;
     const saved = originals.get(node);
     let next;
     if (restore) {
       if (saved?.[attr]?.display !== value) return;
       next = saved[attr].source;
     } else {
-      next = english(value);
+      next = text(value);
       if (next === value) return;
       const record = saved || {};
       record[attr] = {source:value,display:next};
@@ -27,7 +27,7 @@ export function localizeWidgets() {
   }
   function visit(root,restore=false) {
     if (root.nodeType === Node.TEXT_NODE) {
-      if (!root.parentElement?.closest(skip)) translate(root,"",restore);
+      if (!root.parentElement?.closest(skip) && root.parentElement?.tagName!=="TEXTAREA") translate(root,"",restore);
       return;
     }
     if (root.nodeType !== Node.ELEMENT_NODE || root.closest(skip)) return;
@@ -50,7 +50,7 @@ export function localizeWidgets() {
           if (inside || child.matches?.(hosts)) visit(child);
           else if (child.childElementCount) scan(child);
         }
-      } else if (inside && !el.closest(skip)) translate(target,record.attributeName || "",false);
+      } else if (inside && !el.closest(skip) && (type!=="characterData" || el.tagName!=="TEXTAREA")) translate(target,record.attributeName || "",false);
     }
   });
   observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:attributes});

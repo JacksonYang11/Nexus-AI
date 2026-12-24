@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 18837 --strictPort",
+    "demo": "node demo.mjs",
+    "dev": "vite --host 127.0.0.1 --port 19837 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 18838 --strictPort",
+    "preview": "vite preview --host 127.0.0.1 --port 19839 --strictPort",
     "test": "node --test"
   },
   "dependencies": {

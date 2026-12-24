@@ -46,8 +46,7 @@ export default function PromptBar({items = [], onPick}) {
     return <button type="button" className="prompt-scroll" data-side={side}
       aria-label={ui(back ? "上一组建议" : "下一组建议")} disabled={!edges.includes(side)}
       onClick={() => page(back)}>
-      <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round"
-        strokeLinejoin="round" strokeWidth="1.5"><path d={back ? "M10 4 6 8l4 4" : "M6 4l4 4-4 4"}/></svg>
+      <Icon name={back?"prev":"next"} size={16}/>
     </button>;
   };
   return <div className="prompt-bar" role="group" aria-label={ui("对话建议")} data-edges={edges}

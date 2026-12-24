@@ -16,7 +16,7 @@ export default function CompanySearch({rows}) {
   return <div className="office-search" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}
     onKeyDown={e=>{if(e.key==="Escape"){search("");toggle(false)}}}>
     <label>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <Icon name="search"/>
       <input type="search" aria-label={ui("检索公司")} placeholder={ui("检索公司")} value={text} autoComplete="off"
         onChange={e=>{search(e.target.value);toggle(true)}} onFocus={()=>toggle(true)} onClick={()=>toggle(true)}
         onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing&&matches.length)inspect(matches[0])}}/>

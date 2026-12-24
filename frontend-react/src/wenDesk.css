@@ -1,0 +1,80 @@
+/* Leave the actor's screen blending on the portrait, not the floating text. */
+.rx-chat .nc-agent[data-wen] {mix-blend-mode:normal}
+.rx-chat .nc-agent[data-wen] .rx-face {transition:transform .7s cubic-bezier(.2,.65,.2,1)}
+.wen-screen {
+  position:absolute;z-index:1;top:42%;left:0;transform:translateY(-50%);
+  width:min(49%,262px);padding:clamp(12px,1.2vw,20px);overflow:hidden;
+  border:1px solid var(--rim);border-radius:18px;pointer-events:none;
+  background:linear-gradient(135deg,var(--active),transparent 56%),color-mix(in srgb,var(--nx-panel) 78%,transparent);
+  box-shadow:inset 0 1px #ffffff18,0 14px 38px #0002;backdrop-filter:blur(18px);
+  font-size:clamp(12px,1vw,15px);line-height:1.65;color:var(--nx-text)
+}
+.wen-caption {display:flex;align-items:center;gap:8px;font-weight:550;color:var(--nx-lime);margin-bottom:9px}
+.wen-screen small,.wen-rows span:first-child {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wen-screen small {font-size:.88em;color:var(--nx-muted)}
+.wen-script {height:4.95em;overflow:hidden;overflow-wrap:anywhere;margin-top:6px}
+.wen-script i {display:inline-block;height:1em;width:2px;vertical-align:-.15em;background:var(--nx-lime)}
+.wen-rows {list-style:none;padding:0;margin:0;font-variant-numeric:tabular-nums}
+.wen-rows li {display:flex;align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--rim)}
+.wen-rows span:first-child {flex:1}
+.wen-rows span+span {white-space:nowrap}
+.wen-rows li svg {width:15px;height:15px;color:var(--alt)}
+.wen-rows li[data-warning=true] {border-radius:7px;border:1px solid var(--nx-text);padding-inline:6px}
+.wen-rows li[data-warning=true] :is(span+span,svg) {color:var(--nx-red)}
+.wen-pages {height:68px;display:grid;place-content:center}
+.wen-pages i,.wen-flight {
+  width:41px;height:53px;display:grid;place-items:center;border-radius:5px;
+  background:var(--primary,var(--nx-lime));box-shadow:0 4px 15px #0002; color:var(--on-primary,var(--nx-bg))
+}
+.wen-pages i {grid-area:1/1}
+.wen-pages i:first-child {transform:rotate(-12deg) translateX(-11px);opacity:.5}
+.wen-pages i:nth-child(2) {transform:rotate(12deg) translateX(11px);opacity:.7}
+.wen-flight {position:absolute;top:0;left:0;z-index:6;opacity:0;pointer-events:none}
+@media(min-width:801px){
+ .rx-chat .nc-agent[data-wen]:not([data-wen=deliver]) .rx-face {transform:translateX(14%)}
+}
+@media(max-width:800px){
+ .nc-page.rx-chat .nc-stage:has([data-wen]) {grid-template-rows:132px 146px}
+ .nc-page.rx-chat .nc-agent[data-wen] {height:146px;flex-direction:row;justify-content:center}
+ .rx-chat .nc-agent[data-wen]:not([data-wen=deliver]) .lan-info {display:none}
+ .wen-screen {position:relative;top:auto;order:-1;transform:none;padding:9px 11px;width:min(60%,260px);border-radius:13px}
+ .wen-caption {margin-bottom:4px}
+ .wen-rows li {padding:4px 0}
+}
+@media(prefers-reduced-motion:no-preference){
+ .wen-screen {animation:wen-open .48s ease-out both}
+ .wen-script i {animation:wen-cursor .7s step-end infinite}
+ .wen-rows li {animation:wen-row .6s calc(var(--i)*.45s + .15s) both}
+ .wen-rows li svg {animation:wen-row .5s calc(var(--i)*.45s + .6s) both}
+ .wen-screen:is([data-phase=check],[data-phase=read])::after {
+   content:"";position:absolute;inset:0 0 auto;height:30%;border-bottom:1px solid var(--nx-lime);
+   background:linear-gradient(transparent,var(--active));animation:wen-sweep 2.1s ease-in-out infinite
+ }
+ .wen-pages i {animation:wen-stack .8s ease-out both}
+ .wen-pages i:nth-child(2) {animation-delay:.24s}
+ .wen-pages i:last-child {animation-delay:.52s}
+}
+@media(prefers-reduced-motion:reduce){.rx-chat .nc-agent[data-wen] .rx-face {transition:none}}
+@keyframes wen-open {from{opacity:0;translate:0 14px;scale:.94}}
+@keyframes wen-cursor {50%{opacity:0}}
+@keyframes wen-row {from{opacity:0;transform:translateX(-8px)}}
+@keyframes wen-sweep {0%{transform:translateY(-100%);opacity:0}45%{opacity:.4}100%{transform:translateY(340%);opacity:0}}
+@keyframes wen-stack {from{opacity:0;translate:0 -18px;rotate:-15deg}}
+.nc-mine .wen-attachment {display:flex;align-items:center;gap:9px;padding:7px 10px;background:var(--soft);border:1px solid var(--rim);border-radius:11px;color:var(--nx-text)}
+.nc-mine .wen-attachment:not(:first-child) {margin-top:6px}
+.wen-attachment svg {color:var(--nx-lime)}
+.wen-flight[data-stack=true] {box-shadow:-4px 4px var(--alt),-8px 8px var(--nx-control),0 5px 22px #0003}
+.wen-flight b {position:absolute;top:-7px;right:-8px;background:var(--nx-panel);color:var(--nx-text);min-width:21px;text-align:center;border-radius:14px;border:1px solid var(--rim);font:500 12px/20px var(--nx-font)}
+.wen-script {white-space:pre-line}
+.wen-script,.wen-rows {font-variant-numeric:tabular-nums}
+.nc-agent[data-wen]:not([data-wen=deliver]) .portrait-numbers {max-width:85%}
+@media(prefers-reduced-motion:no-preference){
+ .wen-screen[data-phase=read] {animation-delay:2.36s}
+ .wen-screen[data-phase=read] .wen-rows li {animation-delay:calc(2.4s + var(--i)*.16s)}
+ .wen-screen[data-phase=read]::after {animation-delay:2.36s}
+}
+
+.wen-screen:is([data-phase=drafting],[data-phase=review]) .wen-rows li span {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0
+}
+.wen-screen .wen-rows li svg {flex-shrink:0}

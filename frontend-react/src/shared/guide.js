@@ -1,6 +1,3 @@
-import { Office } from './office.js'
-import { getAccount } from '../accounts.js'
-
 const destinations = {
   'work/clients': 'clients',
   'work/tasks': 'todos',
@@ -9,10 +6,10 @@ const destinations = {
 }
 
 // Keep the repository guide's scripts, styles and chapter hashes inside its own document.
-export function createGuide(close) {
+export function createGuide(close, routes) {
   const frame = document.createElement('iframe')
   frame.title = '算薪流程指南'
-  frame.src = './guide/docs/index.html'
+  frame.src = './guide/docs/index.html' + (routes.personal ? '?personal=1' : '')
   frame.onload = () => {
     const doc = frame.contentDocument
     const win = frame.contentWindow
@@ -68,15 +65,11 @@ export function createGuide(close) {
     start.type = 'button'
     doc.getElementById('team').after(start)
     const chapter = () => doc.querySelector('#chapters [aria-current]').hash.slice(1).split('/')[0]
-    const sales = () => getAccount().id === 'sales'
+    const sales = routes.sales
     start.onclick = () => {
       const key = chapter()
       close()
-      if (key === 'setup') return sales() ? Office.setup() : Office.clients()
-      if (key === 'change') return sales() ? Office.setup('A',1,'edit') : Office.company('A','rules')
-      Office.changePeriod('2026-08')
-      if (key === 'monthly') Office.company('A','payroll')
-      else Office.payroll()
+      routes.start(key)
     }
 
     // render() in flow-guide.js assigns a legacy URL for each new step.
@@ -87,6 +80,11 @@ export function createGuide(close) {
         change:sales() ? '修改规则' : '查看规则',
         batch:'进入批量算薪',
       }[chapter()]
+      if(routes.personal){
+        if(!sales())start.textContent='进入审核中心'
+        else if(chapter()==='monthly')start.textContent='月度算薪'
+        if(!sales())link.textContent='查看审核记录'
+      }
       const path = link.hash.slice(1)
       const route = destinations[path] || path.replace(/^work\//, 'company/')
       link.href = new URL('#' + route, window.location.href)
@@ -98,9 +96,7 @@ export function createGuide(close) {
       e.preventDefault()
       const [page, code, detail] = link.hash.slice(1).split('/')
       close()
-      if (page === 'company') Office.company(code, detail)
-      else if (page === 'files') Office.files(code, detail)
-      else if (Object.values(destinations).includes(page)) Office[page]()
+      routes.visit(page, code, detail)
     }
 
     // Reading the guide must not add entries to the main workspace's Back history.

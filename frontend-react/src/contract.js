@@ -49,17 +49,17 @@ function agreement({agency,client,term,job,location,hours,pay,payday}) {
   ];
 }
 
-function employment({agency,client,employee,term,job,location,hours,pay,payday}) {
+function employment({agency,client,employee,workerName,term,job,location,hours,pay,payday}) {
   return [
     {title:"劳动合同",subtitle:"（劳务派遣）",fields:[
-      ["甲方（劳务派遣单位）",agency], ["乙方（劳动者）","姓名已脱敏　"+employee], ["签订日期",signatureDate]
+      ["甲方（劳务派遣单位）",agency], ["乙方（劳动者）",(workerName||"姓名已脱敏")+"　"+employee], ["签订日期",signatureDate]
     ]},
     {sections:[
       section("一、合同双方",
         "甲方　"+agency+"　　统一社会信用代码　__________________",
         "法定代表人　____________　　派遣经营许可证号　____________",
         "住所及联系电话　________________________________________",
-        "乙方姓名　____________　　员工编号　"+employee,
+        "乙方姓名　"+(workerName||"____________")+"　　员工编号　"+employee,
         "身份证件号码　__________________　　电话　____________",
         "通讯地址　________________________________________________",
         "根据《中华人民共和国劳动法》《中华人民共和国劳动合同法》等规定，甲乙双方自愿订立本合同。"),
@@ -93,8 +93,8 @@ function employment({agency,client,employee,term,job,location,hours,pay,payday})
 
 export function contractPages(data) {
   const template = data.kind === "company" ? agreement : employment;
-  return template({...data, term:dateLabel(data.start)+"至 "+dateLabel(data.end),
-    pay:Number(data.salary).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})});
+  return template({...data, term:data.sample?"【起止日期待核实】":dateLabel(data.start)+"至 "+dateLabel(data.end),
+    pay:data.salary==null?"【待核实】":Number(data.salary).toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2})});
 }
 
 export async function downloadContract(data,format) {
@@ -105,7 +105,7 @@ export async function downloadContract(data,format) {
   const a=document.createElement("a");
   a.href=url;
   const type=data.kind === "company" ? "劳务派遣协议" : "派遣劳动合同";
-  a.download=data.code+"公司_"+data.employee+"_"+type+"_草稿_v"+data.version+"."+format;
+  a.download=(data.sample?"劳动合同样稿_":data.code+"公司_")+data.employee+"_"+type+"_草稿_v"+data.version+"."+format;
   a.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }

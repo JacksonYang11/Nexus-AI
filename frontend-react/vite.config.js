@@ -14,6 +14,7 @@ function payrollGuide() {
   ]))
   files.set('onboarding-example.xlsx', new URL('../新建公司上传测试/云杉设计有限公司-建档资料.xlsx', import.meta.url))
   const mime = {
+    json: 'application/json',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8',
     css: 'text/css; charset=utf-8', svg: 'image/svg+xml', webp: 'image/webp',
@@ -35,11 +36,16 @@ function payrollGuide() {
   }
 }
 
+const proxy = { '/v1': {target: process.env.NEXUS_API_ORIGIN || 'http://127.0.0.1:18838'} }
+
 export default defineConfig({
+  server: {proxy},
+  preview: {proxy},
   base: './',
   plugins: [react(), payrollGuide()],
   build: {
     rollupOptions: {
+      input: {main:'index.html', prototype:'prototype.html'},
       output: {
         // Cache the framework separately when the payroll demo changes.
         manualChunks: { react: ['react', 'react-dom/client'] },

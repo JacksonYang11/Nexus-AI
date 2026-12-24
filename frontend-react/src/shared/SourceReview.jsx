@@ -1,3 +1,4 @@
+import Icon from "../Icon.jsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Office } from "./office.js";
@@ -9,16 +10,6 @@ import "../styles/source-review.css";
 
 const people = [...new Set(conflicts.map(row=>row.id))];
 const labels = () => document.documentElement.lang === "en" ? (_,en)=>en : zh=>zh;
-const paths = {
-  close:"M6 6l12 12M6 18 18 6",
-  photo:"M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 6M16 8h.5",
-  table:"M4 3h16v18H4zM4 9h16M4 15h16M10 9v12",
-  next:"M4 12h16m-6-6 6 6-6 6", prev:"M20 12H4m6-6-6 6 6 6",
-  expand:"M5 19 19 5M5 5h14v14",
-};
-function Icon({name}) {
-  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
-}
 const type = item => [item.raw,item.table].includes("年") ? "leave" :
   [item.raw,item.table].includes("夜") ? "night" : [item.raw,item.table].includes("休") ? "rest" : "day";
 

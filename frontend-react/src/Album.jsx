@@ -1,16 +1,17 @@
 import { memo, useLayoutEffect } from 'react'
+import Icon from './Icon.jsx'
 import { bindAlbum } from './shared/album.js'
 
 // Keep the same dialog and portrait canvases across route changes.
-export default memo(function Album({ album }) {
+export default memo(function Album({ album, routes }) {
   useLayoutEffect(() => {
-    const controller = bindAlbum()
+    const controller = bindAlbum(routes)
     album.current = controller.open
     return () => {
       controller.destroy()
       album.current = null
     }
-  }, [album])
+  }, [album, routes])
 
   return (
   <dialog id="badges" aria-label="员工工牌与算薪流程指南">
@@ -64,19 +65,7 @@ export default memo(function Album({ album }) {
             <div id="badgeTools">
               <button id="enterDesk">
                 进入工位
-                <svg
-                  aria-hidden="true"
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5 19 19 5M6 5h13v13" />
-                </svg>
+                <Icon name="arrow" size={18}/>
               </button>
             </div>
           </section>
@@ -84,11 +73,11 @@ export default memo(function Album({ album }) {
       </div>
       <div className="album-controls">
         <button id="previous" aria-label="上一张工牌">
-          <svg viewBox="0 0 32 20"><path d="M11 2 3 10l8 8M3 10h26" /></svg>
+          <Icon name="back"/>
         </button>
         <div><span id="albumcount"></span><small>左右拖动</small></div>
         <button id="next" aria-label="下一张工牌">
-          <svg viewBox="0 0 32 20"><path d="m21 2 8 8-8 8M29 10H3" /></svg>
+          <Icon name="forward"/>
         </button>
       </div>
       <div id="guideSlot" hidden />

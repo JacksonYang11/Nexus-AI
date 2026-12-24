@@ -21,23 +21,7 @@ import { openPreview } from "../shared/file-preview.jsx";
 import { workStages, stageOf, needsDecision, tasksFor, dueState } from "../insights.js";
 import "../styles/workbench.css";
 
-const icons = {
-  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
-  done: "M5 12l5 5L20 7M21 12a9 9 0 1 1-5-8",
-  plus: "M12 4v16M4 12h16",
-  search: "M16 10a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15 15l6 6",
-  filter: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
-  sort: "M4 6h11M4 12h8M4 18h5M18 5v14m-4-4 4 4 4-4",
-  rows: "M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1",
-  forward: "M4 12h16m-6-6 6 6-6 6",
-  prev: "M14 6l-6 6 6 6",
-  next: "M10 6l6 6-6 6",
-};
-function Mark({ name }) {
-  if (!icons[name]) return <Icon name={name} />;
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>;
-}
+const Mark = Icon;
 
 const initial = { query: "", filter: "all", sort: "default", cards: true, selected: [], offset: 0 };
 const viewKey = page => "nexus:workbench:view" + (page === "board" ? "" : ":" + page);

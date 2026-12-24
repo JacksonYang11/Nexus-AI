@@ -446,3 +446,32 @@ const flows = [
     ]
   }
 ];
+
+// Adapt the embedded personal guide without changing the standalone prototype.
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('personal')==='1') {
+  const batchIndex=flows.findIndex(f=>f.key==='batch')
+  if(batchIndex>=0)flows.splice(batchIndex,1)
+  const [setup,monthly,change]=flows
+  setup.scope='A 公司是讲解示例。请向阿岚发起新建公司，规则由审核经理批准后发布。'
+  setup.steps.at(-1).options[1][1]='目前每个新批次要交员工名册，以及考勤、用餐、扣款、月度指标四张月表。'
+  monthly.scope='讲解使用示例数据。实际工资以所选公司和批次为准。'
+  monthly.steps[0].action='在「薪资核算」选择工资月份和公司，发起或继续算薪。阿岚先检查当月生效的规则。'
+  Object.assign(monthly.steps[1],{
+    label:'准备月度资料',title:'一份员工名册和四张月表',
+    ask:'小文，帮我核对 A 公司 8 月的名册和月表。',
+    reply:'我会先按工号核对姓名、岗位和部门，再检查考勤、用餐、扣款与月度指标。',
+    action:'员工主数据就是员工名册。新批次要一起提交这五份表，照片和截图可作核对依据。'
+  })
+  monthly.steps[5].hand='核对工资明细及季度餐补表后，向阿岚确认归档。归档不会付款或发送邮件。'
+  monthly.steps[6].action='进入客户中心，选公司和「月度资料与核算」，展开对应月份。原表在「上传资料」，报表在「产出文件」。'
+  change.scope='可以直接告诉小规要改哪条规则。示例中的金额和日期仅用于讲解。'
+  const labels={rules:'规则与依据',people:'员工明细',payroll:'月度资料',attendance:'考勤',salary:'工资明细',meals:'用餐',templates:'产出文件',history:'跟踪日志',clients:'客户中心',tasks:'待办中心'}
+  for(const flow of flows){
+    for(const step of [flow,...flow.steps,...(flow.spokenSteps||[])]){
+      if(!step.link)continue
+      const parts=step.link[0].split('/')
+      const name=labels[parts.at(-1)]
+      if(name)step.link[1]=(parts.length===3?'选择公司查看':'进入')+name
+    }
+  }
+}

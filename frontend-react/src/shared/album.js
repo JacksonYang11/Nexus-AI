@@ -1,11 +1,11 @@
 import { secretary, windowTeam, deskActors, reduced } from "./ui.js";
 import { secretaryGreeting } from "./portraits.js";
-import { Office, show } from "./office.js";
 import { createGuide } from "./guide.js";
 import { EmployeeDesk } from "./secretary-desk.js";
 
 // Adapt the studio's one-card album to the payroll team.
-export function bindAlbum() {
+export function bindAlbum(defaultRoutes) {
+  let routes = defaultRoutes;
   const controller = new AbortController();
   const $ = (id) => document.getElementById(id);
   const dialog = $("badges"),
@@ -59,6 +59,9 @@ export function bindAlbum() {
     if (!borrowed) return;
     const { a, marker, saved } = borrowed;
     Object.assign(a, saved);
+    a.el.classList.remove("desk-ready");
+    a.img.src = EmployeeDesk.src(a.id, a.state());
+    a.fallbackPose = a.state();
     if (marker.isConnected) marker.replaceWith(a.el);
     else a.el.remove();
     borrowed = null;
@@ -75,7 +78,11 @@ export function bindAlbum() {
     borrowed = {
       a,
       marker,
-      saved: { chat: a.chat, near: a.near, parked: a.parked },
+      saved: {
+        chat: a.chat, near: a.near, parked: a.parked, hover: a.hover,
+        from: a.from, to: a.to, progress: a.progress, began: a.began,
+        waveAge: a.waveAge, press: a.press,
+      },
     };
     Object.assign(a, {
       chat: true,
@@ -90,6 +97,7 @@ export function bindAlbum() {
     });
     a.img.src = id === 0 ? secretaryGreeting : EmployeeDesk.src(id, "talk");
     a.fallbackPose = "talk";
+    a.el.classList.remove("desk-ready");
     face.append(a.el);
   }
   function populate(i) {
@@ -259,7 +267,7 @@ export function bindAlbum() {
     $("badgeGuide").setAttribute("aria-pressed", String(open));
     guide.hidden = !open;
     if (borrowed) borrowed.a.parked = open;
-    if (open && !guide.firstChild) guide.append(createGuide(close));
+    if (open && !guide.firstChild) guide.append(createGuide(close, routes));
     else if (open) guide.firstChild.focus();
     dialog.scrollTop = 0;
   }
@@ -281,11 +289,12 @@ export function bindAlbum() {
     }
   };
 
-  function open(i) {
+  function open(i, navigation = defaultRoutes) {
     if (dialog.open) return;
+    routes = navigation;
     window.dispatchEvent(new Event("office:endIntro"));
     $("exitAlbum").textContent =
-      ({ flow: "返回流转", desk: "返回工位", board: "返回工作台", home: "返回事务所" })[Office.page] || "返回上页";
+      ({ flow: "返回流转", desk: "返回工位", board: "返回工作台", home: "返回事务所" })[routes.page] || "返回上页";
     deskActors.forEach((a) => (a.parked = true));
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -332,7 +341,7 @@ export function bindAlbum() {
   pass.onclick = (e) => {
     if (transition || drag || (e.detail && blockClick)) return;
     close();
-    if (index !== Office.role) show(index);
+    routes.enter(index);
   };
   return {
     open,

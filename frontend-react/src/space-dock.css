@@ -1,0 +1,60 @@
+.rx-shell .rx-space[hidden] {display:none}
+.rx-shell .rx-space:not([hidden]) {display:contents}
+.rx-shell:has(.rx-space[hidden] .race-board):not(:has(.rx-space:not([hidden]) .race-board)) {min-height:100dvh}
+@media(max-width:800px){
+ .rx-shell:has(.rx-space[hidden] .race-board){height:auto}
+
+}
+.rx-shell button[data-space-dock] {
+ --size:clamp(58px,4.8vw,74px);
+ position:fixed;z-index:70;right:max(12px,env(safe-area-inset-right));top:clamp(95px,var(--dock-y),100dvh - 48px);
+ display:grid;place-items:center;width:var(--size);height:var(--size);padding:0;gap:0;
+ border:1px solid #fff6;border-radius:50%;isolation:isolate;overflow:visible;
+ transform:translate(57%,-50%);background:linear-gradient(145deg,#fff3,#ffffff05 50%,#acd9ce47),#292736d9;
+ box-shadow:0 6px 24px #0c0e204d,inset 0 1px 5px #ffffff38,inset 0 -6px 12px #13162640;
+ backdrop-filter:blur(20px);color:var(--nx-text);
+ transition:transform .38s cubic-bezier(.2,.84,.2,1),box-shadow .3s;
+ cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+}
+.rx-shell button[data-space-dock]:is([data-peek=true],:focus-visible,[data-drag=true]){transform:translateY(-50%)}
+@media(hover:hover){
+ .rx-shell button[data-space-dock]:hover{transform:translateY(-50%) scale(1.06);box-shadow:0 8px 30px #19132e82,inset 0 0 13px #ffffff40}
+}
+.rx-shell button[data-space-dock][data-drag=true]{transition:none;cursor:grabbing}
+.space-lens{position:absolute;inset:5px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:radial-gradient(ellipse at 30% 20%,#625a73,#2d3441 68%)}
+.space-lens img{width:100%;height:100%;object-fit:cover;mix-blend-mode:screen;filter:brightness(1.28);transition:transform .4s}
+[data-space-dock]:hover .space-lens img{transform:scale(1.1) translateY(2%)}
+.rx-shell [data-space-dock] .space-glyph{width:66%;height:66%;color:var(--nx-lime)}
+.space-glyph [data-layer=bars] path{stroke:var(--alt);transform-origin:bottom;transform-box:fill-box;animation:dock-bars 2.2s ease-in-out infinite alternate}
+[data-space-dock]::before{content:"";position:absolute;inset:2px;border-radius:50%;background:conic-gradient(var(--nx-lime),transparent 30%,var(--alt) 56%,transparent 81%,var(--nx-lime));mask:radial-gradient(closest-side,transparent 93%,black 96%);animation:dock-rotate 8s linear infinite}
+[data-space-dock][data-work=true]::before{animation-duration:1.4s}
+[data-space-dock]::after{content:"";position:absolute;inset:-3px;border:1px solid #ffffff26;border-radius:50%;opacity:.52}
+[data-space-dock][data-alert=true]::after{animation:dock-notice 1.9s ease-out infinite;border:2px solid var(--nx-lime)}
+.space-hint{position:absolute;right:calc(100% + 12px);top:50%;padding:7px 13px;font-size:13px;letter-spacing:.04em;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(8px,-50%);background:var(--nx-panel);border:1px solid var(--nx-line);box-shadow:0 4px 18px #14162530;border-radius:12px;transition:opacity .2s,transform .2s}
+[data-space-dock][data-drag=false]:is(:hover,:focus-visible) .space-hint{opacity:1;transform:translate(0,-50%);transition-delay:.18s}
+@keyframes dock-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.space-glyph [data-layer=bars] path{animation:none}}
+@keyframes dock-bars{0%{transform:scaleY(.48)}100%{transform:scaleY(1)}}
+@keyframes dock-notice{0%{opacity:.9}100%{transform:scale(1.26);opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ html[data-crossing]::view-transition-image-pair(root){isolation:isolate}
+ html[data-crossing]::view-transition-group(root){animation-duration:490ms}
+ html[data-crossing]::view-transition-old(root),html[data-crossing]::view-transition-new(root){mix-blend-mode:normal;animation:dock-soften 490ms both}
+ html[data-crossing=open]::view-transition-new(root),html[data-crossing=close]::view-transition-old(root){z-index:2;animation:dock-reveal 490ms cubic-bezier(.24,.78,.22,1) both}
+ html[data-crossing=close]::view-transition-new(root),html[data-crossing=close]::view-transition-old(root){animation-direction:reverse}
+ @keyframes dock-reveal{from{clip-path:var(--dock-mask)}to{clip-path:inset(0 round 0)}}
+ @keyframes dock-soften{to{filter:blur(8px) brightness(.72)}}
+}
+
+.rx-shell [data-space-dock] .space-orbit {
+ position:absolute;inset:-5%;width:110%;height:110%;fill:var(--nx-text);opacity:.76;
+ font:5px ui-monospace,monospace;pointer-events:none;animation:dock-rotate 30s linear infinite
+}
+[data-space-dock=lan] .space-lens img{animation:dock-breathe 6s ease-in-out infinite alternate}
+@keyframes dock-breathe{to{scale:1.045}}
+@media(max-width:800px){
+ .rx-shell button[data-space-dock]{--size:50px;right:5px}
+ .rx-shell button[data-space-dock]:not([data-peek=true],[data-drag=true],:focus-visible,:hover){transform:translate(61%,-50%)}
+ .rx-shell .nc-room .nc-log {padding-right:22px}
+}
+@media(hover:none){.space-hint{display:none}}

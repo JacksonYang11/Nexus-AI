@@ -34,10 +34,7 @@ function Identity({ account }) {
 }
 
 function Bell() {
-  return <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 20.7a2.6 2.6 0 0 0 4 0M5.5 10a6.5 6.5 0 0 1 13 0c0 2.5.2 3.7 1.45 5.35.87 1.15.23 2.65-1.19 2.65H5.24c-1.42 0-2.06-1.5-1.19-2.65C5.3 13.7 5.5 12.5 5.5 10ZM12 2v1.5"/>
-  </svg>;
+  return <Icon name="bell"/>;
 }
 
 function DemoInput({ label, name }) {
@@ -230,8 +227,7 @@ export default function AccountMenu({accountHost}) {
       aria-label={ui(account.name + "，" + account.role + "，切换账号")} aria-expanded={pane === "accounts"}
       onClick={() => setMenu("accounts")}>
       <Identity account={account}/>
-      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-        strokeWidth="1.35" strokeLinecap="round"><path d="m4 6 4 4 4-4"/></svg>
+      <Icon name="chevron" size={14}/>
     </button>;
 
   return <div className="am-tools">

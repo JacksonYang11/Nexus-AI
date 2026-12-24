@@ -1,0 +1,196 @@
+{
+  "说明": "源自本地历史与个人版 OpenAPI。路径数按 paths 的键统计。补充响应字段依据当前前端消费与本机后端实现整理，非完整 OpenAPI 或服务端代码。",
+  "路径统计": {
+    "c1fac64": 38,
+    "bcf04d7": 44,
+    "个人版": 48
+  },
+  "c1fac64 到 bcf04d7 新增路径": [
+    {
+      "path": "/v1/clients/{client}/conversations",
+      "methods": [
+        "GET",
+        "POST"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/conversations/{conversation}",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/messages/{message_id}",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/messages/{message_id}/trace",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/messages/{message_id}/stream",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/conversations/{conversation}/messages",
+      "methods": [
+        "POST"
+      ]
+    }
+  ],
+  "bcf04d7 到个人版新增路径": [
+    {
+      "path": "/v1/clients/{client}/tracking",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/documents/{key}/preview",
+      "methods": [
+        "GET"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/document/import",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/v1/clients/{client}/documents/{document}/local-draft",
+      "methods": [
+        "POST"
+      ]
+    }
+  ],
+  "个人版新增接口约定": {
+    "/document/import": {
+      "请求": "multipart/form-data, documents 多文件",
+      "响应": [
+        "id",
+        "sections[].text",
+        "sections[].name",
+        "sections[].file_index",
+        "jobs[].pay",
+        "scans",
+        "originals[].id",
+        "originals[].name"
+      ]
+    },
+    "/documents/{document}/local-draft": {
+      "请求": {
+        "month": "YYYY-MM"
+      },
+      "草稿主要字段": [
+        "id",
+        "revision",
+        "month",
+        "base_version",
+        "source",
+        "rule",
+        "questions",
+        "extraction"
+      ],
+      "资料不足": {
+        "insufficient": true
+      }
+    },
+    "/tracking": {
+      "记录字段": [
+        "id",
+        "actor",
+        "role",
+        "at",
+        "action",
+        "target",
+        "event",
+        "detail"
+      ],
+      "历史事件": "允许部分字段缺失"
+    },
+    "/documents/{key}/preview": {
+      "响应": [
+        {
+          "title": "章节标题",
+          "lines": [
+            "段落内容"
+          ]
+        }
+      ]
+    }
+  },
+  "同路径变化": {
+    "POST /v1/clients": {
+      "基线": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Client"
+      },
+      "个人版": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "employee_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999999.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Client"
+      }
+    },
+    "GET /v1/workbench": "clients[].scale 可选，公司规模，不等于当前工资批次人数",
+    "GET /v1/clients/{client}/files/{kind}/{key}": "kind 新增 material 用于原件，document 仍用于整理稿"
+  },
+  "整版规则字段": [
+    "base",
+    "performance",
+    "quality",
+    "safety",
+    "night_rate",
+    "divisor",
+    "minimum",
+    "holiday_by_base",
+    "excluded",
+    "tiers",
+    "meal_rates",
+    "leave_calendar",
+    "probation"
+  ],
+  "校验备注": "Rule 和 Employee 的部分金额字段在两版 OpenAPI 中对数字字符串的格式描述有差异，必填名单相同。engine.py 与复制基线一致。请用实际环境验证金额精度和空值，勿据此放宽校验。"
+}

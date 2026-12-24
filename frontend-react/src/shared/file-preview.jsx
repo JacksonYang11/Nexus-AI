@@ -39,7 +39,7 @@ export function openPreview(doc, sheetIndex = 0, onClose) {
   host.showModal();
   root.render(<div className="fp-shell">
     <header>
-      <span className="fp-logo"><Icon name={doc.kind === "sheet" ? "list" : "folder"}/></span>
+      <span className="fp-logo"><Icon name={doc.kind === "text" ? <pre className="cf-text">{doc.text}</pre> : doc.kind === "sheet" ? "list" : "folder"}/></span>
       <div><h2 id="fp-title" title={doc.name}>{doc.name}</h2>
         <small>{doc.sample ? "已脱敏 · 只读" : "本地预览 · 只读"}</small>
       </div>
@@ -179,7 +179,7 @@ function Sheet({ sheet }) {
     <form className="fp-tools" onSubmit={search}>
       <span>{rows.length.toLocaleString()} 行 · {cols} 列</span>
       <label><input name="query" type="search" placeholder="搜索内容或定位 G13" aria-label="查找单元格"/>
-        <button title="查找下一处" aria-label="查找下一处"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg></button>
+        <button title="查找下一处" aria-label="查找下一处"><Icon name="search"/></button>
       </label>
     </form>
     <div className="fp-value"><b>{position(r, c)}</b><output aria-live="polite">{message || value(r, c)}</output></div>

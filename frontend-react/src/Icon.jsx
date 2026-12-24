@@ -1,10 +1,10 @@
-import { officeIcons } from './shared/ui.js'
+import {officeIcons,iconKey,iconRotation} from './shared/ui.js'
 
-export default function Icon({ name, ...attrs }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.4"
-      fill="none" strokeLinecap="round" strokeLinejoin="round" {...attrs}>
-      <path d={officeIcons[name] ?? officeIcons.list} />
-    </svg>
-  )
+export default function Icon({name,size=20,label,...attrs}){
+  const key=iconKey(name)
+  return <svg data-icon={key} viewBox="0 0 24 24" width={size} height={size}
+    aria-hidden={label?undefined:true} role={label?'img':undefined}
+    aria-label={label} focusable="false" {...attrs}>
+    <use href={officeIcons[key]} transform={iconRotation(name)}/>
+  </svg>
 }
